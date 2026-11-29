@@ -17,6 +17,7 @@ import { verifyAccessToken } from '../modules/auth/token.service.js';
 import { findOrganizationById } from '../modules/organizations/organization.repository.js';
 import { findUserById } from '../modules/users/user.repository.js';
 import { createHttpError } from '../utils/http-error.js';
+import { authenticatedWorkspace } from '../modules/organizations/workspace-subscription.service.js';
 
 const getErrorCode = (error: unknown): string => {
   if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
@@ -119,7 +120,7 @@ export const authenticateRequest: RequestHandler = async (req, _res, next) => {
       permissions: resolveUserPermissions(user),
     };
 
-    next();
+    authenticatedWorkspace.run(organization, next);
   } catch (error: unknown) {
     next(
       createHttpError({

@@ -30,6 +30,8 @@ export interface UserDocument {
   permissionOverrides: PermissionOverrides;
   accountAccessMode: AccountAccessMode;
   accountAccess: Types.ObjectId[];
+  /** Per-person Permit / Deny within the workspace's entitlement. See feature-access.service.ts. */
+  featureOverrides?: Record<string, 'permit' | 'deny'>;
   status: UserStatus;
   mustChangePassword: boolean;
   passwordChangedAt: Date | null;
@@ -114,6 +116,7 @@ const userSchema = new mongoose.Schema<UserDocument>(
       }),
     },
 
+    featureOverrides: { type: mongoose.Schema.Types.Mixed },
     accountAccessMode: {
       type: String,
       required: true,

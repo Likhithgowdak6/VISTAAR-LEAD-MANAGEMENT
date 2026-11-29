@@ -1,8 +1,8 @@
-"""Self-service beta workspaces. Plan changes are deliberately not exposed to tenants."""
+"""Self-service Basic workspaces and tenant plan requests."""
 import hashlib
 import hmac
 import secrets
-from typing import Any
+from typing import Any, Literal
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -10,12 +10,15 @@ from pymongo.errors import DuplicateKeyError
 from app import cache, db
 from app.config import settings
 from app.deps import AuthContext, authenticate, require_permission
-from app.permissions import SETTINGS_MANAGE
+from app.permissions import AI_KNOWLEDGE_MANAGE, CRM_STAGE_MANAGE, SETTINGS_MANAGE
 from app.passwords import hash_password, validate_plain_password
-from app.saas import BETA_LIMITS, atomic, ensure_indexes, error, identity_record
+from app.saas import atomic, ensure_indexes, error, identity_record
 from app.serialization import serialize_date
 from app.routers.auth import LoginBody, _auth_payload, _create_session, _request_context
 from app.auth_cookies import build_refresh_cookie
+from app.sales_setup import apply_banquet_setup, setup_summary
+from app.saas_subscription import subscription_status, subscription_summary
+from app.features import FEATURES_BY_KEY, load_plan, load_plans
 
 public_router = APIRouter()
 workspace_router = APIRouter()
@@ -93,11 +96,12 @@ async def provision_workspace(body: Registration, request: Request, response: Re
         raise error(403, "INVITE_REQUIRED", "Enter a valid workspace invitation code.")
     await ensure_indexes()
     database = db.get_database()
+    basic_plan = await load_plan("basic", database=database)
     now = db.utc_now()
     org_id, user_id = ObjectId(), ObjectId()
     organization = {"_id": org_id, "name": body.organizationName,
                     "slug": body.organizationSlug or "workspace-" + secrets.token_hex(8), "status": "active", "ownerWhatsappNumber": None,
-                    "saasManaged": True, "saasPlan": "beta", "saasLimits": dict(BETA_LIMITS),
+                    "saasManaged": True, "saasPlan": "basic", "saasLimits": dict(basic_plan["limits"]),
                     "saasRevision": 0, "ownerUserId": user_id,
                     "businessProfile": {}, "createdAt": now, "updatedAt": now}
     user = {"_id": user_id, "organizationId": org_id, "name": body.name, "email": body.email,
@@ -117,14 +121,14 @@ async def provision_workspace(body: Registration, request: Request, response: Re
         result = await _create_session(organization=organization, user=user, context=context, session=session)
         await database.auditlogs.insert_one({"organizationId": org_id, "actorId": user_id,
             "eventType": "WORKSPACE_CREATED", "outcome": "success", "createdAt": now,
-            "metadata": {"plan": "beta"}}, session=session)
+            "metadata": {"plan": "basic"}}, session=session)
         return result
     try:
         result = await atomic(provision)
     except DuplicateKeyError:
         raise error(409, "WORKSPACE_SLUG_TAKEN", "This workspace address is already in use.") from None
     response.set_cookie(**build_refresh_cookie(result["refreshToken"]))
-    return {"data": _auth_payload(access_token=result["accessToken"], user=user,
+    return {"data": await _auth_payload(access_token=result["accessToken"], user=user,
                                   organization=organization, session=result["session"])}
 
 
@@ -162,12 +166,52 @@ async def workspace(auth: AuthContext = Depends(authenticate)):
     profile = org.get("businessProfile") or {}
     connected = await database.whatsappaccounts.count_documents({"organizationId": oid, "status": "active"})
     knowledge = await database.aiknowledges.count_documents({"organizationId": oid, "status": "active", "_id": {"$ne": oid}})
+    now = db.utc_now()
+    can_manage = auth.has_permission(SETTINGS_MANAGE)
+    subscription = await subscription_summary(org, now) if can_manage else None
+    plan_request = org.get("saasPlanRequest") if can_manage else None
+    plans = await load_plans(database=database)
+    plan_names = {plan["key"]: plan["name"] for plan in plans}
     return {"data": {"id": str(oid), "name": org["name"], "slug": org["slug"],
-            "plan": org.get("saasPlan", "legacy"), "billingStatus": "not_configured",
+            "plan": org.get("saasPlan", "legacy"),
+            "planName": plan_names.get(org.get("saasPlan"), "Current plan"),
+            "availablePlans": [{"key": plan["key"], "name": plan["name"], "tagline": plan.get("tagline", ""),
+                                "prices": plan.get("prices") or {}, "limits": plan.get("limits") or {},
+                                "features": [FEATURES_BY_KEY[k]["label"] for k in plan.get("features") or ()
+                                             if k in FEATURES_BY_KEY]} for plan in plans] if can_manage else [],
+            "features": await auth.features(),
+            "billingStatus": subscription_status(org, now),
+            "subscription": subscription,
+            "planRequest": {"plan": plan_request["plan"], "interval": plan_request["interval"]} if plan_request else None,
+            "salesSetup": setup_summary(org),
             "limits": org.get("saasLimits") if org.get("saasManaged") else None,
             "usage": usage, "profile": profile, "createdAt": serialize_date(org.get("createdAt")),
             "onboarding": {"businessProfile": bool(profile.get("industry")),
                            "whatsappConnected": connected > 0, "knowledgeAdded": knowledge > 0}}}
+
+
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan: Literal["basic", "mid", "max"]
+    interval: Literal["monthly", "yearly"]
+
+
+@workspace_router.put("/plan-request")
+async def request_plan(body: PlanRequest, auth: AuthContext = Depends(require_permission(SETTINGS_MANAGE))):
+    now = db.utc_now()
+    await db.get_database().organizations.update_one(
+        {"_id": auth.organization_id},
+        {"$set": {"saasPlanRequest": {**body.model_dump(), "requestedAt": now}, "updatedAt": now}},
+    )
+    return await workspace(auth)
+
+
+@workspace_router.post("/sales-setup/banquet")
+async def install_banquet_setup(
+    auth: AuthContext = Depends(require_permission(SETTINGS_MANAGE, CRM_STAGE_MANAGE, AI_KNOWLEDGE_MANAGE)),
+):
+    await apply_banquet_setup(auth.organization_id, auth.user_id)
+    return await workspace(auth)
 
 
 @workspace_router.patch("")

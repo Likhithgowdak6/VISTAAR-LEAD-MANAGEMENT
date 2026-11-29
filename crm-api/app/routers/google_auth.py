@@ -129,5 +129,5 @@ async def google_login(body: GoogleLogin, request: Request, response: Response):
     result, user, organization = await atomic(create)
     response.set_cookie(**build_refresh_cookie(result["refreshToken"]))
     response.headers["Cache-Control"] = "no-store"
-    return {"data": _auth_payload(access_token=result["accessToken"], user=user,
+    return {"data": await _auth_payload(access_token=result["accessToken"], user=user,
                                   organization=organization, session=result["session"])}

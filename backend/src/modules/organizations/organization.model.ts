@@ -10,8 +10,12 @@ export interface OrganizationDocument {
   _id: Types.ObjectId;
   saasManaged?: boolean;
   saasPlan?: string;
-  saasLimits?: { users: number; whatsappAccounts: number };
+  saasLimits?: { users: number; whatsappAccounts: number; aiRequests?: number };
+  saasSubscription?: { interval: 'monthly' | 'yearly'; amountPaise: number; paidUntil: Date };
   saasRevision?: number;
+  /** Per-workspace Unlock / Lock, written only by the platform admin. See feature-access.service.ts. */
+  featureOverrides?: Record<string, 'unlock' | 'lock'>;
+  saasLimitOverrides?: { users?: number; whatsappAccounts?: number; aiRequests?: number };
   name: string;
   slug: string;
   status: OrganizationStatus;
@@ -34,8 +38,17 @@ const organizationSchema = new mongoose.Schema<OrganizationDocument>(
   {
     saasManaged: { type: Boolean, default: false },
     saasPlan: { type: String },
-    saasLimits: { users: Number, whatsappAccounts: Number },
+    saasLimits: { users: Number, whatsappAccounts: Number, aiRequests: Number },
+    saasSubscription: {
+      type: new mongoose.Schema({
+        interval: { type: String, enum: ['monthly', 'yearly'], required: true },
+        amountPaise: { type: Number, required: true },
+        paidUntil: { type: Date, required: true },
+      }, { _id: false }),
+    },
     saasRevision: { type: Number, default: 0 },
+    featureOverrides: { type: mongoose.Schema.Types.Mixed },
+    saasLimitOverrides: { type: mongoose.Schema.Types.Mixed },
     name: {
       type: String,
       required: true,

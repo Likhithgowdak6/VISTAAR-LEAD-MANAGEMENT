@@ -34,6 +34,11 @@ async def admit_resource(organization_id: Any, resource: str, session: Any, excl
     org = await database.organizations.find_one({"_id": oid}, session=session)
     if not org or not org.get("saasManaged"):
         return
+    # Existing seats and manual CRM access are retained when a term expires.
+    from app.saas_subscription import subscription_status
+
+    if subscription_status(org, db.utc_now()) == "expired":
+        raise error(403, "WORKSPACE_SUBSCRIPTION_EXPIRED", "Renew before adding seats or WhatsApp accounts.")
     if session is None and settings.node_env != "test":
         raise error(503, "WORKSPACE_TRANSACTION_REQUIRED", "Workspace changes require database transactions.")
     # Updating the same document serializes concurrent resource creation, including Node writes.

@@ -39,6 +39,7 @@ from fastapi import Depends, HTTPException, Request
 from app import db
 from app.auth import InvalidAccessToken, verify_access_token
 from app.permissions import resolve_user_permissions
+from app.saas_subscription import authenticated_workspace
 
 # Matching the Node constants. Any other value means not usable.
 ORGANIZATION_ACTIVE = "active"
@@ -50,7 +51,7 @@ SESSION_ROTATED = "rotated"
 class AuthContext:
     """What Node puts on `req.auth`, carried the same way."""
 
-    __slots__ = ("user", "organization", "session", "permissions")
+    __slots__ = ("user", "organization", "session", "permissions", "_feature_decision")
 
     def __init__(
         self,
@@ -63,6 +64,20 @@ class AuthContext:
         self.organization = organization
         self.session = session
         self.permissions = permissions
+        self._feature_decision: dict[str, Any] | None = None
+
+    async def feature_decision(self) -> dict[str, Any]:
+        """This person's feature decision, read once per request from the CURRENT workspace row."""
+        if getattr(self, "_feature_decision", None) is None:
+            from app.features import user_decision
+
+            self._feature_decision = await user_decision(self.organization, self.user)
+        return self._feature_decision
+
+    async def features(self) -> list[str]:
+        from app.features import enabled_keys
+
+        return enabled_keys(await self.feature_decision())
 
     @property
     def user_id(self) -> ObjectId:
@@ -201,6 +216,7 @@ async def authenticate(request: Request) -> AuthContext:
     if not active_session:
         raise _unauthorized("SESSION_NOT_ACTIVE")
 
+    authenticated_workspace.set(organization)
     return AuthContext(
         user=user,
         organization=organization,
@@ -286,6 +302,33 @@ def require_any_permission(*permissions: str):
         if not any(permission in auth.permissions for permission in permissions):
             raise _denied({"requiredAnyPermissions": list(permissions)})
 
+        return auth
+
+    return dependency
+
+
+def require_feature(key: str):
+    """
+    Builds a dependency rejecting the request when `key` is not available to this person.
+
+    Read from the organisation row `authenticate` just loaded, so a lock applies to the very next
+    request - a stale browser tab, a bookmarked URL or a cached session cannot outlive it.
+    Entitlement only: stack the route's `require_permission` beside it as before.
+    """
+    from app.features import FEATURES_BY_KEY, REASON_USER_DENY, feature_locked_error
+
+    if key not in FEATURES_BY_KEY:
+        raise ValueError(f"Unknown feature key: {key}")
+
+    async def dependency(auth: AuthContext = Depends(authenticate)) -> AuthContext:
+        row = (await auth.feature_decision())[key]
+        if not row["enabled"]:
+            error = feature_locked_error(key, row["reason"])
+            if row["reason"] == REASON_USER_DENY:
+                error.detail["error"]["message"] = (
+                    f"{FEATURES_BY_KEY[key]['label']} is not enabled for your account."
+                )
+            raise error
         return auth
 
     return dependency

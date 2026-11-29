@@ -166,15 +166,20 @@ def serialize_organization(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-def _auth_payload(
+async def _auth_payload(
     *, access_token: str, user: dict, organization: dict, session: dict
 ) -> dict[str, Any]:
+    # `features` is what the client hides and shows. The server re-checks every request anyway,
+    # so a stale list can only ever hide too much or show a button that then answers 403.
+    from app.features import effective_features
+
     return {
         "accessToken": access_token,
         "tokenType": "Bearer",
         "organization": serialize_organization(organization),
         "user": serialize_user(user),
         "permissions": resolve_user_permissions(user),
+        "features": await effective_features(organization, user),
         "session": serialize_refresh_session(session),
     }
 
@@ -411,7 +416,7 @@ async def login(body: LoginBody, request: Request, response: Response):
     response.set_cookie(**build_refresh_cookie(result["refreshToken"]))
 
     return {
-        "data": _auth_payload(
+        "data": await _auth_payload(
             access_token=result["accessToken"],
             user=result["user"],
             organization=organization,
@@ -539,7 +544,7 @@ async def refresh(request: Request, response: Response):
     response.set_cookie(**build_refresh_cookie(result["refreshToken"]))
 
     return {
-        "data": _auth_payload(
+        "data": await _auth_payload(
             access_token=result["accessToken"],
             user=user,
             organization=organization,
@@ -620,6 +625,7 @@ async def me(auth: AuthContext = Depends(authenticate)):
             "user": serialize_user(auth.user),
             "organization": serialize_organization(auth.organization),
             "permissions": auth.permissions,
+            "features": await auth.features(),
             "session": serialize_refresh_session(auth.session),
         }
     }
