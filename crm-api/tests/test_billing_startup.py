@@ -41,6 +41,10 @@ async def test_http_startup_refuses_to_serve_without_financial_indexes(monkeypat
     monkeypatch.setattr(main.settings, "node_env", "production")
     monkeypatch.setattr(google_calendar_models, "ensure_google_calendar_indexes", AsyncMock())
     monkeypatch.setattr(saas, "ensure_indexes", AsyncMock())
+    monkeypatch.setattr(main.venue_storage, "ensure_indexes", AsyncMock())
+    monkeypatch.setattr(main.website_enquiries, "ensure_indexes", AsyncMock())
+    from app import platform_admin
+    monkeypatch.setattr(platform_admin, "ensure_platform_indexes", AsyncMock())
     safety = AsyncMock(side_effect=RuntimeError("synthetic index failure"))
     monkeypatch.setattr(billing_indexes, "ensure_billing_indexes", safety)
     with pytest.raises(RuntimeError, match="synthetic index failure"):

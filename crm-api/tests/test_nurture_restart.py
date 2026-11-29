@@ -8,9 +8,29 @@ from bson import ObjectId
 from mongomock_motor import AsyncMongoMockClient
 from app import db, nurture_sweep
 from app.conversations_repository import update_conversation_preview, bump_nurture_step, mark_conversation_cold
+from app.sales_setup import BANQUET_FOLLOW_UP_HOURS
+from app.silence_schedule import SilenceScheduleInput, decide_silence_follow_up
 
 
 NOW = datetime(2026, 11, 19, 8, tzinfo=timezone.utc)
+
+
+def test_banquet_offsets_and_spacing_after_a_late_send():
+    schedule = SilenceScheduleInput(
+        last_inbound_at=NOW, last_outbound_at=NOW + timedelta(minutes=5),
+        follow_up_hours=BANQUET_FOLLOW_UP_HOURS,
+        now=NOW + timedelta(hours=3),
+    )
+    assert not decide_silence_follow_up(schedule).send
+    first = decide_silence_follow_up(schedule._replace(now=NOW + timedelta(hours=25)))
+    assert first.send and first.step == 1
+    late = schedule._replace(
+        nurture_step=1, last_outbound_at=NOW + timedelta(days=4), now=NOW + timedelta(days=4, hours=1),
+    )
+    assert not decide_silence_follow_up(late).send
+    assert decide_silence_follow_up(late._replace(now=NOW + timedelta(days=5))).step == 2
+    complete = late._replace(nurture_step=3, now=NOW + timedelta(days=8))
+    assert decide_silence_follow_up(complete).reason == "window_expired"
 
 
 @pytest_asyncio.fixture

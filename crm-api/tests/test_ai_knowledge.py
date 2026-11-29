@@ -24,7 +24,7 @@ from app.ai_knowledge_service import (
     optimize_knowledge_draft,
     update_knowledge_for_actor,
 )
-from app.deps import AuthContext
+from app.deps import AuthContext, authenticate
 from app.main import app
 from app.permissions import AI_KNOWLEDGE_MANAGE
 from app.routers import ai_knowledge as ai_k_router
@@ -62,6 +62,8 @@ def _auth(permissions=None):
 @pytest.fixture(autouse=True)
 def clean_overrides():
     app.dependency_overrides.clear()
+    # The router is feature-gated, and the gate authenticates on its own.
+    app.dependency_overrides[authenticate] = lambda: _auth()
     yield
     app.dependency_overrides.clear()
 

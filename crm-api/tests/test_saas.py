@@ -1,5 +1,6 @@
 """Exercise real signup/session/tenant queries against isolated MongoDB doubles."""
 import asyncio
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
@@ -11,8 +12,11 @@ from app import db
 from app.config import settings
 from app.errors import install_error_handlers
 from app.request_context import RequestContextMiddleware
-from app.routers import saas, auth, google_calendar, users, whatsapp_accounts
+from app.routers import saas, auth, google_calendar, templates, users, whatsapp_accounts
 from app.saas import admit_resource
+from app.ai_brain_context import build_ai_brain_context
+from app.saas_plan_admin import record_plan
+from app.saas_subscription import reserve_ai_request, subscription_summary
 
 PASSWORD = "correct-horse-battery"
 BODY = {"organizationSlug": "studio-one", "organizationName": "Studio One", "name": "Owner One",
@@ -38,12 +42,98 @@ def client(database):
     app.include_router(users.router, prefix="/api/v1/users")
     app.include_router(whatsapp_accounts.router, prefix="/api/v1/whatsapp-accounts")
     app.include_router(saas.workspace_router, prefix="/api/v1/workspace")
+    app.include_router(templates.router, prefix="/api/v1/templates")
     app.include_router(google_calendar.router, prefix="/api/v1/integrations/google-calendar")
     return TestClient(app)
 
 
 def headers(result):
     return {"Authorization": "Bearer " + result.json()["data"]["accessToken"]}
+
+
+def test_banquet_setup_preserves_custom_stages_and_reaches_ai_context(client, database):
+    created = client.post("/api/v1/auth/register", json=BODY)
+    authorization = headers(created)
+    other = client.post("/api/v1/auth/register", json={**BODY, "organizationSlug": "another-studio"})
+    org_id = ObjectId(created.json()["data"]["organization"]["id"])
+    asyncio.run(database.stages.insert_one({
+        "organizationId": org_id, "key": "banquet-site-visit", "label": "Our venue tour", "status": "active",
+    }))
+
+    for _ in range(2):
+        response = client.post("/api/v1/workspace/sales-setup/banquet", headers=authorization)
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["salesSetup"]["template"] == "banquet"
+    assert asyncio.run(database.stages.count_documents({"organizationId": org_id})) == 2
+    stage = asyncio.run(database.stages.find_one({"organizationId": org_id, "key": "banquet-site-visit"}))
+    assert stage["label"] == "Our venue tour"
+    assert asyncio.run(database.aiknowledges.count_documents({"salesTemplate": "banquet"})) == 1
+    assert client.get("/api/v1/workspace", headers=headers(other)).json()["data"]["salesSetup"] is None
+    context = asyncio.run(build_ai_brain_context(organization_id=org_id, category="wedding"))
+    assert context["requiredFields"] == ["event_date", "guest_count", "city", "timing"]
+    assert "Never confirm availability" in context["rulesText"]
+
+
+def test_plan_requests_do_not_grant_paid_access_and_confirmed_term_is_enforced(client, database, monkeypatch):
+    created = client.post("/api/v1/auth/register", json=BODY)
+    authorization = headers(created)
+    request = {"plan": "mid", "interval": "yearly"}
+    response = client.put("/api/v1/workspace/plan-request", headers=authorization, json=request)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["planRequest"] == request
+    assert response.json()["data"]["plan"] == "basic"
+    assert response.json()["data"]["subscription"] is None
+    assert client.put("/api/v1/workspace/plan-request", headers=authorization,
+                      json={**request, "paidUntil": "2040-01-01"}).status_code == 400
+
+    now = datetime(2026, 11, 28, tzinfo=timezone.utc)
+    monkeypatch.setattr(db, "utc_now", lambda: now)
+    args = SimpleNamespace(workspace=BODY["organizationSlug"], plan="mid", interval="yearly",
+                           paid_through=date(2027, 11, 28), amount_paise=1499900,
+                           seats=5, whatsapp_accounts=1, ai_requests=2)
+    asyncio.run(record_plan(args))
+    asyncio.run(record_plan(args))
+    workspace = client.get("/api/v1/workspace", headers=authorization).json()["data"]
+    assert workspace["planRequest"] is None and workspace["billingStatus"] == "active"
+    assert workspace["subscription"]["interval"] == "yearly"
+    assert workspace["limits"]["users"] == 5
+    assert asyncio.run(database.auditlogs.count_documents({"eventType": "SAAS_SUBSCRIPTION_RECORDED"})) == 1
+
+    # The existing authenticated price generator has no conversation id in its payload.
+    # At expiry its request must still be denied before any provider is contacted.
+    monkeypatch.setattr(db, "utc_now", lambda: now + timedelta(days=367))
+    monkeypatch.setattr(settings, "ai_brain_enabled", True)
+    monkeypatch.setattr(settings, "ai_brain_service_url", "http://example.invalid")
+    refusal = client.post("/api/v1/templates/generate", headers=authorization,
+                          json={"rawDetails": "Banquet venue packages"})
+    assert refusal.status_code == 403, refusal.text
+    assert refusal.json()["error"]["code"] == "WORKSPACE_SUBSCRIPTION_EXPIRED"
+    assert client.get("/api/v1/workspace", headers=authorization).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_paid_ai_allowance_is_tenant_scoped_and_resets_monthly(database, monkeypatch):
+    now = datetime(2026, 11, 28, tzinfo=timezone.utc)
+    monkeypatch.setattr(db, "utc_now", lambda: now)
+    org, other = ObjectId(), ObjectId()
+    for org_id in (org, other):
+        await database.organizations.insert_one({
+            "_id": org_id,
+            "saasSubscription": {"interval": "yearly", "paidUntil": now + timedelta(days=60), "amountPaise": 1499900},
+            "saasLimits": {"aiRequests": 2},
+        })
+
+    results = await asyncio.gather(
+        *(reserve_ai_request(organization_id=org) for _ in range(8)),
+        return_exceptions=True,
+    )
+    assert len([result for result in results if result is None]) == 2
+    assert all(result is None or result.status_code == 429 for result in results)
+    await reserve_ai_request(organization_id=other)
+    summary = await subscription_summary(await database.organizations.find_one({"_id": other}), now)
+    assert summary["aiRequestsUsed"] == 1
+    monkeypatch.setattr(db, "utc_now", lambda: now + timedelta(days=4))
+    await reserve_ai_request(organization_id=org)
 
 
 def test_signup_creates_isolated_owner_and_cookie(client, database):

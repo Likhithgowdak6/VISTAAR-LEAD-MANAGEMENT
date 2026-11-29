@@ -71,8 +71,10 @@ class Harness:
             return_value={"sent": 0, "failed": 0, "disabled": 0}
         )
         self.logger = MagicMock()
+        self.feature_enabled = AsyncMock(return_value=True)
 
         self.service = create_reminder_sweep_service(
+            feature_enabled=self.feature_enabled,
             claim_due_reminder=self.claim_due_reminder,
             release_reminder_claim=self.release_reminder_claim,
             record_reminder_delivery=self.record_reminder_delivery,
@@ -564,3 +566,21 @@ async def test_does_not_push_unclaimed_or_announced_reminder():
     h_ann = Harness(tasks=[announced])
     await h_ann.service.sweep_once()
     h_ann.notify_reminder_due_push.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_locked_reminders_feature_sends_nothing_and_closes_the_claim():
+    """
+    Checked when the reminder fires, not when it was set: a workspace whose Reminders were locked
+    in between gets no WhatsApp ping. The claim is CLOSED, not released - a released claim is
+    re-claimed every tick, and enough of them would starve every other workspace's reminders.
+    """
+    h = Harness()
+    h.feature_enabled.return_value = False
+    await h.service.sweep_once()
+    h.notify_owner.assert_not_called()
+    assert h.delivery_for("whatsapp")["status"] == "skipped"
+    assert h.delivery_for("whatsapp")["error"] == "FEATURE_LOCKED"
+    h.finish_reminder_delivery.assert_awaited()
+    h.feature_enabled.assert_awaited_with(base_task()["organizationId"], "reminders")

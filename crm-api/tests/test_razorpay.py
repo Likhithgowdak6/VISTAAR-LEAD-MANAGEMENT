@@ -22,7 +22,7 @@ from app.razorpay_service import connect, create_link, sync_link, cancel_link
 from app.razorpay_webhook import handle_webhook
 from app.razorpay_reconciliation import reconcile_links
 from app.routers import razorpay as routes
-from app.deps import AuthContext
+from app.deps import AuthContext, authenticate
 
 KEY = "rzp_test_Test12345678"
 SECRET = "synthetic-key-secret"
@@ -306,6 +306,7 @@ async def test_api_permission_gates_and_secret_response(ctx):
     auth = AuthContext(user={"_id": ctx[4]}, organization={"_id": ctx[1]}, session={},
                        permissions=["settings.manage", "invoices.manage", "invoices.read"])
     app.dependency_overrides[routes._require_settings] = lambda: auth
+    app.dependency_overrides[authenticate] = lambda: auth
     try:
         with TestClient(app) as client:
             response = client.get("/api/v1/settings/razorpay")
@@ -419,6 +420,7 @@ async def test_api_rejects_another_invoice_in_link_url(ctx):
     auth = AuthContext(user={"_id": ctx[4]}, organization={"_id": ctx[1]}, session={},
                        permissions=["invoices.manage"])
     app.dependency_overrides[routes._require_manage] = lambda: auth
+    app.dependency_overrides[authenticate] = lambda: auth
     try:
         with TestClient(app) as client:
             response = client.post(f"/api/v1/invoices/{ObjectId()}/payment-links/{row['_id']}/cancel")

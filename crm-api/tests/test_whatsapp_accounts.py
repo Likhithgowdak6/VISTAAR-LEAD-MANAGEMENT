@@ -28,7 +28,7 @@ import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, authenticate, require_permission
 from app.main import app
 from app.permissions import ACCOUNTS_MANAGE, ACCOUNTS_READ, MESSAGES_SEND
 from app.routers.whatsapp_accounts import (
@@ -404,6 +404,7 @@ def test_whatsapp_accounts_routes_permissions(test_client: TestClient):
     app.dependency_overrides[_require_accounts_read] = override_auth
     app.dependency_overrides[_require_accounts_manage] = override_auth
     app.dependency_overrides[_require_messages_send] = override_auth
+    app.dependency_overrides[authenticate] = override_auth
 
     try:
         with patch("app.routers.whatsapp_accounts.list_sendable_accounts_for_actor", new_callable=AsyncMock) as mock_sendable:

@@ -43,6 +43,9 @@ def test_verified_google_provisions_without_workspace_address_and_blocks_replay(
     response = client.post('/api/v1/auth/google', json={'credential': 'signed-token'})
     assert response.status_code == 200, response.text
     assert response.json()['data']['user']['email'] == 'owner@gmail.com'
+    assert "whatsapp" in response.json()["data"]["features"]
+    assert "instagram" not in response.json()["data"]["features"]
+    assert asyncio.run(database.organizations.find_one({}))["saasPlan"] == "basic"
     assert asyncio.run(database.users.find_one({}))['googleSubject'] == 'google-sub'
     client.cookies.set(g.COOKIE, nonce, path='/api/v1/auth')
     assert client.post('/api/v1/auth/google', json={'credential': 'signed-token'}).status_code == 401

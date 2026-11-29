@@ -2,13 +2,23 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LoginPage from '../pages/LoginPage';
 import WorkspaceSettings from '../components/WorkspaceSettings';
-import { getSignupOptions, getWorkspace, updateWorkspace, type WorkspaceDetails } from '../api/endpoints';
+import {
+  getSignupOptions, getWorkspace, installBanquetSetup, requestWorkspacePlan, updateWorkspace,
+  type WorkspaceDetails,
+} from '../api/endpoints';
+import { PERMISSIONS } from '../lib/permissions';
 
 const { login, register, authedRequest } = vi.hoisted(() => ({
   login: vi.fn(), register: vi.fn(), authedRequest: vi.fn(),
 }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ login, register, authedRequest }) }));
-vi.mock('../api/endpoints', () => ({ getSignupOptions: vi.fn(), getWorkspace: vi.fn(), updateWorkspace: vi.fn() }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({
+  login, register, authedRequest,
+  permissions: [PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.CRM_STAGE_MANAGE, PERMISSIONS.AI_KNOWLEDGE_MANAGE],
+}) }));
+vi.mock('../api/endpoints', () => ({
+  getSignupOptions: vi.fn(), getWorkspace: vi.fn(), updateWorkspace: vi.fn(),
+  installBanquetSetup: vi.fn(), requestWorkspacePlan: vi.fn(),
+}));
 const workspace: WorkspaceDetails = {
   id: 'one', name: 'Studio One', slug: 'studio-one', plan: 'beta', billingStatus: 'not_configured',
   limits: { users: 5, whatsappAccounts: 1 }, usage: { users: 1, whatsappAccounts: 0 },
@@ -85,5 +95,31 @@ describe('workspace settings', () => {
     await waitFor(() => expect(updateWorkspace).toHaveBeenCalledWith({ token: 'token',
       name: 'New Studio', industry: 'Photography', timezone: 'Asia/Kolkata' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Workspace saved');
+  });
+
+  it('shows the applied banquet setup and the new industry in workspace settings', async () => {
+    vi.mocked(installBanquetSetup).mockResolvedValue({ data: {
+      ...workspace,
+      salesSetup: { template: 'banquet', appliedAt: '2026-11-28T00:00:00Z' },
+      profile: { industry: 'Banquet venues' },
+    } });
+    render(<WorkspaceSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply banquet setup' }));
+    expect(await screen.findByText('Banquet setup applied.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Industry')).toHaveValue('Banquet venues');
+  });
+
+  it('requests a yearly plan without showing it as active before payment confirmation', async () => {
+    vi.mocked(requestWorkspacePlan).mockResolvedValue({ data: {
+      ...workspace, planRequest: { plan: 'mid', interval: 'yearly' },
+    } });
+    render(<WorkspaceSettings />);
+    fireEvent.click(await screen.findByText('Request or renew a plan'));
+    fireEvent.change(screen.getByLabelText('Plan', { exact: true }), { target: { value: 'mid' } });
+    fireEvent.change(screen.getByLabelText('Billing cycle'), { target: { value: 'yearly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Request plan' }));
+    expect(await screen.findByText(/Requested Mid/)).toBeInTheDocument();
+    expect(requestWorkspacePlan).toHaveBeenCalledWith({ token: 'token', plan: 'mid', interval: 'yearly' });
+    expect(screen.getByText('No paid Vistaar subscription is active.')).toBeInTheDocument();
   });
 });
