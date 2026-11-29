@@ -14,6 +14,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
   fb: 'Facebook',
   ig: 'Instagram',
   msg: 'Messenger',
+  website: 'Website',
 };
 
 /**
@@ -89,7 +90,7 @@ const LeadFormSection = ({ conversationId }: Props) => {
             </div>
 
             <dl className="space-y-1.5">
-              {submission.fields.map((field) => (
+              {(submission.fields ?? []).map((field) => (
                 <div key={field.key}>
                   <dt className="text-[11px] text-slate-500">{field.label}</dt>
                   <dd className="break-words text-sm text-slate-800">{field.value}</dd>

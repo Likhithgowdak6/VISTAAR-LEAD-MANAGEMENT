@@ -15,6 +15,8 @@ interface Props {
   invoice?: Invoice | null;
   /** Pre-selects a client, e.g. when raising from a lead. */
   contactId?: string | null;
+  /** When creating a venue deposit, bind the invoice to the held lead. */
+  venueLead?: { id: string; contactId: string; name: string };
   onClose: () => void;
   onSaved: (invoice: Invoice) => void;
 }
@@ -51,7 +53,7 @@ const emptyRow = (): ItemRow => ({
  * EDITING IS A WHOLE-CONTENTS REPLACE, matching the API: the full line list is submitted, so
  * deleting a row is expressible. The server refuses edits once a reminder has gone out.
  */
-const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
+const InvoiceFormDialog = ({ invoice, contactId, venueLead, onClose, onSaved }: Props) => {
   useMobileBackLayer({ active: true, onBack: onClose });
   const { authedRequest } = useAuth();
 
@@ -68,7 +70,7 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
   const [clients, setClients] = useState<{ contactId: string; name: string }[]>([]);
   const [clientSearch, setClientSearch] = useState('');
   const [selectedContact, setSelectedContact] = useState<string>(
-    invoice?.contactId ?? contactId ?? '',
+    invoice?.contactId ?? venueLead?.contactId ?? contactId ?? '',
   );
   const [rows, setRows] = useState<ItemRow[]>(() =>
     invoice?.items?.length
@@ -81,11 +83,11 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
           hsnSacCode: item.hsnSacCode ?? '',
           unit: item.unit ?? '',
         }))
-      : [emptyRow()],
+      : [{ ...emptyRow(), description: venueLead ? 'Venue booking deposit' : '' }],
   );
   const [discount, setDiscount] = useState(invoice?.discount ?? '0');
   const [dueDate, setDueDate] = useState(invoice?.dueDate ? invoice.dueDate.slice(0, 10) : '');
-  const [billToName, setBillToName] = useState(invoice?.billTo?.name ?? '');
+  const [billToName, setBillToName] = useState(invoice?.billTo?.name ?? venueLead?.name ?? '');
   const [billToState, setBillToState] = useState(invoice?.billTo?.state ?? '');
   const [billToGstin, setBillToGstin] = useState(invoice?.billTo?.gstin ?? '');
   const [billToAddress, setBillToAddress] = useState(invoice?.billTo?.address ?? '');
@@ -98,7 +100,7 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (editing) {
+    if (editing || venueLead) {
       return;
     }
 
@@ -135,7 +137,7 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [authedRequest, editing, clientSearch]);
+  }, [authedRequest, editing, clientSearch, venueLead]);
 
   const updateRow = (index: number, patch: Partial<ItemRow>) =>
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -243,7 +245,8 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
             updateInvoice({ token, invoiceId: invoice!.id, ...contents }),
           )
         : await authedRequest((token) =>
-            createInvoice({ token, contactId: selectedContact, issue: issueNow, ...contents }),
+            createInvoice({ token, contactId: selectedContact, issue: issueNow,
+              ...(venueLead ? { conversationId: venueLead.id } : {}), ...contents }),
           );
 
       onSaved(payload.data);
@@ -283,7 +286,9 @@ const InvoiceFormDialog = ({ invoice, contactId, onClose, onSaved }: Props) => {
           </button>
         </div>
 
-        {!editing ? (
+        {venueLead && !editing ? <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">
+          Deposit invoice for {venueLead.name}
+        </p> : !editing ? (
           <div className="mb-4 grid gap-2 sm:grid-cols-2">
             <div>
               <label htmlFor="inv-client-search" className={label}>

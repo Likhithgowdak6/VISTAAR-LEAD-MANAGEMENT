@@ -1,7 +1,17 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { GoogleCalendarIntegrationCard } from '../components/google-calendar/GoogleCalendarIntegrationCard';
+import Spinner from '../components/Spinner';
+import { useAuth } from '../auth/AuthContext';
+import { useFeature } from '../lib/features';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
+
+const VenueCalendar = lazy(() => import('../components/venue/VenueCalendar'));
 
 const CalendarPage: React.FC = () => {
+  const { permissions } = useAuth();
+  const venueAllowed = useFeature('venue_bookings');
+  const canViewBookings = venueAllowed && hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
+    && hasPermission(permissions, PERMISSIONS.INVOICES_READ);
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 lg:p-8 animate-fade-in">
       {/* Page Title & Overview */}
@@ -15,6 +25,7 @@ const CalendarPage: React.FC = () => {
       </div>
 
       {/* Primary Integration Card */}
+      {canViewBookings && <Suspense fallback={<Spinner label="Loading venue bookings…" />}><VenueCalendar /></Suspense>}
       <GoogleCalendarIntegrationCard />
 
       {/* Feature Highlights / Info Cards */}
