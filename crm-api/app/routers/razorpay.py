@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app import db
 from app.config import settings
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.invoice_validation import _decimal_string
 from app.domain.money import Money
 from app.payment_links_repository import LINKS, link_dto
@@ -45,12 +45,12 @@ def connection_dto(org):
 def provider_error(exc):
     return error(503 if exc.retryable else 502, exc.code, str(exc))
 
-@settings_router.get("/razorpay")
+@settings_router.get("/razorpay", dependencies=[Depends(require_feature("billing"))])
 async def get_connection(auth: AuthContext = Depends(_require_settings)):
     org = await db.get_database().organizations.find_one({"_id": auth.organization_id})
     return {"data": connection_dto(org)}
 
-@settings_router.put("/razorpay")
+@settings_router.put("/razorpay", dependencies=[Depends(require_feature("billing"))])
 async def put_connection(body: ConnectionBody, auth: AuthContext = Depends(_require_settings)):
     try:
         org = await connect(organization_id=auth.organization_id, key_id=body.keyId,
@@ -59,7 +59,7 @@ async def put_connection(body: ConnectionBody, auth: AuthContext = Depends(_requ
         raise provider_error(exc) from None
     return {"data": connection_dto(org)}
 
-@invoice_router.get("/{invoiceId}/payment-links")
+@invoice_router.get("/{invoiceId}/payment-links", dependencies=[Depends(require_feature("billing"))])
 async def list_links(invoiceId: str, auth: AuthContext = Depends(_require_read)):
     from app.invoices_repository import find_invoice_by_id
     if not await find_invoice_by_id(invoice_id=invoiceId, organization_id=auth.organization_id):
@@ -68,7 +68,7 @@ async def list_links(invoiceId: str, auth: AuthContext = Depends(_require_read))
         "invoiceId": oid(invoiceId)}).sort("createdAt", -1).limit(100).to_list(length=100)
     return {"data": [link_dto(row) for row in rows]}
 
-@invoice_router.post("/{invoiceId}/payment-links")
+@invoice_router.post("/{invoiceId}/payment-links", dependencies=[Depends(require_feature("billing"))])
 async def add_link(invoiceId: str, body: LinkBody, auth: AuthContext = Depends(_require_manage)):
     amount = None
     if body.amount is not None:
@@ -98,7 +98,7 @@ async def reconcile_link(invoiceId: str, linkId: str, auth: AuthContext = Depend
         raise provider_error(exc) from None
     return {"data": link_dto(outcome["link"]), "meta": {"recorded": outcome["recorded"]}}
 
-@invoice_router.post("/{invoiceId}/payment-links/{linkId}/cancel")
+@invoice_router.post("/{invoiceId}/payment-links/{linkId}/cancel", dependencies=[Depends(require_feature("billing"))])
 async def cancel_link_route(invoiceId: str, linkId: str, auth: AuthContext = Depends(_require_manage)):
     await scoped_link(auth, invoiceId, linkId)
     try:

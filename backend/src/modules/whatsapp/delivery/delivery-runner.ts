@@ -11,6 +11,7 @@ import { getSessionManager } from '../sessions/session-manager.instance.js';
 import { type WhatsAppSessionManager } from '../sessions/session-manager.service.js';
 import {
   createOutboundDeliveryService,
+  defaultDeliveryFeatureGate,
   type OutboundDeliveryService,
 } from './outbound-delivery.service.js';
 
@@ -50,6 +51,7 @@ export const createDeliveryRunner = ({
     createOutboundDeliveryService({
       config,
       now,
+      featureGate: defaultDeliveryFeatureGate,
       sessionService: {
         sendTextMessage: ({ to, text }) =>
           sessionManager.sendTextMessage({ accountId, to, text: text ?? undefined }),
@@ -64,6 +66,7 @@ export const createDeliveryRunner = ({
     createOutboundDeliveryService({
       config,
       now,
+      featureGate: defaultDeliveryFeatureGate,
       sessionService: createCloudDeliverySession({ accountId, organizationId, runtime: cloudRuntime }),
     }),
 }: CreateDeliveryRunnerOptions = {}) => {

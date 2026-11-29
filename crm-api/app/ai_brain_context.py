@@ -16,6 +16,7 @@ from app.ai_knowledge_common import AI_KNOWLEDGE_CATEGORIES
 from app.ai_knowledge_repository import find_active_knowledge_for_organization
 from app.category_playbooks import required_fields_for_category, service_brief_for_category
 from app.config import settings
+from app.sales_setup import BANQUET_FIELDS, BANQUET_SERVICE_BRIEF
 
 NO_CATALOG = "(no plans configured - do not quote any price)"
 NO_KNOWLEDGE = "(no knowledge base yet - do not state facts you were not given)"
@@ -111,19 +112,24 @@ async def build_ai_brain_context(
         db_override=db_override,
     )
 
-    pricing = [item for item in knowledge if item.get("category") == AI_KNOWLEDGE_CATEGORIES["PRICING"]]
-    rules = [item for item in knowledge if item.get("category") == AI_KNOWLEDGE_CATEGORIES["RULES"]]
+    pricing = [item for item in knowledge if item.get("category") == AI_KNOWLEDGE_CATEGORIES.PRICING]
+    rules = [item for item in knowledge if item.get("category") == AI_KNOWLEDGE_CATEGORIES.RULES]
+    banquet = any(item.get("salesTemplate") == "banquet" for item in rules)
     general = [
         item for item in knowledge
-        if item.get("category") not in (AI_KNOWLEDGE_CATEGORIES["PRICING"], AI_KNOWLEDGE_CATEGORIES["RULES"])
+        if item.get("category") not in (AI_KNOWLEDGE_CATEGORIES.PRICING, AI_KNOWLEDGE_CATEGORIES.RULES)
     ]
 
+    rules_text = _join_knowledge(rules) if rules else DEFAULT_RULES_TEXT
+    if banquet:
+        rules_text = DEFAULT_RULES_TEXT + "\n" + rules_text
+
     return {
-        "requiredFields": list(required_fields_for_category(category)),
-        "serviceBrief": service_brief_for_category(category),
+        "requiredFields": list(BANQUET_FIELDS if banquet else required_fields_for_category(category)),
+        "serviceBrief": BANQUET_SERVICE_BRIEF if banquet else service_brief_for_category(category),
         "catalogText": _join_knowledge(pricing) if pricing else NO_CATALOG,
         "knowledgeText": _join_knowledge(general) if general else NO_KNOWLEDGE,
-        "rulesText": _join_knowledge(rules) if rules else DEFAULT_RULES_TEXT,
+        "rulesText": rules_text,
         "styleExamples": NO_STYLE,
         "today": today_in_business_timezone(),
     }

@@ -49,6 +49,7 @@ import { findMessagesByConversationCursor as defaultFindMessagesByConversationCu
 import { createOutboundMessageService } from '../messages/outbound-message.service.js';
 import { type UserDocument } from '../users/user.model.js';
 import * as defaultAiBrainClient from './ai-brain.client.js';
+import { BANQUET_FOLLOW_UP_HOURS, banquetAppliedAt } from './banquet-setup.js';
 import { buildAiBrainContext as defaultBuildAiBrainContext } from './ai-brain-context.service.js';
 import {
   SILENCE_MAX_FOLLOW_UPS,
@@ -204,6 +205,8 @@ export interface OutboundMessageServiceLike {
 }
 
 export interface CreateNurtureSweepServiceOptions {
+  /** Entitlement check at execution time. The runner passes the real one; tests may omit it. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   config?: Env;
   conversationRepository?: ConversationRepositoryLike;
   messageRepository?: MessageRepositoryLike;
@@ -254,6 +257,7 @@ export const createNurtureSweepService = ({
   createActivity = defaultCreateActivity,
   logger = defaultLogger,
   now = () => new Date(),
+  featureEnabled,
 }: CreateNurtureSweepServiceOptions = {}) => {
   /**
    * NO LONGER CONSULTED BY THE SILENCE PATH: NURTURE_CADENCE, NURTURE_FOLLOWUP_DAYS,
@@ -276,8 +280,10 @@ export const createNurtureSweepService = ({
   const processConversation = async (
     conversation: NurturableConversation,
     reference: Date,
+    banquetStartedAt: Date | null,
   ): Promise<'nudged' | 'cold' | 'skipped'> => {
     const organizationId = conversation.organizationId;
+    const banquet = banquetStartedAt !== null && conversation.createdAt >= banquetStartedAt;
     const expectedCycle = { lastInboundAt: conversation.lastInboundAt ?? null,
       nurtureResumedAt: conversation.nurtureResumedAt ?? null };
 
@@ -324,6 +330,7 @@ export const createNurtureSweepService = ({
       // pause does not come back as a backlog of overdue nudges. See silenceAnchor.
       nurtureResumedAt: conversation.nurtureResumedAt ?? null,
       nurtureStep: currentStep,
+      followUpHours: banquet ? BANQUET_FOLLOW_UP_HOURS : undefined,
       eventDate,
       now: reference,
     });
@@ -383,7 +390,7 @@ export const createNurtureSweepService = ({
       const marked = await conversationRepository.markConversationCold({
         conversationId: conversation._id,
         organizationId,
-        pausedReason: COLD_PAUSED_REASON,
+        pausedReason: banquet ? 'Banquet follow-up schedule completed.' : COLD_PAUSED_REASON,
         expectedCycle,
       });
       if (marked === null) return 'skipped';
@@ -411,7 +418,7 @@ export const createNurtureSweepService = ({
     // How many touches the sequence can still fit, for the prompt's "step N of M". With an
     // event date it is the days left; otherwise the seven-day window. Presentational only -
     // nothing schedules off it.
-    const total = Math.max(
+    const total = banquet ? BANQUET_FOLLOW_UP_HOURS.length : Math.max(
       earnedStep,
       daysUntilEvent === null ? SILENCE_WINDOW_DAYS : Math.max(1, daysUntilEvent),
     );
@@ -493,6 +500,8 @@ export const createNurtureSweepService = ({
     };
 
     let afterId: ObjectIdLike | undefined;
+    const banquetStarts = new Map<string, Date | null>();
+    const entitled = new Map<string, boolean>();
 
     for (;;) {
       const batch = (await conversationRepository.findNurturableConversations({
@@ -509,7 +518,22 @@ export const createNurtureSweepService = ({
         result.scanned += 1;
 
         try {
-          const outcome = await processConversation(conversation, reference);
+          const orgKey = String(conversation.organizationId);
+          // Entitlement when the sweep RUNS: a workspace whose AI follow-ups were locked since the
+          // lead went quiet gets no nudge, and the conversation keeps its step for an unlock.
+          if (featureEnabled) {
+            if (!entitled.has(orgKey)) {
+              entitled.set(orgKey, await featureEnabled(conversation.organizationId, 'ai_followups'));
+            }
+            if (!entitled.get(orgKey)) {
+              result.skipped += 1;
+              continue;
+            }
+          }
+          if (!banquetStarts.has(orgKey)) {
+            banquetStarts.set(orgKey, await banquetAppliedAt(conversation.organizationId));
+          }
+          const outcome = await processConversation(conversation, reference, banquetStarts.get(orgKey) ?? null);
 
           if (outcome === 'nudged') {
             result.nudged += 1;

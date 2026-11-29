@@ -126,6 +126,7 @@ async def handle_owner_question(
     Returns: {"kind": "instruction"} or {"kind": "answered", "message": str}
     """
     plan = await ai_brain.plan_assistant_action({
+        "organizationId": organization_id,
         "question": question,
         "stages": CONVERSATION_STAGE_VALUES,
         "categories": CATEGORY_KEYS,
@@ -175,6 +176,7 @@ async def handle_owner_question(
     logger.info("Owner assistant answered a question: %s", action)
 
     res = await ai_brain.answer_assistant_question({
+        "organizationId": organization_id,
         "question": question,
         "restated": plan.get("restated", ""),
         "data": data,

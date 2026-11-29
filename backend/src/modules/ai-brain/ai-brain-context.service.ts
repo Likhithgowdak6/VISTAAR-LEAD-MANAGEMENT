@@ -32,6 +32,7 @@ import { env } from '../../config/env.js';
 import { type ObjectIdLike } from '../../types/common.js';
 import { findActiveKnowledgeForOrganization } from '../ai-knowledge/ai-knowledge.repository.js';
 import { requiredFieldsForCategory, serviceBriefForCategory } from './category-playbooks.js';
+import { BANQUET_FIELDS, BANQUET_SERVICE_BRIEF } from './banquet-setup.js';
 
 const NO_CATALOG = '(no plans configured - do not quote any price)';
 const NO_KNOWLEDGE = '(no knowledge base yet - do not state facts you were not given)';
@@ -100,6 +101,7 @@ export const buildAiBrainContext = async ({
 
   const pricing = inSection(AI_KNOWLEDGE_CATEGORIES.PRICING);
   const rules = inSection(AI_KNOWLEDGE_CATEGORIES.RULES);
+  const banquet = rules.some((rule) => rule.salesTemplate === 'banquet');
   const general = knowledge.filter(
     (item) =>
       item.category !== AI_KNOWLEDGE_CATEGORIES.PRICING &&
@@ -107,13 +109,15 @@ export const buildAiBrainContext = async ({
   );
 
   return {
-    requiredFields: requiredFieldsForCategory(category),
-    serviceBrief: serviceBriefForCategory(category),
+    requiredFields: banquet ? BANQUET_FIELDS : requiredFieldsForCategory(category),
+    serviceBrief: banquet ? BANQUET_SERVICE_BRIEF : serviceBriefForCategory(category),
     catalogText: pricing.length > 0 ? joinKnowledge(pricing) : NO_CATALOG,
     knowledgeText: general.length > 0 ? joinKnowledge(general) : NO_KNOWLEDGE,
     // A business that has written its own rules is bound by exactly those; one that has not is
     // bound by the seven defaults rather than by nothing at all.
-    rulesText: rules.length > 0 ? joinKnowledge(rules) : DEFAULT_RULES_TEXT,
+    rulesText: banquet
+      ? `${DEFAULT_RULES_TEXT}\n${joinKnowledge(rules)}`
+      : rules.length > 0 ? joinKnowledge(rules) : DEFAULT_RULES_TEXT,
     // wam-crm-ai has no "saved reply examples" store yet (vistaar-agent's Template model had
     // no equivalent here) - a fixed placeholder until that's built, same as vistaar-agent used
     // when a category had none saved.

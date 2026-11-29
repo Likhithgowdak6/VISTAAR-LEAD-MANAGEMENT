@@ -179,7 +179,7 @@ export const sendInstagramText = async ({
       },
       body: JSON.stringify(body),
     });
-  } catch (error) {
+  } catch {
     // A timeout and a dropped connection are indistinguishable here, and either may have been
     // delivered. Transient is the only honest classification.
     throw new InstagramSendError({

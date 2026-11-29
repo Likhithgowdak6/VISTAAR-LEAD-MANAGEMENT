@@ -48,6 +48,7 @@ class SilenceScheduleInput(NamedTuple):
     event_date: datetime | None = None
     time_zone: str = DEFAULT_SILENCE_TIMEZONE
     now: datetime = datetime.now(timezone.utc)
+    follow_up_hours: tuple[int, ...] = ()
 
 
 class SilenceDecision(NamedTuple):
@@ -144,6 +145,17 @@ def decide_silence_follow_up(input_data: SilenceScheduleInput) -> SilenceDecisio
         return SilenceDecision(send=False, reason="awaiting_our_reply")
 
     step = max(0, int(input_data.nurture_step or 0))
+    custom_hours = input_data.follow_up_hours
+    if custom_hours:
+        # A delayed sweep must not work through several missed nudges in one evening.
+        next_send = last_outbound_at + timedelta(hours=24)
+        if step >= len(custom_hours):
+            reason = "not_due" if input_data.now < next_send else "window_expired"
+            return SilenceDecision(send=False, reason=reason)
+        due = max(anchor + timedelta(hours=custom_hours[step]), next_send)
+        if input_data.now < due:
+            return SilenceDecision(send=False, reason="not_due")
+        return SilenceDecision(send=True, step=step + 1, due_at=due)
     if step >= SILENCE_MAX_FOLLOW_UPS:
         return SilenceDecision(send=False, reason="window_expired")
 

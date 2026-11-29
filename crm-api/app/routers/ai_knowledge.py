@@ -36,10 +36,10 @@ from app.ai_knowledge_service import (
     optimize_knowledge_draft,
     update_knowledge_for_actor,
 )
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.permissions import AI_KNOWLEDGE_MANAGE
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_feature("ai_knowledge"))])
 logger = logging.getLogger("crm-api.ai-knowledge")
 
 _require_manage = require_permission(AI_KNOWLEDGE_MANAGE)

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.domain.money import Money
 from app.invoice_pdf_service import build_and_store_invoice_pdf
 from app.invoice_serializer import serialize_invoice
@@ -49,7 +49,7 @@ _require_read = require_permission(INVOICES_READ)
 _require_manage = require_permission(INVOICES_MANAGE)
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_feature("billing"))])
 async def list_invoices(
     contactId: str | None = Query(default=None),
     status: str | None = Query(default=None),
@@ -88,7 +88,7 @@ async def list_invoices(
     }
 
 
-@router.get("/{invoiceId}")
+@router.get("/{invoiceId}", dependencies=[Depends(require_feature("billing"))])
 async def get_invoice(invoiceId: str, auth: AuthContext = Depends(_require_read)):
     invoice = await find_invoice_by_id(
         invoice_id=invoiceId, organization_id=auth.organization_id
@@ -100,7 +100,7 @@ async def get_invoice(invoiceId: str, auth: AuthContext = Depends(_require_read)
     return {"data": serialize_invoice(invoice)}
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_feature("billing"))])
 async def create(body: CreateInvoiceBody, auth: AuthContext = Depends(_require_manage)):
     invoice = await create_invoice(
         organization_id=auth.organization_id,
@@ -111,7 +111,7 @@ async def create(body: CreateInvoiceBody, auth: AuthContext = Depends(_require_m
     return {"data": serialize_invoice(invoice)}
 
 
-@router.put("/{invoiceId}")
+@router.put("/{invoiceId}", dependencies=[Depends(require_feature("billing"))])
 async def update(
     invoiceId: str,
     body: UpdateInvoiceBody,
@@ -126,7 +126,7 @@ async def update(
     return {"data": serialize_invoice(invoice)}
 
 
-@router.post("/{invoiceId}/issue")
+@router.post("/{invoiceId}/issue", dependencies=[Depends(require_feature("billing"))])
 async def issue(invoiceId: str, auth: AuthContext = Depends(_require_manage)):
     """
     Draft to issued, allocating the number.
@@ -141,7 +141,7 @@ async def issue(invoiceId: str, auth: AuthContext = Depends(_require_manage)):
     return {"data": serialize_invoice(invoice)}
 
 
-@router.get("/{invoiceId}/pdf")
+@router.get("/{invoiceId}/pdf", dependencies=[Depends(require_feature("billing"))])
 async def download_pdf(invoiceId: str, auth: AuthContext = Depends(_require_read)):
     """
     The invoice as a PDF.
@@ -190,7 +190,7 @@ async def download_pdf(invoiceId: str, auth: AuthContext = Depends(_require_read
 _require_record_payment = require_permission(PAYMENTS_RECORD)
 
 
-@router.get("/{invoiceId}/payments")
+@router.get("/{invoiceId}/payments", dependencies=[Depends(require_feature("billing"))])
 async def get_payments(invoiceId: str, auth: AuthContext = Depends(_require_read)):
     invoice = await find_invoice_by_id(
         invoice_id=invoiceId, organization_id=auth.organization_id
@@ -209,7 +209,7 @@ async def get_payments(invoiceId: str, auth: AuthContext = Depends(_require_read
     }
 
 
-@router.post("/{invoiceId}/payments", status_code=201)
+@router.post("/{invoiceId}/payments", status_code=201, dependencies=[Depends(require_feature("billing"))])
 async def add_payment(
     invoiceId: str,
     body: RecordPaymentBody,
@@ -247,7 +247,7 @@ async def add_payment(
     }
 
 
-@router.post("/{invoiceId}/payments/{paymentId}/void")
+@router.post("/{invoiceId}/payments/{paymentId}/void", dependencies=[Depends(require_feature("billing"))])
 async def void_payment_route(
     invoiceId: str,
     paymentId: str,
@@ -297,7 +297,7 @@ async def reconcile(invoiceId: str, auth: AuthContext = Depends(_require_read)):
     }
 
 
-@router.post("/{invoiceId}/cancel")
+@router.post("/{invoiceId}/cancel", dependencies=[Depends(require_feature("billing"))])
 async def cancel(invoiceId: str, auth: AuthContext = Depends(_require_manage)):
     invoice = await cancel_invoice(
         organization_id=auth.organization_id, invoice_id=invoiceId

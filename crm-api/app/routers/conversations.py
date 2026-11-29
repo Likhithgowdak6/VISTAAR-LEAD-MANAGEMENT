@@ -59,6 +59,8 @@ from app.conversations_repository import (
     update_stage,
 )
 from app.deps import AuthContext, require_any_permission, require_permission
+from app.encryption import LEAD_SUBMISSION_PAYLOAD, decrypt_json
+from app.lead_sources_common import serialize_lead_submission
 from app.manual_lead import ManualLeadError, create_manual_lead
 from app.media_storage import media_object_key_belongs_to
 from app.permissions import (
@@ -115,6 +117,20 @@ async def _resolve_usable_stage_value(organization_id: Any, stage: str) -> str:
     return doc["key"]
 
 
+async def _channel_guard(auth: AuthContext, conversation: dict[str, Any], *, sending: bool = False) -> None:
+    """
+    An Instagram thread is unreachable while Instagram is locked for this person - by direct URL
+    and by a stale tab alike. Sending on WhatsApp additionally needs WhatsApp itself. The thread
+    and its messages are kept; unlocking brings them straight back.
+    """
+    from app.features import feature_locked_error
+
+    decision = await auth.feature_decision()
+    key = "instagram" if conversation.get("channel") == "instagram" else ("whatsapp" if sending else None)
+    if key and not decision[key]["enabled"]:
+        raise feature_locked_error(key, decision[key]["reason"])
+
+
 @router.get("/meta/ai-categories")
 async def get_ai_categories(_: AuthContext = Depends(_require_read)) -> dict[str, Any]:
     """The picker's options, served from the backend so the client cannot drift."""
@@ -147,6 +163,14 @@ async def get_conversations(
     tag_list = None
     if tagIds:
         tag_list = [t.strip() for t in tagIds.split(",") if t.strip()]
+
+    # Instagram threads drop out of the inbox while Instagram is locked for this person; asking
+    # for them by filter is refused outright rather than answered with an empty list.
+    if not (await auth.feature_decision())["instagram"]["enabled"]:
+        if channel == "instagram":
+            from app.features import feature_locked_error
+            raise feature_locked_error("instagram", (await auth.feature_decision())["instagram"]["reason"])
+        channel = "whatsapp"
 
     convs = await list_conversations(
         organization_id=org_id,
@@ -227,6 +251,8 @@ async def get_conversation_detail(
     except ConversationAccessDenied:
         raise _error(403, "CONVERSATION_ACCESS_DENIED", "You do not have access to this conversation.")
 
+    await _channel_guard(auth, conv)
+
     if conv.get("unreadCount", 0) > 0:
         updated = await mark_conversation_read(
             conversation_id=conversationId,
@@ -291,7 +317,7 @@ async def get_messages(
     org_id = auth.organization_id
 
     try:
-        await load_visible_conversation_for_actor(
+        visible = await load_visible_conversation_for_actor(
             conversation_id=conversationId,
             organization_id=org_id,
             actor_id=auth.user_id,
@@ -301,6 +327,8 @@ async def get_messages(
         raise _error(404, "CONVERSATION_NOT_FOUND", "Conversation not found.")
     except ConversationAccessDenied:
         raise _error(403, "CONVERSATION_ACCESS_DENIED", "You do not have access to this conversation.")
+
+    await _channel_guard(auth, visible)
 
     dt = None
     if beforeSentAt:
@@ -404,6 +432,10 @@ async def get_lead_submissions(
 
     serialized = []
     for s in submissions:
+        if s.get("platform") == "website":
+            serialized.append(serialize_lead_submission(
+                s, decrypt_json(s.get("encryptedPayload"), LEAD_SUBMISSION_PAYLOAD)))
+            continue
         serialized.append({
             "id": serialize_id(s.get("_id")),
             "formId": s.get("formId"),
@@ -864,6 +896,8 @@ async def post_message(
         actor_id=auth.user_id,
         permissions=auth.permissions,
     )
+
+    await _channel_guard(auth, conv, sending=True)
 
     if body.media:
         obj_key = body.media.get("objectKey", "")

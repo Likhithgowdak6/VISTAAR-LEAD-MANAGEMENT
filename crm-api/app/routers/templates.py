@@ -33,11 +33,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from app import ai_brain, db
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.permissions import AI_GENERATE, MESSAGES_SEND, TEMPLATES_MANAGE
 from app.serialization import serialize_date, serialize_id
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_feature("templates"))])
 
 # `MESSAGE_TEMPLATE_KINDS` has exactly one member today. Spelled as a Literal anyway so adding a
 # second kind in Node fails loudly here rather than silently accepting an unknown value.

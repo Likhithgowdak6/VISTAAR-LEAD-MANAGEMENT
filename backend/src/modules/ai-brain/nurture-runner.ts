@@ -1,3 +1,4 @@
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { env, type Env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { createNurtureSweepService, type NurtureSweepService } from './nurture-sweep.service.js';
@@ -18,7 +19,7 @@ export interface CreateNurtureRunnerOptions {
  */
 export const createNurtureRunner = ({
   config = env,
-  service = createNurtureSweepService({ config }),
+  service = createNurtureSweepService({ config, featureEnabled: workspaceFeatureEnabled }),
 }: CreateNurtureRunnerOptions = {}) => {
   let timer: ReturnType<typeof setInterval> | null = null;
   let running = false;

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.invoice_validation import (
     CreateRecurringTemplateBody,
     SetTemplateActiveBody,
@@ -30,7 +30,7 @@ from app.recurring_invoices_service import (
     update_template_contents,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_feature("recurring_invoices"))])
 
 _require_read = require_permission(INVOICES_READ)
 _require_manage = require_permission(INVOICES_MANAGE)

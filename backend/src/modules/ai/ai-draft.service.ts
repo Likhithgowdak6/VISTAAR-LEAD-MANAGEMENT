@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { type ObjectIdLike } from '../../types/common.js';
 import { type UserDocument } from '../users/user.model.js';
 import { loadVisibleConversationForActor } from '../conversations/conversation.service.js';
+import { reserveWorkspaceAiRequest } from '../organizations/workspace-subscription.service.js';
 
 import { AiDisabledError, AiProviderError, AiRateLimitedError } from './ai.errors.js';
 import { buildReplyDraftContext } from './ai-context.service.js';
@@ -54,6 +55,7 @@ export const generateReplyDraftForActor = async ({
   });
 
   const provider = getAiProvider();
+  await reserveWorkspaceAiRequest({ organizationId });
   const { draftText } = await provider.generateReplyDraft({ systemPrompt, threadText });
 
   if (!draftText) {

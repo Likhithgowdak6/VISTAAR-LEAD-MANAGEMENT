@@ -30,6 +30,9 @@ from app.conversations_repository import (
 from app.event_date import days_until_event_date, format_event_date
 from app.lead_score import LEAD_SCORE_BANDS
 from app.outbound_messages import enqueue_outbound_message
+from app.saas_subscription import utc
+from app.sales_setup import BANQUET_FOLLOW_UP_HOURS, banquet_applied_at
+from app.features import workspace_feature_enabled
 from app.silence_schedule import (
     DEFAULT_SILENCE_TIMEZONE,
     SILENCE_MAX_FOLLOW_UPS,
@@ -134,6 +137,10 @@ def _days_since(date: datetime, reference: datetime) -> int:
     return max(0, int((ref_ts - d_ts) / (24 * 3600)))
 
 
+async def _get_followup(conversation_id: str, **params: Any) -> dict:
+    return await ai_brain.get_followup(conversation_id, params)
+
+
 class NurtureSweepService:
     """Nurture sweep service directly matching Node NurtureSweepService."""
 
@@ -148,7 +155,7 @@ class NurtureSweepService:
     ):
         self.conversation_repo = conversation_repo
         self.message_repo = message_repo
-        self.get_followup_fn = get_followup_fn or ai_brain.get_followup
+        self.get_followup_fn = get_followup_fn or _get_followup
         self.create_activity_fn = create_activity_fn or create_activity
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
 
@@ -156,6 +163,8 @@ class NurtureSweepService:
         self,
         conversation: dict[str, Any],
         reference: datetime,
+        *,
+        banquet_started_at: datetime | None = None,
     ) -> str:
         """Processes a single nurturable conversation.
 
@@ -180,6 +189,10 @@ class NurtureSweepService:
         days_until_event = days_until_event_date(event_date, reference) if event_date else None
 
         tz = getattr(settings, "whatsapp_business_timezone", DEFAULT_SILENCE_TIMEZONE)
+        created_at = conversation.get("createdAt")
+        banquet = isinstance(created_at, datetime) and banquet_started_at is not None and (
+            utc(created_at) >= utc(banquet_started_at)
+        )
 
         inp = SilenceScheduleInput(
             last_inbound_at=conversation.get("lastInboundAt"),
@@ -190,6 +203,7 @@ class NurtureSweepService:
             event_date=event_date,
             time_zone=tz,
             now=reference,
+            follow_up_hours=BANQUET_FOLLOW_UP_HOURS if banquet else (),
         )
 
         decision = decide_silence_follow_up(inp)
@@ -232,7 +246,7 @@ class NurtureSweepService:
             marked = await mark_fn(
                 conversation_id=conv_id,
                 organization_id=org_id,
-                paused_reason=COLD_PAUSED_REASON,
+                paused_reason="Banquet follow-up schedule completed." if banquet else COLD_PAUSED_REASON,
                 expected_cycle=cycle,
             )
             if marked is None:
@@ -252,7 +266,7 @@ class NurtureSweepService:
             return "skipped"
 
         earned_step = decision.step or (current_step + 1)
-        total = max(
+        total = len(BANQUET_FOLLOW_UP_HOURS) if banquet else max(
             earned_step,
             SILENCE_WINDOW_DAYS if days_until_event is None else max(1, days_until_event),
         )
@@ -348,6 +362,8 @@ class NurtureSweepService:
 
         find_fn = getattr(self.conversation_repo, "find_nurturable_conversations", default_find_nurturable_conversations)
         after_id = None
+        banquet_starts = {}
+        entitled: dict[Any, bool] = {}
 
         while True:
             batch = await find_fn(
@@ -361,7 +377,20 @@ class NurtureSweepService:
             for conv in batch:
                 result["scanned"] += 1
                 try:
-                    outcome = await self.process_conversation(conv, reference)
+                    org_id = conv.get("organizationId")
+                    # Checked when the sweep RUNS, not when the lead went quiet: a workspace whose
+                    # AI follow-ups were locked in between gets no nudge, and its conversation
+                    # keeps its step so unlocking resumes exactly where it stopped.
+                    if org_id not in entitled:
+                        entitled[org_id] = await workspace_feature_enabled(org_id, "ai_followups")
+                    if not entitled[org_id]:
+                        result["skipped"] += 1
+                        continue
+                    if org_id and org_id not in banquet_starts:
+                        banquet_starts[org_id] = await banquet_applied_at(org_id)
+                    outcome = await self.process_conversation(
+                        conv, reference, banquet_started_at=banquet_starts.get(org_id),
+                    )
                     if outcome == "nudged":
                         result["nudged"] += 1
                     elif outcome == "cold":

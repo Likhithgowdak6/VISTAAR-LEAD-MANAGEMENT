@@ -56,7 +56,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import audit, db
 from app.config import settings
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.passwords import PasswordPolicyError, hash_password, validate_plain_password
 from app.permissions import PERMISSION_VALUES, USERS_MANAGE, USERS_READ
 from app.request_context import get_request_id
@@ -407,7 +407,7 @@ async def get_user(user_id: str, auth: AuthContext = Depends(_require_read)):
     return {"data": serialize_user(user)}
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_feature("team"))])
 async def create_user(
     payload: CreateUser,
     request: Request,
@@ -492,7 +492,7 @@ async def create_user(
     return {"data": serialize_user(created)}
 
 
-@router.patch("/{user_id}")
+@router.patch("/{user_id}", dependencies=[Depends(require_feature("team"))])
 async def update_user(
     user_id: str,
     payload: UpdateUser,
@@ -605,7 +605,7 @@ async def _set_status(
     return {"data": serialize_user(await run_in_transaction(body))}
 
 
-@router.patch("/{user_id}/disable")
+@router.patch("/{user_id}/disable", dependencies=[Depends(require_feature("team"))])
 async def disable_user(
     user_id: str, request: Request, auth: AuthContext = Depends(_require_manage)
 ):
@@ -620,7 +620,7 @@ async def disable_user(
     )
 
 
-@router.patch("/{user_id}/enable")
+@router.patch("/{user_id}/enable", dependencies=[Depends(require_feature("team"))])
 async def enable_user(
     user_id: str, request: Request, auth: AuthContext = Depends(_require_manage)
 ):
@@ -637,7 +637,7 @@ async def enable_user(
     )
 
 
-@router.patch("/{user_id}/reset-password")
+@router.patch("/{user_id}/reset-password", dependencies=[Depends(require_feature("team"))])
 async def reset_user_password(
     user_id: str,
     payload: ResetPassword,

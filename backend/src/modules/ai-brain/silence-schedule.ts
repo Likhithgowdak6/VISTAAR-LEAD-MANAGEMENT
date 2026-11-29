@@ -94,6 +94,7 @@ export interface SilenceScheduleInput {
   eventDate?: Date | null;
   /** The business timezone the morning/evening slots are read in. */
   timeZone?: string;
+  followUpHours?: readonly number[];
   now: Date;
 }
 
@@ -275,6 +276,17 @@ export const decideSilenceFollowUp = (input: SilenceScheduleInput): SilenceDecis
   }
 
   const step = Math.max(0, Math.floor(input.nurtureStep ?? 0));
+  if (input.followUpHours?.length) {
+    const hour = 60 * 60 * 1000;
+    const nextSend = lastOutboundAt.getTime() + 24 * hour;
+    const afterHours = input.followUpHours[step];
+    if (afterHours === undefined) {
+      return { send: false, reason: input.now.getTime() < nextSend ? 'not_due' : 'window_expired' };
+    }
+    const dueAt = new Date(Math.max(anchor.getTime() + afterHours * hour, nextSend));
+    if (input.now < dueAt) return { send: false, reason: 'not_due' };
+    return { send: true, step: step + 1, dueAt };
+  }
 
   /*
    * THE COUNT IS THE BACKSTOP, and it applies whether or not we know their event day.

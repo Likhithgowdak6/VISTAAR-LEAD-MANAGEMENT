@@ -30,6 +30,7 @@ from typing import Any
 import httpx
 
 from app.config import settings
+from app.saas_subscription import reserve_ai_request
 
 
 class AiBrainNotConfiguredError(Exception):
@@ -52,7 +53,9 @@ def _base_url() -> str:
     return settings.ai_brain_service_url.rstrip("/")
 
 
-async def _post(path: str, body: dict[str, Any], timeout_ms: int | None = None) -> Any:
+async def _post(
+    path: str, body: dict[str, Any], timeout_ms: int | None = None, *, organization_id: Any = None,
+) -> Any:
     """
     One POST, with the shared timeout.
 
@@ -61,6 +64,13 @@ async def _post(path: str, body: dict[str, Any], timeout_ms: int | None = None) 
     that must give up sooner pass their own.
     """
     url = f"{_base_url()}{path}"
+    if path != "/v1/proposals/render" and not (
+        path.endswith("/owner-decision") and body.get("verdict") != "edit"
+    ):
+        conversation_id = path.split("/")[3] if path.startswith("/v1/conversations/") else body.get(
+            "conversation_id"
+        )
+        await reserve_ai_request(organization_id=organization_id, conversation_id=conversation_id)
 
     headers = {"Content-Type": "application/json"}
 
@@ -335,7 +345,10 @@ async def plan_assistant_action(params: dict[str, Any]) -> dict[str, Any]:
         "score_bands": list(params.get("scoreBands", params.get("score_bands", []))),
         "parked_lead_name": params.get("parkedLeadName", params.get("parked_lead_name", "")),
     }
-    return await _post("/v1/assistant/plan", body)
+    organization_id = params.get("organizationId")
+    if organization_id is None:
+        return await _post("/v1/assistant/plan", body)
+    return await _post("/v1/assistant/plan", body, organization_id=organization_id)
 
 
 async def answer_assistant_question(params: dict[str, Any]) -> dict[str, Any]:
@@ -348,7 +361,10 @@ async def answer_assistant_question(params: dict[str, Any]) -> dict[str, Any]:
         "restated": params.get("restated", ""),
         "data": params.get("data", ""),
     }
-    return await _post("/v1/assistant/answer", body)
+    organization_id = params.get("organizationId")
+    if organization_id is None:
+        return await _post("/v1/assistant/answer", body)
+    return await _post("/v1/assistant/answer", body, organization_id=organization_id)
 
 
 async def assistant_agent_turn(params: dict[str, Any]) -> dict[str, Any]:

@@ -147,7 +147,7 @@ export const connectInstagramAccount = asyncHandler(async (req, res) => {
     return;
   }
 
-  let pageToken: string | null = null;
+  let pageToken: string | null;
 
   try {
     const pages = await listInstagramCapablePages({ userAccessToken: userToken });

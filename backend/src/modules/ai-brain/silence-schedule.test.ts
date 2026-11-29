@@ -11,6 +11,7 @@
  * two days. The test named for it asserts the property that makes that impossible now.
  */
 import { describe, expect, it } from 'vitest';
+import { BANQUET_FOLLOW_UP_HOURS } from './banquet-setup.js';
 
 import {
   SILENCE_FIRST_FOLLOW_UP_MS,
@@ -38,6 +39,17 @@ const base = {
 };
 
 const after = (ms: number) => new Date(INBOUND.getTime() + ms);
+
+it('spaces the three banquet nudges even after a delayed sweep', () => {
+  const input = { ...base, followUpHours: BANQUET_FOLLOW_UP_HOURS };
+  expect(decideSilenceFollowUp({ ...input, now: after(3 * HOUR) })).toMatchObject({ send: false });
+  expect(decideSilenceFollowUp({ ...input, now: after(25 * HOUR) })).toMatchObject({ send: true, step: 1 });
+  const late = { ...input, nurtureStep: 1, lastOutboundAt: after(96 * HOUR) };
+  expect(decideSilenceFollowUp({ ...late, now: after(97 * HOUR) })).toMatchObject({ send: false });
+  expect(decideSilenceFollowUp({ ...late, now: after(120 * HOUR) })).toMatchObject({ send: true, step: 2 });
+  expect(decideSilenceFollowUp({ ...late, nurtureStep: 3, now: after(192 * HOUR) }))
+    .toEqual({ send: false, reason: 'window_expired' });
+});
 
 describe('the anchor', () => {
   it('is the customer’s last message when they have written', () => {

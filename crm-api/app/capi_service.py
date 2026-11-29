@@ -31,6 +31,7 @@ from datetime import datetime
 from typing import Any
 
 from app import db
+from app.features import workspace_feature_enabled
 from app.capi_client import post_events
 from app.capi_credentials import decrypt_access_token
 from app.capi_events_repository import (
@@ -413,6 +414,11 @@ async def run_due_deliveries(
 
     for organization_id in organizations[: max(1, limit)]:
         totals["organizations"] += 1
+
+        # A workspace whose Conversions API feature is locked sends nothing. Its queued events
+        # stay where they are and age out under the normal expiry rule; none are deleted.
+        if not await workspace_feature_enabled(organization_id, "conversions_api", database=database):
+            continue
 
         try:
             counts = await deliver_for_organization(

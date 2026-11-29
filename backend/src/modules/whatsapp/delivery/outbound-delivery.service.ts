@@ -139,6 +139,11 @@ export interface CreateOutboundDeliveryServiceOptions {
    * A no-op for every other message; see call-scheduling.service.ts.
    */
   onOutboundMessageSent?: CallSchedulingService['onOutboundMessageSent'];
+  /**
+   * The feature that blocks this send, or null. Checked at SEND time so a message queued before a
+   * lock is not delivered after it. The delivery runner passes the real gate; unit tests may omit it.
+   */
+  featureGate?: (message: { idempotencyKey?: string | null }, organizationId: ObjectIdLike | undefined) => Promise<string | null>;
   contactRepository?: ContactRepositoryLike;
   messageRepository?: MessageRepositoryLike;
   /** Injected so the tests can assert the media path without touching a filesystem. */
@@ -230,6 +235,7 @@ export const createOutboundDeliveryService = ({
   echoGuardService = createEchoGuardService(),
   confirmLeadQualification = defaultConfirmLeadQualification,
   onOutboundMessageSent = createCallSchedulingService().onOutboundMessageSent,
+  featureGate,
 }: CreateOutboundDeliveryServiceOptions) => {
   const maxAttempts = Number(config.WHATSAPP_OUTBOUND_MAX_ATTEMPTS ?? 3);
   const leaseMs = Number(config.WHATSAPP_OUTBOUND_LEASE_MS ?? 120_000);
@@ -380,6 +386,23 @@ export const createOutboundDeliveryService = ({
         permanent: true,
         reason: 'blocked_by_test_allowlist',
       };
+    }
+
+    if (featureGate) {
+      const locked = await featureGate(message, organizationId);
+      if (locked) {
+        // Failed permanently, not parked: unlocking later must not suddenly deliver something
+        // written days ago. The message row is kept and shows the reason in the thread.
+        await messageRepository.markOutboundMessageFailed({
+          messageId: message._id,
+          organizationId,
+          error: `feature_locked:${locked}`,
+          permanent: true,
+          now: now(),
+        });
+        await publishStatusChange({ organizationId, message });
+        return { delivered: false, failed: true, permanent: true, reason: `feature_locked:${locked}` };
+      }
     }
 
     trace.pass(PIPELINE_STAGE.OUTBOUND_DELIVERY, () => ({
@@ -931,3 +954,16 @@ export const createOutboundDeliveryService = ({
 };
 
 export type OutboundDeliveryService = ReturnType<typeof createOutboundDeliveryService>;
+
+/** The production gate: WhatsApp itself for every send, AI follow-ups for a nurture nudge. */
+export const defaultDeliveryFeatureGate = async (
+  message: { idempotencyKey?: string | null },
+  organizationId: ObjectIdLike | undefined,
+): Promise<string | null> => {
+  const { workspaceFeatureEnabled } = await import('../../organizations/feature-access.service.js');
+  if (!(await workspaceFeatureEnabled(organizationId, 'whatsapp'))) return 'whatsapp';
+  if (message.idempotencyKey?.startsWith('nurture:') && !(await workspaceFeatureEnabled(organizationId, 'ai_followups'))) {
+    return 'ai_followups';
+  }
+  return null;
+};

@@ -171,6 +171,7 @@ export const handleOwnerQuestion = async ({
   now = () => new Date(),
 }: HandleOwnerQuestionParams): Promise<OwnerAssistantOutcome> => {
   const plan = await planAssistantAction({
+    organizationId,
     question,
     stages: CONVERSATION_STAGE_VALUES,
     categories: CATEGORY_KEYS,
@@ -228,6 +229,7 @@ export const handleOwnerQuestion = async ({
   );
 
   const { message } = await answerAssistantQuestion({
+    organizationId,
     question,
     restated: plan.restated,
     data,

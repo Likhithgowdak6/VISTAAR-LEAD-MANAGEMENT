@@ -305,6 +305,7 @@ class OutboundDeliveryService:
         media_storage: Any = None,
         now_fn: Callable[[], datetime] | None = None,
         compute_backoff_fn: Callable[[int], int] = default_compute_backoff_ms,
+        feature_gate_fn: Callable[..., Coroutine[Any, Any, str | None]] | None = None,
     ) -> None:
         self.session_service = session_service
         self.max_attempts = max_attempts or getattr(settings, "whatsapp_outbound_max_attempts", 3)
@@ -331,6 +332,7 @@ class OutboundDeliveryService:
         self.media_storage = media_storage or get_media_storage()
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
         self.compute_backoff_fn = compute_backoff_fn
+        self.feature_gate_fn = feature_gate_fn
 
     async def _publish_status_change(self, organization_id: Any, conversation_id: Any) -> None:
         try:
@@ -400,6 +402,17 @@ class OutboundDeliveryService:
             )
             await self._publish_status_change(org_id, conv_id)
             return {"delivered": False, "failed": True, "permanent": True, "reason": "blocked_by_test_allowlist"}
+
+        # The workspace's CURRENT entitlement, read at send time. A message queued before a lock
+        # is not sent after it - and is failed permanently rather than parked, so unlocking later
+        # does not suddenly deliver something written days ago.
+        if self.feature_gate_fn is not None:
+            locked = await self.feature_gate_fn(message, org_id)
+            if locked:
+                await self.mark_failed_fn(message_id=msg_id, organization_id=org_id,
+                                          error=f"feature_locked:{locked}", permanent=True, now=now)
+                await self._publish_status_change(org_id, conv_id)
+                return {"delivered": False, "failed": True, "permanent": True, "reason": f"feature_locked:{locked}"}
 
         if authored_by == AUTHOR_AI:
             conv = await self.find_conversation_fn(conversation_id=conv_id, organization_id=org_id)
@@ -652,8 +665,25 @@ class OutboundDeliveryService:
         return {"delivered": delivered, "failed": failed}
 
 
+async def default_feature_gate(message: dict[str, Any], organization_id: Any) -> str | None:
+    """The feature key that blocks this send, or None. WhatsApp always; AI follow-ups for a nudge."""
+    from app.features import workspace_feature_enabled
+
+    if not await workspace_feature_enabled(organization_id, "whatsapp"):
+        return "whatsapp"
+    key = message.get("idempotencyKey")
+    if isinstance(key, str) and key.startswith("nurture:") and not await workspace_feature_enabled(
+        organization_id, "ai_followups"
+    ):
+        return "ai_followups"
+    return None
+
+
 def create_outbound_delivery_service(
     session_service: DeliverySessionService,
     **kwargs: Any,
 ) -> OutboundDeliveryService:
+    # The production path always checks entitlement; unit tests constructing the class directly
+    # opt in by passing a gate.
+    kwargs.setdefault("feature_gate_fn", default_feature_gate)
     return OutboundDeliveryService(session_service=session_service, **kwargs)

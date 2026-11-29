@@ -22,6 +22,7 @@
  * using it for a bot would be a false statement about who is on the other end — with the
  * account's messaging access as the penalty. Staff replies use it; automation does not.
  */
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { type Types } from 'mongoose';
 
 import { logger } from '../../config/logger.js';
@@ -39,6 +40,7 @@ import { InstagramSendError, sendInstagramText } from './instagram.client.js';
 export type InstagramAutomationOutcome =
   | 'sent'
   | 'account_disabled'
+  | 'feature_locked'
   | 'thread_taken_over'
   | 'no_reply_configured'
   | 'already_replied'
@@ -325,7 +327,9 @@ export const runInstagramAutomation = async ({
   contactId,
   senderId,
   text,
+  featureEnabled = workspaceFeatureEnabled,
 }: {
+  featureEnabled?: (organizationId: Types.ObjectId, key: 'instagram') => Promise<boolean>;
   account: InstagramAccountDocument;
   conversationId: Types.ObjectId;
   contactId: Types.ObjectId;
@@ -334,6 +338,12 @@ export const runInstagramAutomation = async ({
 }): Promise<InstagramAutomationOutcome> => {
   if (!account.automationEnabled) {
     return 'account_disabled';
+  }
+
+  // The workspace's CURRENT entitlement. Locking Instagram stops new automatic replies at once;
+  // the inbound message itself is still filed, so nothing is lost if the feature returns.
+  if (!(await featureEnabled(account.organizationId, 'instagram'))) {
+    return 'feature_locked';
   }
 
   const conversation = await Conversation.findOne({

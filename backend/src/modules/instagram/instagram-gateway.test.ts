@@ -27,13 +27,14 @@ const app = ({
   // The real decrypt raises on a fake envelope, which is correct - so the fixture supplies a
   // stand-in rather than a plausible-looking ciphertext.
   decrypt = () => 'a-page-token',
+  featureOn = true,
 }: Record<string, unknown> = {}) => {
   const instance = express();
 
   instance.use(express.json());
   instance.use(
     '/internal/v1/instagram',
-    createInstagramGatewayRouter({ serviceKey, findAccount, send, decrypt } as never),
+    createInstagramGatewayRouter({ serviceKey, findAccount, send, decrypt, featureEnabled: async () => featureOn } as never),
   );
 
   // Minimal error shaping, mirroring the real app's handler closely enough to read status codes.
@@ -261,6 +262,23 @@ describe('failures reach the composer intact', () => {
       .send(body({ text: 'a'.repeat(1001) }));
 
     expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('feature lock', () => {
+  it('refuses a send for a workspace whose Instagram feature is locked, before touching the account', async () => {
+    // Python refuses first, but the gateway must not be the one door a lock can be walked around.
+    const findAccount = vi.fn(async () => ({ pageId: 'PAGE', encryptedPageAccessToken: { ciphertext: 'x' } }));
+    const send = vi.fn();
+    const response = await request(app({ featureOn: false, findAccount, send }))
+      .post('/internal/v1/instagram/send')
+      .set('X-Service-Key', KEY)
+      .send(body());
+
+    expect(response.status).toBe(403);
+    expect(response.body.code ?? response.body.error?.code).toBe('FEATURE_LOCKED');
+    expect(findAccount).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
 });

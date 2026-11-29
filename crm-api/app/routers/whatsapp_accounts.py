@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.saas import admit_resource, atomic
 
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.permissions import ACCOUNTS_MANAGE, ACCOUNTS_READ, MESSAGES_SEND
 from app.whatsapp_accounts_service import (
     AccountBrandKeyExistsError,
@@ -51,7 +51,7 @@ from app.whatsapp_accounts_service import (
     resume_account_for_actor,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_feature("whatsapp"))])
 
 _require_accounts_read = require_permission(ACCOUNTS_READ)
 _require_accounts_manage = require_permission(ACCOUNTS_MANAGE)

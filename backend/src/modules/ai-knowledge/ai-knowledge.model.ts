@@ -16,6 +16,7 @@ export interface AiKnowledgeDocument {
   content: string;
   category: AiKnowledgeCategory;
   status: AiKnowledgeStatus;
+  salesTemplate?: 'banquet';
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
   createdAt: Date;
@@ -60,6 +61,7 @@ const aiKnowledgeSchema = new mongoose.Schema<AiKnowledgeDocument>(
       enum: AI_KNOWLEDGE_STATUS_VALUES,
       default: AI_KNOWLEDGE_STATUSES.ACTIVE,
     },
+    salesTemplate: { type: String, enum: ['banquet'] },
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

@@ -1,4 +1,6 @@
 import { Router } from 'express';
+
+import { requireFeature } from '../organizations/feature-access.service.js';
 import {
   getEmbeddedSignupConfig, startEmbeddedSignup, exchangeEmbeddedSignup, completeEmbeddedSignup,
 } from './embedded-signup.controller.js';
@@ -34,6 +36,17 @@ const whatsappAccountRouter = Router();
 
 whatsappAccountRouter.use(authenticateRequest);
 whatsappAccountRouter.use(requirePasswordChanged);
+
+// WhatsApp is lockable. Reading the account list stays open so the inbox can still label old
+// threads; connecting, pairing, sending-account lookups and every change need the feature.
+const requireWhatsApp = requireFeature('whatsapp');
+whatsappAccountRouter.use((req, res, next) => {
+  if (req.method === 'GET' && (req.path === '/' || /^\/[0-9a-f]{24}$/i.test(req.path))) {
+    next();
+    return;
+  }
+  void requireWhatsApp(req, res, next);
+});
 
 whatsappAccountRouter.get('/', requireAccountsRead, listAccounts);
 // Gated on messages.send, not accounts.read: staff hold no accounts permission at all, and

@@ -85,11 +85,12 @@ async def find_knowledge_by_organization(
 
 
 async def find_active_knowledge_for_organization(
-    organization_id: ObjectId | str,
+    organization_id: ObjectId | str, *, db_override: Any = None,
 ) -> list[dict[str, Any]]:
     """Used internally by the AI context builder — always active-only."""
     org_oid = _to_obj_id(organization_id)
-    cursor = _coll().find(
+    collection = db_override[COLLECTION] if db_override is not None else _coll()
+    cursor = collection.find(
         {"organizationId": org_oid, "status": AI_KNOWLEDGE_STATUSES.ACTIVE}
     ).sort("label", 1)
     return await cursor.to_list(length=500)

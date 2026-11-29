@@ -16,16 +16,18 @@ import {
   chooseInstagramReply,
   matchKeywordReply,
 } from './instagram-automation.service.js';
+import type { InstagramSendError } from './instagram.client.js';
 
-const account = (over: Record<string, unknown> = {}) =>
-  ({
+type ReplySettings = Parameters<typeof chooseInstagramReply>[0]['account'];
+
+const account = (over: Partial<ReplySettings> = {}): ReplySettings => ({
     welcomeReply: 'Thanks for getting in touch — what date are you looking at?',
     keywordReplies: [
       { keyword: 'price', reply: 'Packages start at ₹1,50,000. What date?' },
       { keyword: 'availab', reply: 'Tell me the date and I will check.' },
     ],
     ...over,
-  }) as never;
+});
 
 describe('keyword matching', () => {
   it('matches a keyword anywhere in the message', () => {
@@ -256,7 +258,7 @@ describe('what the client refuses to send', () => {
 
 describe('classifying a failed send', () => {
   const failWith = async (code: number, status = 400) => {
-    const { sendInstagramText, InstagramSendError } = await import('./instagram.client.js');
+    const { sendInstagramText } = await import('./instagram.client.js');
 
     const fetchImpl = (async () => ({
       ok: false,
@@ -273,7 +275,7 @@ describe('classifying a failed send', () => {
         fetchImpl,
       });
     } catch (error) {
-      return error as InstanceType<typeof InstagramSendError>;
+      return error as InstagramSendError;
     }
 
     throw new Error('expected a send error');

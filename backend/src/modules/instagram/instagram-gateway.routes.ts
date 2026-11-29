@@ -17,6 +17,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -52,6 +53,9 @@ export const createInstagramGatewayRouter = ({
   // field RAISES in production - that is deliberate, because returning null there would turn a
   // key mismatch into "this account has no credential" - so a test cannot hand it a fake one.
   decrypt = decryptInstagramPageTokenFromStorage,
+  // Defence in depth: Python already refuses a locked composer send, but a gateway that trusted
+  // every caller would be the one place a lock could be walked around.
+  featureEnabled = (organizationId: string) => workspaceFeatureEnabled(organizationId, 'instagram'),
 } = {}) => {
   const router = Router();
 
@@ -78,6 +82,15 @@ export const createInstagramGatewayRouter = ({
       }
 
       const body = parseWithSchema({ schema: bodySchema, value: req.body, source: 'Body' });
+
+      if (!(await featureEnabled(body.organizationId))) {
+        throw createHttpError({
+          statusCode: 403,
+          code: 'FEATURE_LOCKED',
+          message: 'Instagram DMs and automation is not available on this workspace.',
+          details: { feature: 'instagram', reason: 'workspace_lock' },
+        });
+      }
 
       // SCOPED BY ORGANISATION even though the account id is unique. The caller supplies both, and
       // trusting only the account id would let a service-key holder send from any tenant's account

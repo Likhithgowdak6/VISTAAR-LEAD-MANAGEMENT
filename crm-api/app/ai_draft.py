@@ -245,7 +245,10 @@ async def generate_reply_draft_for_actor(
         context_message_count=settings.ai_draft_context_message_count,
     )
 
+    from app.saas_subscription import reserve_ai_request
+
     provider = get_ai_provider()
+    await reserve_ai_request(organization_id=organization_id)
     result = await provider.generate_reply_draft(
         system_prompt=context["systemPrompt"],
         thread_text=context["threadText"],

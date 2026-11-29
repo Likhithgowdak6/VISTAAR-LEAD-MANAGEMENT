@@ -36,6 +36,7 @@ from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
 from app import db
+from app.features import workspace_feature_enabled
 from app.billing_profile import supplier_state
 from app.domain.money import Money
 from app.domain.recurrence import (
@@ -474,6 +475,15 @@ async def run_due_templates(
 
         handled.add(template["_id"])
         counts["claimed"] += 1
+
+        # Entitlement at generation time. A locked workspace is not billed and the template is
+        # NOT advanced, so nothing is silently skipped: unlocking resumes from the due period.
+        if not await workspace_feature_enabled(template["organizationId"], "recurring_invoices", database=database):
+            counts["skipped"] += 1
+            await release_lease(
+                template_id=template["_id"], organization_id=template["organizationId"],
+                error="FEATURE_LOCKED", lease_token=template.get("leaseToken"), db_override=database)
+            continue
 
         try:
             result = await generate_from_template(template=template, db_override=database)

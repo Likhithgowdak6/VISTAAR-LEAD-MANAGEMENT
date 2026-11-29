@@ -23,12 +23,12 @@ from app.capi_credentials import (
     serialize_connection,
 )
 from app.capi_service import delivery_status
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.domain.capi_events import EVENT_KEYS, EVENT_NAMES, validate_selection
 from app.payments_service import error
 from app.permissions import SETTINGS_MANAGE
 
-settings_router = APIRouter()
+settings_router = APIRouter(dependencies=[Depends(require_feature("conversions_api"))])
 
 _require_settings = require_permission(SETTINGS_MANAGE)
 

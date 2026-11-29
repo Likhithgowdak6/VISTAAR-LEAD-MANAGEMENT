@@ -17,6 +17,7 @@ import {
   requirePermissions,
 } from '../../middleware/auth.middleware.js';
 import { PERMISSIONS } from '../../constants/permissions.js';
+import { requireFeature } from '../organizations/feature-access.service.js';
 import {
   connectInstagramAccount,
   disconnectInstagramAccount,
@@ -28,7 +29,9 @@ import {
 
 const instagramRouter = Router();
 
-instagramRouter.use(authenticateRequest, requirePasswordChanged);
+// Every route here is Instagram: a workspace or person without it gets FEATURE_LOCKED, even
+// from a stale tab or a bookmarked URL.
+instagramRouter.use(authenticateRequest, requirePasswordChanged, requireFeature('instagram'));
 
 const requireSettingsManage = requirePermissions(PERMISSIONS.SETTINGS_MANAGE);
 

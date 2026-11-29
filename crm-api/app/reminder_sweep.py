@@ -146,6 +146,7 @@ class ReminderSweepService:
         notify_reminder_due_push: Callable[..., Any] = default_notify_reminder_due_push,
         now: Callable[[], datetime] | None = None,
         logger: Any = None,
+        feature_enabled: Callable[..., Any] | None = None,
     ) -> None:
         self.config = config or settings
         self.claim_due_reminder = claim_due_reminder
@@ -158,6 +159,7 @@ class ReminderSweepService:
         self.notify_reminder_due_push = notify_reminder_due_push
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.logger = logger or _logger
+        self.feature_enabled = feature_enabled
 
     def _create_account_resolver(self) -> Callable[[Any], Any]:
         """
@@ -361,6 +363,19 @@ class ReminderSweepService:
                 await self.release_reminder_claim(task_id=task["_id"])
                 continue
 
+            # Reminders locked for the workspace since this was scheduled: no WhatsApp ping goes
+            # out. The task itself stays pending in the list. It is closed out as SKIPPED rather
+            # than released, because a released claim is re-claimed every tick and a pile of
+            # locked reminders would starve every other workspace's reminders of the budget.
+            if self.feature_enabled is not None and not await self.feature_enabled(
+                task.get("organizationId"), "reminders"
+            ):
+                await self.record_reminder_delivery(
+                    task_id=task["_id"], channel=REMINDER_CHANNELS["WHATSAPP"],
+                    status=REMINDER_DELIVERY_STATUSES["SKIPPED"], error="FEATURE_LOCKED")
+                await self.finish_reminder_delivery(task_id=task["_id"])
+                continue
+
             # Already announced. Belt-and-braces against a lease that expired under a slow send —
             # without it, the reclaim path is a duplicate-message generator.
             if task.get("lastNotificationAt"):
@@ -425,5 +440,9 @@ class ReminderSweepService:
 
 
 def create_reminder_sweep_service(**kwargs: Any) -> ReminderSweepService:
+    # Production always checks the workspace's Reminders entitlement at send time.
+    from app.features import workspace_feature_enabled
+
+    kwargs.setdefault("feature_enabled", workspace_feature_enabled)
     return ReminderSweepService(**kwargs)
 

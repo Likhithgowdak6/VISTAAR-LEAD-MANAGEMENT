@@ -5,6 +5,8 @@
  * below.
  */
 import { env } from '../../config/env.js';
+import { type ObjectIdLike } from '../../types/common.js';
+import { reserveWorkspaceAiRequest } from '../organizations/workspace-subscription.service.js';
 
 export class AiBrainNotConfiguredError extends Error {
   constructor() {
@@ -39,7 +41,20 @@ const baseUrl = (): string => {
  * intent gate passes its own, because it runs before a lead has been answered at all and must
  * give up in seconds rather than hold a real enquiry while a classifier thinks.
  */
-const request = async <T>(path: string, body: unknown, timeoutMs?: number): Promise<T> => {
+const request = async <T>(
+  path: string,
+  body: Record<string, unknown>,
+  timeoutMs?: number,
+  organizationId?: ObjectIdLike,
+): Promise<T> => {
+  const url = `${baseUrl()}${path}`;
+  if (path !== '/v1/proposals/render' &&
+      !(path.endsWith('/owner-decision') && body.verdict !== 'edit')) {
+    const conversationId = path.startsWith('/v1/conversations/')
+      ? path.split('/')[3]
+      : typeof body.conversation_id === 'string' ? body.conversation_id : undefined;
+    await reserveWorkspaceAiRequest({ organizationId, conversationId });
+  }
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -47,7 +62,7 @@ const request = async <T>(path: string, body: unknown, timeoutMs?: number): Prom
   );
 
   try {
-    const response = await fetch(`${baseUrl()}${path}`, {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -363,6 +378,7 @@ export interface AiBrainAssistantPlan {
  * turn a real question into a silent zero.
  */
 export const planAssistantAction = (params: {
+  organizationId?: ObjectIdLike;
   question: string;
   stages: readonly string[];
   categories: readonly string[];
@@ -375,10 +391,11 @@ export const planAssistantAction = (params: {
     categories: [...params.categories],
     score_bands: [...params.scoreBands],
     parked_lead_name: params.parkedLeadName ?? '',
-  });
+  }, undefined, params.organizationId);
 
 /** Writes the reply from data this repo has already fetched. That data is all it may state. */
 export const answerAssistantQuestion = (params: {
+  organizationId?: ObjectIdLike;
   question: string;
   restated: string;
   data: string;
@@ -387,7 +404,7 @@ export const answerAssistantQuestion = (params: {
     question: params.question,
     restated: params.restated,
     data: params.data,
-  });
+  }, undefined, params.organizationId);
 
 export interface AiBrainPriceTemplate {
   title: string;

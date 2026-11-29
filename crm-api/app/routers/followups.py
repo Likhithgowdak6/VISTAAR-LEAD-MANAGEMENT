@@ -51,7 +51,7 @@ from app.conversation_access import (
     http_error,
     load_visible_conversation_for_actor,
 )
-from app.deps import AuthContext, require_permission
+from app.deps import AuthContext, require_permission, require_feature
 from app.followup_tasks import (
     FOLLOWUP_PRIORITIES,
     FOLLOWUP_PRIORITY_VALUES,
@@ -76,8 +76,8 @@ from app.permissions import CONVERSATIONS_READ_ALL, CRM_TASKS_MANAGE
 from app.serialization import serialize_date
 from app.transactions import run_in_transaction
 
-conversation_router = APIRouter()
-router = APIRouter()
+conversation_router = APIRouter(dependencies=[Depends(require_feature("reminders"))])
+router = APIRouter(dependencies=[Depends(require_feature("reminders"))])
 
 OBJECT_ID_REGEX = r"^[a-fA-F\d]{24}$"
 OBJECT_ID_PATTERN = re.compile(OBJECT_ID_REGEX)
