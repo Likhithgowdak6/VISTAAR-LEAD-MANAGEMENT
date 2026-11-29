@@ -519,6 +519,7 @@ async def upsert_conversation_for_contact(
     lead_id: str | None = None,
     display_name: str | None = None,
     defaults: dict[str, Any] | None = None,
+    session: Any = None,
 ) -> dict[str, Any]:
     """
     Atomic findOrCreate for a conversation.
@@ -557,6 +558,7 @@ async def upsert_conversation_for_contact(
         {"$setOnInsert": set_on_insert},
         upsert=True,
         return_document=True,
+        **({"session": session} if session is not None else {}),
     )
     return doc
 

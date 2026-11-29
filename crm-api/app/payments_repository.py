@@ -88,6 +88,7 @@ async def ensure_payment_indexes(db_override: Any = None) -> None:
 
     # The ledger for one invoice, oldest first - which is the order a statement reads in.
     await database[PAYMENTS].create_index([("organizationId", 1), ("invoiceId", 1), ("paidAt", 1)])
+    await database[PAYMENTS].create_index([("organizationId", 1), ("paidAt", 1)])
 
     # "What has this client paid us?" across all their invoices.
     await database[PAYMENTS].create_index([("organizationId", 1), ("contactId", 1)])
@@ -292,6 +293,8 @@ async def sum_payments_for_invoice(
     organization_id: Any,
     invoice_id: Any,
     db_override: Any = None,
+    session: Any = None,
+    exclude_provider_link_ids: tuple[str, ...] = (),
 ) -> int:
     """
     The ledger's own total, in paise.
@@ -300,6 +303,16 @@ async def sum_payments_for_invoice(
     this is what it is checked against. See `payments_service.reconcile_invoice`.
     """
     database = db_override if db_override is not None else db.get_database()
+
+    if session is not None or exclude_provider_link_ids:
+        query = {"organizationId": _to_object_id(organization_id),
+                 "invoiceId": _to_object_id(invoice_id), "voidedAt": None}
+        if exclude_provider_link_ids:
+            query["providerLinkId"] = {"$nin": list(exclude_provider_link_ids)}
+        rows = await database[PAYMENTS].aggregate([
+            {"$match": query}, {"$group": {"_id": None, "amount": {"$sum": "$amountPaise"}}}
+        ], session=session).to_list(length=1)
+        return rows[0]["amount"] if rows else 0
 
     payments = await find_payments_for_invoice(
         organization_id=organization_id, invoice_id=invoice_id, db_override=database

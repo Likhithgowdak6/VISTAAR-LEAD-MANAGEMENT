@@ -88,6 +88,7 @@ async def ensure_invoice_indexes(db_override: Any = None) -> None:
 
     # "What does this client owe?" - from the lead's own thread.
     await database[INVOICES].create_index([("organizationId", 1), ("contactId", 1)])
+    await database[INVOICES].create_index([("conversationId", 1), ("organizationId", 1)])
 
     # The reminder sweep, in a later phase: what is chaseable and overdue.
     await database[INVOICES].create_index([("organizationId", 1), ("status", 1), ("dueDate", 1)])

@@ -115,6 +115,7 @@ async def find_or_create_contact_by_provider_key(
     provider_jids: list[str] | None = None,
     source: str = "whatsapp",
     alternate_provider_contact_keys: list[str] | None = None,
+    session: Any = None,
 ) -> FindOrCreateContactResult:
     """
     Finds an existing contact by primary or alternate providerContactKey, or creates one.
@@ -130,15 +131,18 @@ async def find_or_create_contact_by_provider_key(
             if k and isinstance(k, str) and k != provider_contact_key and k not in candidate_keys:
                 candidate_keys.append(k)
 
+    col = db.get_database()[CONTACTS]
+    options = {"session": session} if session is not None else {}
     for candidate in candidate_keys:
-        existing = await find_contact_by_provider_key(oid, candidate)
+        existing = (
+            await col.find_one({"organizationId": oid, "providerContactKey": candidate}, **options)
+            if session is not None else await find_contact_by_provider_key(oid, candidate)
+        )
         if existing:
             return FindOrCreateContactResult(contact=existing, created=False)
 
-    col = db.get_database()[CONTACTS]
-
     async def lead_exists(cand: str) -> bool:
-        doc = await col.find_one({"organizationId": oid, "leadId": cand})
+        doc = await col.find_one({"organizationId": oid, "leadId": cand}, **options)
         return doc is not None
 
     lead_id = await create_unique_lead_id(lead_exists)
@@ -160,9 +164,11 @@ async def find_or_create_contact_by_provider_key(
     }
 
     try:
-        await col.insert_one(doc)
+        await col.insert_one(doc, **options)
         return FindOrCreateContactResult(contact=doc, created=True)
     except DuplicateKeyError:
+        if session is not None:
+            raise
         existing = await find_contact_by_provider_key(oid, provider_contact_key)
         if existing:
             return FindOrCreateContactResult(contact=existing, created=False)

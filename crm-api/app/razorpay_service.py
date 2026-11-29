@@ -62,7 +62,7 @@ async def connect(*, organization_id, key_id, key_secret, webhook_secret, client
     return {**org, "razorpay": config}
 
 async def create_link(*, organization_id, invoice_id, actor_id, idempotency_key,
-                      amount_paise=None, client=None, db_override=None):
+                      amount_paise=None, expire_by=None, require_live=False, client=None, db_override=None):
     database = database_or(db_override)
     org_id, invoice_id = oid(organization_id), oid(invoice_id)
     invoice = await find_invoice_by_id(invoice_id=invoice_id, organization_id=org_id, db_override=database)
@@ -72,6 +72,8 @@ async def create_link(*, organization_id, invoice_id, actor_id, idempotency_key,
     existing = await database[LINKS].find_one({"organizationId": org_id, "invoiceId": invoice_id,
                                               "idempotencyKey": idempotency_key})
     if existing:
+        if require_live and not existing.get("isLive"):
+            raise error(409, "LIVE_RAZORPAY_REQUIRED", "Connect live Razorpay to collect a venue deposit.")
         if amount_paise is not None and amount_paise != existing["amountPaise"]:
             raise error(409, "IDEMPOTENCY_KEY_CONFLICT", "This request key was used with a different amount.")
         return existing
@@ -83,14 +85,19 @@ async def create_link(*, organization_id, invoice_id, actor_id, idempotency_key,
     if type(amount) is not int or amount <= 0 or amount > balance:
         raise error(400, "PAYMENT_AMOUNT_INVALID", "Enter a positive amount no larger than the invoice balance.")
     org, credentials = await load_connection(org_id, db_override=database)
+    live = is_live_key(read_key_id(org))
+    if require_live and not live:
+        raise error(409, "LIVE_RAZORPAY_REQUIRED", "Connect live Razorpay to collect a venue deposit.")
     moment, link_id = db.utc_now(), ObjectId()
     row = {
         "_id": link_id, "organizationId": org_id, "invoiceId": invoice_id,
         "activeInvoiceId": invoice_id, "idempotencyKey": idempotency_key,
         "referenceId": "vst_" + str(link_id), "amountPaise": amount,
-        "state": "creating", "isLive": is_live_key(read_key_id(org)), "createdBy": actor_id,
+        "state": "creating", "isLive": live, "createdBy": actor_id,
         "createdAt": moment, "updatedAt": moment, "nextCheckAt": moment + timedelta(minutes=2),
     }
+    if expire_by is not None:
+        row["expiresAt"] = expire_by
     try:
         await database[LINKS].insert_one(row)
     except DuplicateKeyError:
@@ -98,6 +105,8 @@ async def create_link(*, organization_id, invoice_id, actor_id, idempotency_key,
             "$or": [{"idempotencyKey": idempotency_key}, {"activeInvoiceId": invoice_id}]})
         if not existing:
             raise
+        if expire_by is not None and existing["idempotencyKey"] != idempotency_key:
+            raise error(409, "PAYMENT_LINK_ALREADY_ACTIVE", "Cancel or reconcile the existing payment link first.")
         if existing["amountPaise"] != amount:
             raise error(409, "PAYMENT_LINK_ALREADY_ACTIVE", "Cancel or reconcile the existing payment link first.")
         return existing
@@ -108,6 +117,7 @@ async def create_link(*, organization_id, invoice_id, actor_id, idempotency_key,
             reference_id=row["referenceId"],
             notes={"organizationId": str(org_id), "invoiceId": str(invoice_id), "linkRecordId": str(link_id)},
             # Do not decrypt or pass contact phones. The hosted page collects payer details.
+            **({"expire_by": expire_by} if expire_by is not None else {}),
             client=client,
         )
         return await save_provider_link(row, provider, database)
@@ -128,6 +138,11 @@ async def save_provider_link(row, provider, database):
             or not isinstance(provider.get("id"), str) or not provider["id"].startswith("plink_")):
         raise api.RazorpayError("Razorpay returned inconsistent payment link details.", code="RAZORPAY_LINK_MISMATCH")
     url = provider.get("short_url")
+    expires = row.get("expiresAt")
+    if expires is not None and provider.get("expire_by") != int(
+        expires.replace(tzinfo=expires.tzinfo or timezone.utc).timestamp()
+    ):
+        raise api.RazorpayError("Razorpay did not confirm the requested expiration.", code="RAZORPAY_LINK_MISMATCH")
     if url:
         parsed = urlparse(url)
         if parsed.scheme != "https" or parsed.hostname not in ("rzp.io", "rzp.co", "razorpay.com"):
