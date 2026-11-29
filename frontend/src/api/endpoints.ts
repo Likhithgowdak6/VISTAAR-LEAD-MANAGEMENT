@@ -101,6 +101,10 @@ export const login = ({ organizationSlug, email, password }: LoginParams): Promi
 
 export const refresh = (): Promise<AuthResponse> => apiFetch('/auth/refresh', { method: 'POST' });
 
+/** The signed-in profile, permissions and features, without rotating the session. */
+export const getMe = ({ token }: { token: string | null }): Promise<AuthResponse> =>
+  apiFetch('/auth/me', { token });
+
 export const logout = (): Promise<ApiSuccessResponse<unknown>> =>
   apiFetch('/auth/logout', { method: 'POST' });
 
@@ -1915,6 +1919,26 @@ export const downloadAttentionCsv = ({
 }: TokenParams & { query?: AnalyticsQuery } = {}): Promise<Blob> =>
   apiFetchBlob(`/analytics/attention.csv${buildQuery(analyticsQuery(query))}`, { token });
 
+export interface SalesReport {
+  leads: number;
+  paidLeads: number;
+  collected: string;
+  unlinkedCollections: string;
+  sources: Array<{
+    sourceId: string | null;
+    sourceName: string;
+    leads: number;
+    paidLeads: number;
+    collected: string;
+  }>;
+  stages: Array<{ stage: string; label: string; openLeads: number; stalledLeads: number }>;
+}
+
+export const getSalesReport = ({
+  token, query,
+}: TokenParams & { query: AnalyticsQuery }): Promise<ApiSuccessResponse<SalesReport>> =>
+  apiFetch(`/analytics/sales${buildQuery(analyticsQuery(query))}`, { token });
+
 // ---------------------------------------------------------------------------
 // Push notifications.
 //
@@ -2203,12 +2227,35 @@ export const registerWorkspace = (body: RegistrationParams): Promise<AuthRespons
   apiFetch('/auth/register', { method: 'POST', body });
 export const getSignupOptions = (): Promise<ApiSuccessResponse<{ enabled: boolean; inviteRequired: boolean; googleClientId?: string }>> =>
   apiFetch('/auth/signup-options');
+export type WorkspacePlanName = 'basic' | 'mid' | 'max';
+export interface AvailablePlan {
+  key: WorkspacePlanName;
+  name: string;
+  tagline: string;
+  prices: { monthlyPaise?: number | null; yearlyPaise?: number | null };
+  limits: { users?: number; whatsappAccounts?: number; aiRequests?: number };
+  features: string[];
+}
+export type WorkspacePlanInterval = 'monthly' | 'yearly';
 export interface WorkspaceDetails {
   id: string;
   name: string;
   slug: string;
   plan: string;
+  planName?: string;
+  availablePlans?: AvailablePlan[];
+  features?: string[];
   billingStatus: string;
+  subscription?: {
+    interval: WorkspacePlanInterval;
+    amount: string;
+    paidUntil: string;
+    aiRequestsUsed: number;
+    aiRequestsLimit: number;
+    usageMonth: string;
+  } | null;
+  planRequest?: { plan: WorkspacePlanName; interval: WorkspacePlanInterval } | null;
+  salesSetup?: { template: 'banquet'; appliedAt: string } | null;
   limits: { users: number; whatsappAccounts: number } | null;
   usage: { users: number; whatsappAccounts: number };
   profile: { industry?: string; timezone?: string };
@@ -2219,3 +2266,32 @@ export const getWorkspace = ({ token }: { token: string | null }): Promise<ApiSu
 export const updateWorkspace = ({ token, ...body }: {
   token: string | null; name: string; industry: string; timezone: string;
 }): Promise<ApiSuccessResponse<WorkspaceDetails>> => apiFetch('/workspace', { method: 'PATCH', token, body });
+
+export const requestWorkspacePlan = ({
+  token, plan, interval,
+}: TokenParams & { plan: WorkspacePlanName; interval: WorkspacePlanInterval }): Promise<ApiSuccessResponse<WorkspaceDetails>> =>
+  apiFetch('/workspace/plan-request', { token, method: 'PUT', body: { plan, interval } });
+
+export const installBanquetSetup = ({ token }: TokenParams): Promise<ApiSuccessResponse<WorkspaceDetails>> =>
+  apiFetch('/workspace/sales-setup/banquet', { token, method: 'POST' });
+
+export interface WorkspaceOperationsData {
+  report: {
+    month: string;
+    timeZone: string;
+    newLeads: number;
+    automatedMessagesSent: number;
+    automatedMessagesFailed: number;
+    conversionEventsFailed: number;
+    collected: string | null;
+  };
+  attentionAccounts: Array<{ channel: 'WhatsApp' | 'Instagram'; name: string; status: string }>;
+}
+
+export const getWorkspaceOperations = ({
+  token, month,
+}: TokenParams & { month?: string }): Promise<ApiSuccessResponse<WorkspaceOperationsData>> =>
+  apiFetch(`/workspace/operations${buildQuery({ month: month || undefined })}`, { token });
+
+export const downloadWorkspaceReport = ({ token, month }: TokenParams & { month: string }): Promise<Blob> =>
+  apiFetchBlob(`/workspace/operations/report.csv${buildQuery({ month })}`, { token });

@@ -33,7 +33,9 @@ import {
   getAnalyticsTrends,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { useFeatures } from '../lib/features';
 import AiPerformancePanel from '../components/analytics/AiPerformancePanel';
+import SalesConversionsPanel from '../components/analytics/SalesConversionsPanel';
 import { MicroLabel } from '../components/analytics/AnalyticsPrimitives';
 import AttentionTable from '../components/analytics/AttentionTable';
 import BreakdownsPanel from '../components/analytics/BreakdownsPanel';
@@ -44,6 +46,7 @@ import RemindersOverviewPanel from '../components/analytics/RemindersOverviewPan
 import TrendsChart from '../components/analytics/TrendsChart';
 import Spinner from '../components/Spinner';
 import { type AuthValue } from '../components/types';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import type {
   AnalyticsAiPerformance,
   AnalyticsAttentionList,
@@ -65,7 +68,14 @@ type Props = {
 };
 
 const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
-  const { authedRequest } = useAuth() as AuthValue;
+  const { authedRequest, permissions } = useAuth() as AuthValue;
+  const [salesOpen, setSalesOpen] = useState(false);
+  const can = useFeatures();
+  // Sales conversions is the Advanced sales reports feature; the attention list and its CSV are
+  // Full reporting. Locked, they are not fetched at all - not fetched and then hidden.
+  const reportingAllowed = can('full_reporting');
+  const canViewSales = can('sales_reports') && hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
+    && hasPermission(permissions, PERMISSIONS.INVOICES_READ);
 
   const [preset, setPreset] = useState<DateRangePreset>('last_30_days');
   const [fromDate, setFromDate] = useState('');
@@ -153,7 +163,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
   }, [authedRequest, query, customReady, reloadToken]);
 
   useEffect(() => {
-    if (!customReady) return;
+    if (!customReady || !reportingAllowed) return;
 
     let cancelled = false;
 
@@ -183,7 +193,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
     return () => {
       cancelled = true;
     };
-  }, [authedRequest, query, skip, customReady, reloadToken]);
+  }, [authedRequest, query, skip, customReady, reloadToken, reportingAllowed]);
 
   const changePreset = (next: DateRangePreset) => {
     setPreset(next);
@@ -251,6 +261,14 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
         onCustomChange={changeCustom}
       />
 
+      {canViewSales && (
+        <details className="rounded-xl border border-hairline bg-panel p-4"
+          onToggle={(event) => setSalesOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm font-semibold">Sales conversions</summary>
+          {salesOpen && customReady && <SalesConversionsPanel query={query} />}
+        </details>
+      )}
+
       {!customReady ? (
         <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500 shadow-xs">
           Pick a start and an end date. The end cannot be before the start.
@@ -310,7 +328,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
             onOpenConversation={onOpenConversation}
           />
 
-          <AttentionTable
+          {reportingAllowed ? <AttentionTable
             rows={attention?.rows ?? []}
             total={attention?.total ?? 0}
             limit={attention?.limit ?? PAGE_SIZE}
@@ -320,7 +338,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
             onPage={setSkip}
             onExport={() => void exportCsv()}
             onOpenConversation={onOpenConversation}
-          />
+          /> : null}
         </>
       )}
 

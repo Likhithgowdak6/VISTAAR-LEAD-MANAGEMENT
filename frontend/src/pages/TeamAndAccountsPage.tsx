@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useAuth } from '../auth/AuthContext';
+import { useFeature } from '../lib/features';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import AccountsPage from './AccountsPage';
 import TeamPage from './TeamPage';
@@ -30,7 +31,9 @@ interface Props {
 const TeamAndAccountsPage = ({ defaultTab = 'team' }: Props) => {
   const { permissions } = useAuth();
   const canReadUsers = hasPermission(permissions, PERMISSIONS.USERS_READ);
-  const canReadAccounts = hasPermission(permissions, PERMISSIONS.ACCOUNTS_READ);
+  // The WhatsApp numbers tab is the WhatsApp feature; Team stays (the list is needed for
+  // assignment), and its add / edit controls follow the Team management feature in TeamPage.
+  const canReadAccounts = useFeature('whatsapp') && hasPermission(permissions, PERMISSIONS.ACCOUNTS_READ);
 
   // NULL UNTIL THE USER PICKS ONE, rather than seeding state with the derived default.
   //

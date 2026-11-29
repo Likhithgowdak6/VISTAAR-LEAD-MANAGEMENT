@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { setNurture } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
+import { useFeature } from '../../lib/features';
 import { type AuthValue, errorMessage } from '../types';
 
 /**
@@ -49,6 +50,9 @@ const NurtureSection = ({
   const [error, setError] = useState<string | null>(null);
 
   const optedOut = Boolean(optedOutAt);
+  // AI follow-ups locked for this workspace or person: the switch disappears. The lead's own
+  // setting is kept, so unlocking restores exactly what was chosen.
+  const followUpsAllowed = useFeature('ai_followups');
 
   const handleToggle = async () => {
     const next = !enabled;
@@ -70,6 +74,8 @@ const NurtureSection = ({
       setToggling(false);
     }
   };
+
+  if (!followUpsAllowed) return null;
 
   return (
     <div className="rounded-lg border border-slate-200 p-3">

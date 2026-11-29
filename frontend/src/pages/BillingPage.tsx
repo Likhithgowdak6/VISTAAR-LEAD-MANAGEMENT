@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useAuth } from '../auth/AuthContext';
+import { useFeature } from '../lib/features';
 import BillingSettingsPanel from '../components/billing/BillingSettingsPanel';
 import InvoicesPanel from '../components/billing/InvoicesPanel';
 import RecurringPanel from '../components/billing/RecurringPanel';
@@ -25,6 +26,7 @@ interface Props {
  */
 const BillingPage = ({ defaultTab = 'invoices' }: Props) => {
   const { permissions } = useAuth();
+  const recurringAllowed = useFeature('recurring_invoices');
 
   const canRead = hasPermission(permissions, PERMISSIONS.INVOICES_READ);
   const canManage = hasPermission(permissions, PERMISSIONS.INVOICES_MANAGE);
@@ -41,7 +43,7 @@ const BillingPage = ({ defaultTab = 'invoices' }: Props) => {
 
   const available: BillingTab[] = [
     ...(canRead ? (['invoices'] as const) : []),
-    ...(canManage ? (['recurring'] as const) : []),
+    ...(canManage && recurringAllowed ? (['recurring'] as const) : []),
     ...(canManageSettings ? (['settings'] as const) : []),
   ];
 

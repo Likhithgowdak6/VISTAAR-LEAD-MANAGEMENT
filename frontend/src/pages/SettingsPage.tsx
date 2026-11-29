@@ -1,6 +1,9 @@
 import WorkspaceSettings from '../components/WorkspaceSettings';
 import ConversionsApiPanel from '../components/settings/ConversionsApiPanel';
 import InstagramPanel from '../components/settings/InstagramPanel';
+import WorkspaceOperations from '../components/settings/WorkspaceOperations';
+import WebsiteEnquirySettings from '../components/venue/WebsiteEnquirySettings';
+import PlatformLink from '../components/settings/PlatformLink';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import {
@@ -15,6 +18,7 @@ import { useAuth } from '../auth/AuthContext';
 import Spinner from '../components/Spinner';
 import { errorMessage } from '../components/types';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { useFeatures } from '../lib/features';
 
 const SettingsPage = ({
   onNavigate,
@@ -31,6 +35,8 @@ const SettingsPage = ({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canManage = hasPermission(permissions, PERMISSIONS.SETTINGS_MANAGE);
+  // Each panel is its own feature as well as a settings permission; a locked one is not rendered.
+  const can = useFeatures();
 
   const [testModeNumbers, setTestModeNumbers] = useState<string[]>([]);
   const [clearing, setClearing] = useState(false);
@@ -194,12 +200,15 @@ const SettingsPage = ({
       </div>
 
       {canManage ? <WorkspaceSettings onNavigate={onNavigate} /> : null}
+      {canManage && can('sales_reports') ? <WorkspaceOperations /> : null}
+      {canManage && can('website_enquiries') && hasPermission(permissions, PERMISSIONS.ACCOUNTS_MANAGE) ? <WebsiteEnquirySettings /> : null}
+      <PlatformLink />
 
       {/* Gated on the same permission as the rest of this page's workspace configuration:
           connecting a dataset decides where a business's conversion data is reported. */}
-      {canManage ? <ConversionsApiPanel /> : null}
+      {canManage && can('conversions_api') ? <ConversionsApiPanel /> : null}
 
-      {canManage ? <InstagramPanel onNavigate={onNavigate} /> : null}
+      {canManage && can('instagram') ? <InstagramPanel onNavigate={onNavigate} /> : null}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         {loading ? (

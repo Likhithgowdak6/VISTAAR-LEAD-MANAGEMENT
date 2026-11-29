@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { listUsers } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { useFeature } from '../lib/features';
 import EmptyState from '../components/EmptyState';
 import Spinner from '../components/Spinner';
 import AddUserForm from '../components/team/AddUserForm';
@@ -19,7 +20,8 @@ const TeamPage = ({ embedded = false }: TeamPageProps) => {
   const [users, setUsers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const canManage = hasPermission(permissions, PERMISSIONS.USERS_MANAGE);
+  const teamAllowed = useFeature('team');
+  const canManage = teamAllowed && hasPermission(permissions, PERMISSIONS.USERS_MANAGE);
 
   const load = useCallback(async () => {
     try {

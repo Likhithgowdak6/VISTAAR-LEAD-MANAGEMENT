@@ -14,6 +14,7 @@ import {
   type UploadedMedia,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { useFeature } from '../lib/features';
 import { useIsMobileViewport, useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
@@ -103,6 +104,7 @@ const ConversationView = ({
   remindersRefreshKey,
 }: Props) => {
   const { authedRequest, permissions } = useAuth() as AuthValue;
+  const templatesAllowed = useFeature('templates');
   const { subscribe } = useRealtime() as RealtimeValue;
   // Same gate the lead panel used for the template writer before it moved here.
   const canUseTemplates = hasPermission(permissions, PERMISSIONS.AI_GENERATE);
@@ -181,10 +183,13 @@ const ConversationView = ({
 
     // Saved quotes for the composer's picker. A failure just hides the picker - the composer
     // works exactly as it did before templates existed.
-    authedRequest((token) => listTemplates({ token }))
-      .then((payload) => setTemplates(payload.data ?? []))
-      .catch(() => {});
-  }, [authedRequest, canSendMessages]);
+    // Message templates locked: not fetched, and the picker below gets an empty list.
+    if (templatesAllowed) {
+      authedRequest((token) => listTemplates({ token }))
+        .then((payload) => setTemplates(payload.data ?? []))
+        .catch(() => {});
+    }
+  }, [authedRequest, canSendMessages, templatesAllowed]);
 
   /**
    * Which messages this user has already starred, so the bubbles can show it.
@@ -608,7 +613,7 @@ const ConversationView = ({
           sendableAccounts={sendableAccounts}
           currentAccountId={whatsappAccount?.id ?? null}
           currentAccountName={whatsappAccount?.name ?? null}
-          templates={templates}
+          templates={templatesAllowed ? templates : []}
           onOpenStarred={canSendMessages ? () => setStarredOpen(true) : undefined}
           starredInsert={starredInsert}
           onStarredInsertHandled={() => setStarredInsert(null)}

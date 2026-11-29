@@ -16,6 +16,7 @@ import {
   type RegistrationParams,
   logout as logoutRequest,
   refresh as refreshRequest,
+  getMe,
 } from '../api/endpoints';
 
 export interface AuthUser {
@@ -38,6 +39,12 @@ export interface AuthState {
   user: AuthUser | null;
   organization: AuthOrganization | null;
   permissions: string[];
+  /**
+   * The features this person may use, decided by the server (plan, workspace overrides, their own
+   * overrides). `null` when the server did not say - an older backend - which is treated as
+   * "everything", the same as a workspace that has not been migrated onto a plan.
+   */
+  features: string[] | null;
 }
 
 export interface LoginCredentials {
@@ -56,6 +63,10 @@ export interface AuthContextValue extends AuthState {
   acceptSession: (payload: unknown) => void;
   applyOrganization: (organization: AuthOrganization) => void;
   applyUser: (nextUser: AuthUser | null | undefined) => void;
+  /** Whether the server currently allows this feature for the signed-in person. */
+  hasFeature: (key: string) => boolean;
+  /** Re-reads features and permissions now, e.g. after the server answered FEATURE_LOCKED. */
+  refreshAccess: () => Promise<void>;
 }
 
 interface AuthApiData {
@@ -63,6 +74,7 @@ interface AuthApiData {
   user?: AuthUser | null;
   organization?: AuthOrganization | null;
   permissions?: string[];
+  features?: string[];
 }
 
 interface AuthApiPayload {
@@ -81,6 +93,7 @@ const EMPTY_AUTH: AuthState = {
   user: null,
   organization: null,
   permissions: [],
+  features: null,
 };
 
 const readAuthPayload = (payload: unknown): AuthState => {
@@ -91,8 +104,12 @@ const readAuthPayload = (payload: unknown): AuthState => {
     user: data.user ?? null,
     organization: data.organization ?? null,
     permissions: data.permissions ?? [],
+    features: Array.isArray(data.features) ? data.features : null,
   };
 };
+
+/** How often a signed-in tab re-reads its access, so a lock reaches an idle screen within a minute. */
+export const ACCESS_REFRESH_MS = 60_000;
 
 const getErrorStatus = (error: unknown): number | undefined => {
   if (!(error instanceof ApiError)) {
@@ -196,11 +213,43 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
    * Runs an authenticated request builder with the current token. On a 401 it refreshes
    * once and retries; if the refresh fails the session is cleared and the error rethrown.
    */
+  /**
+   * Re-reads features and permissions from `/auth/me` without rotating the session. Coalesced so a
+   * burst of FEATURE_LOCKED answers triggers one read, not one per failed request.
+   */
+  const accessPromiseRef = useRef<Promise<void> | null>(null);
+  const refreshAccess = useCallback((): Promise<void> => {
+    if (!tokenRef.current) return Promise.resolve();
+    if (!accessPromiseRef.current) {
+      accessPromiseRef.current = getMe({ token: tokenRef.current })
+        .then((payload) => {
+          const data = (payload as AuthApiPayload | null)?.data;
+          if (!data) return;
+          setAuth((current) => ({
+            ...current,
+            user: data.user ?? current.user,
+            permissions: data.permissions ?? current.permissions,
+            features: Array.isArray(data.features) ? data.features : current.features,
+          }));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          accessPromiseRef.current = null;
+        });
+    }
+    return accessPromiseRef.current;
+  }, []);
+
   const authedRequest = useCallback(
     async <T,>(makeRequest: (token: string | null) => Promise<T>): Promise<T> => {
       try {
         return await makeRequest(tokenRef.current);
       } catch (error: unknown) {
+        // The server's answer is the truth: a lock applied while this tab was open shows up
+        // here first, and the navigation catches up on the next render.
+        if (error instanceof ApiError && error.code === 'FEATURE_LOCKED') {
+          void refreshAccess();
+        }
         if (getErrorStatus(error) !== 401) {
           throw error;
         }
@@ -215,8 +264,30 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         return makeRequest(tokenRef.current);
       }
     },
-    [applyAuth, clearAuth, refreshAuthState],
+    [applyAuth, clearAuth, refreshAuthState, refreshAccess],
   );
+
+  // Keeps an open tab's access current: every minute, and the moment it comes back to the front.
+  const signedIn = Boolean(auth.token);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshAccess();
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshAccess();
+    }, ACCESS_REFRESH_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [signedIn, refreshAccess]);
+
+  const features = auth.features;
+  const hasFeature = useCallback((key: string) => features === null || features.includes(key), [features]);
 
   /**
    * Replaces the cached profile without a round trip — used after the user changes their own
@@ -241,9 +312,12 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       authedRequest,
       applyUser,
       applyOrganization,
+      hasFeature,
+      refreshAccess,
       acceptSession: (payload) => applyAuth(readAuthPayload(payload)),
     }),
-    [auth, bootstrapping, login, register, logout, authedRequest, applyUser, applyOrganization, applyAuth],
+    [auth, bootstrapping, login, register, logout, authedRequest, applyUser, applyOrganization, applyAuth,
+      hasFeature, refreshAccess],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

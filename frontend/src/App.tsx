@@ -1,9 +1,14 @@
+import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import AppShell from './pages/AppShell';
 import LoginPage from './pages/LoginPage';
 import Spinner from './components/Spinner';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import { ThemeProvider } from './context/ThemeContext';
+
+const PlatformPage = lazy(() => import('./pages/PlatformPage'));
+const CustomerQuotePage = lazy(() => import('./pages/VenuePublicPage').then((pages) => ({ default: pages.CustomerQuotePage })));
+const PublicEnquiryPage = lazy(() => import('./pages/VenuePublicPage').then((pages) => ({ default: pages.PublicEnquiryPage })));
 
 const AuthenticatedApp = () => {
   const { isAuthenticated, bootstrapping } = useAuth();
@@ -20,6 +25,9 @@ const AuthenticatedApp = () => {
     return <LoginPage />;
   }
 
+  // /platform and everything under it (workspaces, users, plans...) is the operator dashboard.
+  if (window.location.pathname === '/platform' || window.location.pathname.startsWith('/platform/')) return <PlatformPage />;
+
   return (
     <RealtimeProvider>
       <AppShell />
@@ -29,9 +37,11 @@ const AuthenticatedApp = () => {
 
 const App = () => (
   <ThemeProvider>
-    <AuthProvider>
-      <AuthenticatedApp />
-    </AuthProvider>
+    <Suspense fallback={<main className="p-4"><Spinner label="Loading…" /></main>}>
+      {window.location.pathname === '/enquire' ? <PublicEnquiryPage />
+        : window.location.pathname === '/quote' ? <CustomerQuotePage />
+          : <AuthProvider><AuthenticatedApp /></AuthProvider>}
+    </Suspense>
   </ThemeProvider>
 );
 

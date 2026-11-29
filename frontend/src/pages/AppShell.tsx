@@ -24,6 +24,7 @@ import { onDeepLinkOpened } from '../lib/capacitor-deep-link';
 import { clearDeepLinkTarget, readDeepLinkTarget } from '../lib/deep-link';
 import { readMetaConnectReturn } from '../lib/meta-connect';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { useFeatures } from '../lib/features';
 import AiKnowledgePage from './AiKnowledgePage';
 import CalendarPage from './CalendarPage';
 import LeadSourcesPage from './LeadSourcesPage';
@@ -509,19 +510,25 @@ const AppShell = () => {
     await logout();
   }, [unregisterPush, logout]);
 
+  // ENTITLEMENT AND PERMISSION ARE SEPARATE CHECKS. Each flag below needs both: the workspace
+  // (and this person) must have the feature, and the role must allow the action. A feature that
+  // is locked disappears from the desktop nav, the phone's bottom bar and More menu, and its
+  // deep links - the view switch falls through to the inbox because the flag is false.
+  const can = useFeatures();
   const canReadAccounts = hasPermission(permissions, PERMISSIONS.ACCOUNTS_READ);
   const canReadUsers = hasPermission(permissions, PERMISSIONS.USERS_READ);
   const canManageStages = hasPermission(permissions, PERMISSIONS.CRM_STAGE_MANAGE);
   const canManageTags = hasPermission(permissions, PERMISSIONS.CRM_TAGS_MANAGE);
-  const canManageAiKnowledge = hasPermission(permissions, PERMISSIONS.AI_KNOWLEDGE_MANAGE);
+  const canManageAiKnowledge = can('ai_knowledge') && hasPermission(permissions, PERMISSIONS.AI_KNOWLEDGE_MANAGE);
   const canManageLeadSources = hasPermission(permissions, PERMISSIONS.LEAD_SOURCES_MANAGE);
   const canManageSettings = hasPermission(permissions, PERMISSIONS.SETTINGS_MANAGE);
   // Billing appears for anyone who may READ an invoice. The page itself filters its own
   // tabs further - raising invoices and connecting a provider are separate permissions.
-  const canReadInvoices = hasPermission(permissions, PERMISSIONS.INVOICES_READ);
+  const canReadInvoices = can('billing') && hasPermission(permissions, PERMISSIONS.INVOICES_READ);
   // The same permission the lead panel's reminder section gates on, so Tasks appears for
   // exactly the people who can already see and act on reminders.
-  const canManageTasks = hasPermission(permissions, PERMISSIONS.CRM_TASKS_MANAGE);
+  const canManageTasks = can('reminders') && hasPermission(permissions, PERMISSIONS.CRM_TASKS_MANAGE);
+  const canUseInstagram = can('instagram');
 
   /**
    * Opening a task from the Tasks screen.
@@ -815,7 +822,7 @@ const AppShell = () => {
                   setDrillDown({ seq: Date.now(), filters: {} });
                 }
               }}
-              channels={inboxChannel === 'whatsapp' ? accounts.map((a) => ({ id: a.id, name: a.name, status: a.status })) : []}
+              channels={(canUseInstagram ? inboxChannel : 'whatsapp') === 'whatsapp' ? accounts.map((a) => ({ id: a.id, name: a.name, status: a.status })) : []}
               selectedChannelId={selectedChannelId}
               onSelectChannel={setSelectedChannelId}
               className="hidden lg:flex"
@@ -835,13 +842,13 @@ const AppShell = () => {
           >
             <div className="min-h-0 flex-1 overflow-hidden">
               <ConversationList
-                key={`list-${inboxChannel}-${listRefreshKey}-${drillDown?.seq ?? 0}`}
-                channel={inboxChannel}
-                onChannelChange={(channel) => {
+                key={`list-${canUseInstagram ? inboxChannel : 'whatsapp'}-${listRefreshKey}-${drillDown?.seq ?? 0}`}
+                channel={canUseInstagram ? inboxChannel : 'whatsapp'}
+                onChannelChange={canUseInstagram ? (channel) => {
                   if (channel === inboxChannel) return;
                   setInboxChannel(channel);
                   setSelectedId(null);
-                }}
+                } : undefined}
                 selectedId={selectedId}
                 onSelect={selectConversation}
                 initialFilters={

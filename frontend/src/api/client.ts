@@ -63,16 +63,17 @@ export interface ApiFetchOptions {
   body?: unknown;
   token?: string | null;
   signal?: AbortSignal | null;
+  credentials?: RequestCredentials;
 }
 
 /**
  * Low-level fetch wrapper. Sends JSON, attaches a Bearer token when provided, always
- * includes credentials so the httpOnly refresh cookie travels with auth requests, and
+ * includes credentials by default so the httpOnly refresh cookie travels with auth requests, and
  * throws a typed ApiError on any non-2xx response.
  */
 export const apiFetch = async <T = unknown>(
   path: string,
-  { method = 'GET', body, token, signal }: ApiFetchOptions = {},
+  { method = 'GET', body, token, signal, credentials = 'include' }: ApiFetchOptions = {},
 ): Promise<T> => {
   const headers: Record<string, string> = { Accept: 'application/json' };
 
@@ -87,7 +88,7 @@ export const apiFetch = async <T = unknown>(
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
-    credentials: 'include',
+    credentials,
     signal: signal ?? undefined,
     body: body === undefined ? undefined : JSON.stringify(body),
   });

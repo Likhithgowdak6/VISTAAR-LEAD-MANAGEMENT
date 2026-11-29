@@ -1,12 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { getWorkspace, updateWorkspace, type WorkspaceDetails } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { useFeatures } from '../lib/features';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { errorMessage } from './types';
+import BanquetSetup from './settings/BanquetSetup';
+import WorkspacePlan from './settings/WorkspacePlan';
 
 export default function WorkspaceSettings({ onNavigate }: {
   onNavigate?: (view: 'team-and-accounts' | 'ai-knowledge') => void;
 }) {
-  const { authedRequest, applyOrganization } = useAuth();
+  const { authedRequest, applyOrganization, permissions } = useAuth();
+  // Shortcuts only to screens this person can actually open.
+  const can = useFeatures();
+  const knowledgeAllowed = can('ai_knowledge');
+  const whatsappAllowed = can('whatsapp');
   const [workspace, setWorkspace] = useState<WorkspaceDetails | null>(null);
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState('');
@@ -54,9 +62,6 @@ export default function WorkspaceSettings({ onNavigate }: {
         <p>Team: {workspace.usage.users}{workspace.limits ? ` / ${workspace.limits.users}` : ''}</p>
         <p>WhatsApp: {workspace.usage.whatsappAccounts}{workspace.limits ? ` / ${workspace.limits.whatsappAccounts}` : ''}</p>
       </div>
-      <p className="mt-2 text-xs text-slate-500">
-        {workspace.plan === 'beta' ? 'Beta workspace. No subscription payment is configured.' : 'Existing workspace'}
-      </p>
       <form onSubmit={save} aria-label="Workspace settings" className="mt-4 space-y-3">
         <div><label htmlFor="workspace-name" className="mb-1 block text-xs font-medium text-slate-600">Business name</label>
           <input id="workspace-name" required minLength={2} maxLength={120} value={name}
@@ -69,14 +74,23 @@ export default function WorkspaceSettings({ onNavigate }: {
         </button>
         {saved ? <p role="status" className="text-xs text-green-600">Workspace saved.</p> : null}
       </form>
+      {hasPermission(permissions, PERMISSIONS.CRM_STAGE_MANAGE) &&
+        hasPermission(permissions, PERMISSIONS.AI_KNOWLEDGE_MANAGE) && (
+          <BanquetSetup applied={workspace.salesSetup?.template === 'banquet'} onApplied={(updated) => {
+            setWorkspace(updated);
+            setIndustry(updated.profile.industry ?? '');
+            applyOrganization?.({ id: updated.id, name: updated.name, slug: updated.slug, onboardingRequired: false });
+          }} />
+      )}
+      <WorkspacePlan workspace={workspace} onChange={setWorkspace} />
       <div className="mt-4 border-t border-slate-200 pt-3">
         <h3 className="text-xs font-semibold text-slate-600">Getting started</h3>
         <ul className="mt-2 space-y-2 text-xs text-slate-500">
           <li>{workspace.onboarding.businessProfile ? 'Done' : 'Next'}: Add your business name and industry above.</li>
           <li>{workspace.onboarding.whatsappConnected ? 'Done' : 'Next'}: Connect your WhatsApp number using the QR code.
-            {onNavigate ? <button type="button" onClick={() => onNavigate('team-and-accounts')} className="ml-2 font-medium text-blue-600">Open accounts</button> : null}</li>
+            {onNavigate && whatsappAllowed ? <button type="button" onClick={() => onNavigate('team-and-accounts')} className="ml-2 font-medium text-blue-600">Open accounts</button> : null}</li>
           <li>{workspace.onboarding.knowledgeAdded ? 'Done' : 'Next'}: Add your services, prices, and AI rules.
-            {onNavigate ? <button type="button" onClick={() => onNavigate('ai-knowledge')} className="ml-2 font-medium text-blue-600">Open AI knowledge</button> : null}</li>
+            {onNavigate && knowledgeAllowed ? <button type="button" onClick={() => onNavigate('ai-knowledge')} className="ml-2 font-medium text-blue-600">Open AI knowledge</button> : null}</li>
         </ul>
       </div>
     </> : null}
