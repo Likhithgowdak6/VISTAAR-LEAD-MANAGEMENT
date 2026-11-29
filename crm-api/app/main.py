@@ -25,7 +25,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import cache, db
+from app import cache, db, venue_bookings as venue_storage
 from app.errors import install_error_handlers
 from app.request_context import RequestContextMiddleware
 from app.routers import razorpay as razorpay_routes
@@ -59,6 +59,9 @@ from app.routers import (
     users,
     whatsapp_accounts,
     google_calendar,
+    platform_operations,
+    venue_bookings,
+    website_enquiries,
 )
 from app.config import settings
 
@@ -98,6 +101,11 @@ async def lifespan(_: FastAPI):
     if settings.node_env != "test":
         from app.saas import ensure_indexes
         await ensure_indexes()
+        await venue_storage.ensure_indexes()
+        await website_enquiries.ensure_indexes()
+        # Plan rows and the unique index that makes recording a subscription payment retry-safe.
+        from app import platform_admin
+        await platform_admin.ensure_platform_indexes()
 
     # The unique index on (organizationId, invoiceNumber) is what makes it impossible for two
     # invoices to carry one number - the counter only guarantees a number is handed out once.
@@ -173,6 +181,13 @@ app.include_router(google_auth_router, prefix=f"{API_PREFIX}/auth/google")
 from app.routers.saas import public_router, workspace_router
 app.include_router(public_router, prefix=f"{API_PREFIX}/auth")
 app.include_router(workspace_router, prefix=f"{API_PREFIX}/workspace")
+app.include_router(platform_operations.router, prefix=f"{API_PREFIX}/platform")
+app.include_router(venue_bookings.router, prefix=f"{API_PREFIX}/venue")
+app.include_router(venue_bookings.public_router, prefix=f"{API_PREFIX}/public/quotes")
+app.include_router(website_enquiries.settings_router, prefix=f"{API_PREFIX}/workspace/website-form")
+app.include_router(website_enquiries.public_router, prefix=f"{API_PREFIX}/public/enquiries")
+from app.routers import workspace_operations
+app.include_router(workspace_operations.router, prefix=f"{API_PREFIX}/workspace", tags=["workspace"])
 
 # Phase 1. Mounted at the public path, because Caddy forwards the matched prefix unchanged.
 app.include_router(
