@@ -70,10 +70,11 @@ from app.classification import (
 from app.config import settings
 from app.csv import CsvColumn, csv_file_name, to_csv
 from app.date_range import DATE_RANGE_PRESET_VALUES, InvalidDateRangeError
-from app.deps import AuthContext, require_any_permission
-from app.permissions import CONVERSATIONS_READ_ALL, CONVERSATIONS_READ_ASSIGNED
+from app.deps import AuthContext, require_any_permission, require_permission, require_feature
+from app.permissions import CONVERSATIONS_READ_ALL, CONVERSATIONS_READ_ASSIGNED, INVOICES_READ
 from app.request_context import get_request_id
 from app.serialization import serialize_date
+from app.sales_report import sales_report
 
 router = APIRouter()
 
@@ -167,6 +168,19 @@ def _now() -> datetime:
 # ---------------------------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------------------------
+
+
+@router.get("/sales", dependencies=[Depends(require_feature("sales_reports"))])
+async def sales(
+    auth: AuthContext = Depends(require_permission(CONVERSATIONS_READ_ALL, INVOICES_READ)),
+    preset: str | None = Query(default=None, pattern="|".join(DATE_RANGE_PRESET_VALUES)),
+    fromDate: str | None = Query(default=None, pattern=LOCAL_DATE_PATTERN),
+    toDate: str | None = Query(default=None, pattern=LOCAL_DATE_PATTERN),
+):
+    now = _now()
+    context = _context(auth, _filters(preset, fromDate, toDate, None, None, None, None, None), now)
+    interval = context["range"]
+    return {"data": await sales_report(auth.organization_id, interval.from_, interval.to, now)}
 
 
 @router.get("/overview")
@@ -492,7 +506,7 @@ async def _attention_rows(
     }
 
 
-@router.get("/attention")
+@router.get("/attention", dependencies=[Depends(require_feature("full_reporting"))])
 async def attention(
     auth: AuthContext = Depends(_require_read),
     limit: int = Query(default=25, ge=1, le=100),
@@ -563,7 +577,7 @@ def _attention_csv_columns(include_phone: bool) -> list[CsvColumn]:
     return columns
 
 
-@router.get("/attention.csv")
+@router.get("/attention.csv", dependencies=[Depends(require_feature("full_reporting"))])
 async def attention_csv(
     request: Request,
     auth: AuthContext = Depends(_require_read),
