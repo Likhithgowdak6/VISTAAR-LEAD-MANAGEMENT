@@ -349,7 +349,9 @@ class TestCannotBillTwice:
 class TestClaiming:
     @pytest.mark.asyncio
     async def test_claims_only_what_is_due(self, mock_db):
-        await _template(mock_db)  # scheduled ahead, not due
+        # Scheduled ahead, not due. The start is explicit: with the default (today) and a billing
+        # day of 1, a template created on the 1st of a month is due at once, by design.
+        await _template(mock_db, startFrom=datetime.now(timezone.utc) + timedelta(days=1))
 
         assert await claim_due_template(db_override=mock_db) is None
 
@@ -550,7 +552,12 @@ class TestSweep:
 
     @pytest.mark.asyncio
     async def test_running_the_sweep_twice_does_not_bill_twice(self, mock_db):
-        await _make_due(mock_db, await _template(mock_db))
+        # Due on this month's real billing day (the 1st), so the schedule advances to next month's
+        # and the second sweep finds nothing. Backdating to "yesterday" instead would, on the 1st,
+        # advance to today - a new period that is rightly due, not a second bill.
+        now = datetime.now(timezone.utc)
+        await _make_due(mock_db, await _template(mock_db, dayOfMonth=1),
+                        when=datetime(now.year, now.month, 1, tzinfo=timezone.utc))
 
         first = await run_due_templates(db_override=mock_db)
         second = await run_due_templates(db_override=mock_db)
@@ -780,7 +787,8 @@ async def test_recovery_retains_generated_invoice_reference(mock_db):
     created = await generate_from_template(template=template, db_override=mock_db)
     retry = await generate_from_template(template=template, db_override=mock_db)
     assert retry["invoice"]["_id"] == created["invoice"]["_id"]
-    await run_due_templates(now=datetime(2027,1,1,tzinfo=timezone.utc), db_override=mock_db)
+    # Swept now, while the occurrence is due - a fixed date here stops matching once it is past.
+    await run_due_templates(now=datetime.now(timezone.utc), db_override=mock_db)
     stored = await find_template_by_id(template_id=template["_id"], organization_id=ORG, db_override=mock_db)
     assert stored["lastInvoiceId"] == created["invoice"]["_id"]
 
