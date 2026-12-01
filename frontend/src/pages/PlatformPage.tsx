@@ -12,6 +12,7 @@ import { operatorAccess } from '../api/platform';
 import { useAuth } from '../auth/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import OverviewView from '../components/platform/OverviewView';
+import EnquiriesView from '../components/platform/EnquiriesView';
 import PlansView from '../components/platform/PlansView';
 import { AuditView, RenewalsView } from '../components/platform/RenewalsView';
 import {
@@ -27,7 +28,6 @@ import {
   cx,
   focusRing,
   headingText,
-  mutedText,
 } from '../components/platform/kit';
 import { UserDetailView, UsersView } from '../components/platform/UsersView';
 import WorkspaceDetailView from '../components/platform/WorkspaceDetailView';
@@ -42,6 +42,7 @@ const NAV: { to: string; label: string; sections: Section[] }[] = [
   { to: '/admin/users', label: 'Users', sections: ['users', 'user'] },
   { to: '/admin/plans', label: 'Plans', sections: ['plans'] },
   { to: '/admin/renewals', label: 'Renewals', sections: ['renewals'] },
+  { to: '/admin/enquiries', label: 'Enquiries', sections: ['enquiries'] },
   { to: '/admin/audit', label: 'Audit log', sections: ['audit'] },
 ];
 
@@ -55,6 +56,7 @@ const Content = () => {
       case 'user': return <UserDetailView id={route.id!} />;
       case 'plans': return <PlansView />;
       case 'renewals': return <RenewalsView />;
+      case 'enquiries': return <EnquiriesView />;
       case 'audit': return <AuditView />;
       default: return <OverviewView />;
     }

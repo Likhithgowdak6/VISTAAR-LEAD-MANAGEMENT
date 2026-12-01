@@ -3,7 +3,7 @@
  */
 import { createContext, useContext } from 'react';
 
-export type Section = 'overview' | 'workspaces' | 'workspace' | 'users' | 'user' | 'plans' | 'renewals' | 'audit';
+export type Section = 'overview' | 'workspaces' | 'workspace' | 'users' | 'user' | 'plans' | 'renewals' | 'enquiries' | 'audit';
 
 export interface PlatformRoute {
   section: Section;
@@ -19,7 +19,7 @@ export const parseRoute = (location: Pick<Location, 'pathname' | 'search' | 'has
   const [head, id] = parts;
   if (head === 'workspaces' && id) return { section: 'workspace', id, params, hash };
   if (head === 'users' && id) return { section: 'user', id, params, hash };
-  if (head === 'workspaces' || head === 'users' || head === 'plans' || head === 'renewals' || head === 'audit') {
+  if (head === 'workspaces' || head === 'users' || head === 'plans' || head === 'renewals' || head === 'enquiries' || head === 'audit') {
     return { section: head, params, hash };
   }
   return { section: 'overview', params, hash };
