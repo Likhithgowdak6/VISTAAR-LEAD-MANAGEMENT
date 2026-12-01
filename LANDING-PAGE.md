@@ -1,20 +1,45 @@
 # VISTAAR CRM public site
 
-The marketing site at `/`: hero, interactive demo, features, pricing, custom plan builder, plan
-finder, ROI estimate and an enquiry form that files leads into the CRM.
+Two pages, both in `frontend/src/landing/`:
 
-It lives entirely in `frontend/src/landing/` and is loaded as its own chunk. The signed-in CRM
-never downloads it, and it never downloads the CRM.
+- **The homepage at `/`** (`HomePage.tsx`, `sections/Home.tsx`): four short sections - what the
+  product does, three benefits, how it works, and one way to get started - plus the footer. It
+  answers "what is it, how would my team use it, what do I click next" on the first phone screen.
+- **The full site at `/pricing`** (`LandingPage.tsx`): hero, interactive demo, features, the
+  six-step story, integrations, industries, Basic/Mid/Max pricing and comparison, plan builder,
+  plan finder, time-saved estimate, trust, FAQs, the enquiry form and the final call to action.
 
-## Who sees it
+Each is its own chunk. The homepage does not download the full site, its plans or its demo: the
+full site loads when a visitor goes to `/pricing` (and starts downloading when they point at or
+focus a link to it). The signed-in CRM never downloads either page, and they never download it.
 
-| Visitor | `/` shows |
+## Who sees what
+
+| Address | Shows |
 |---|---|
-| Signed-out web visitor, plain `/` | The public site |
-| Signed-in user (or one whose session is being restored) | The CRM, exactly as before |
+| Plain `/`, signed-out web visitor | The homepage |
+| `/`, signed in (or a session being restored) | The CRM, exactly as before |
 | `/` with any query string (WhatsApp, Meta and Google return links) | Sign-in, exactly as before |
-| The Android app | Never the site; always sign-in / CRM |
-| Anyone at `/product` | The public site, even when signed in |
+| The Android app | Never the public pages; always sign-in / CRM |
+| `/pricing`, anyone (signed in or not) | The full site |
+| `/product` (its first address) | Becomes `/pricing`, keeping the query and the `#section` |
+| `/#section` for a section on the full site (`#pricing`, `#demo`, `#contact`, `#faq`, …) | Becomes `/pricing#section` |
+| `/admin` | Operator sign-in / platform admin, unchanged |
+
+Homepage sections are `#top`, `#benefits`, `#how-it-works` and `#get-started`; any other `/#…`
+link from a signed-out visitor opens on `/pricing`.
+
+### Links that open the enquiry form in a mode
+
+| Link | Opens |
+|---|---|
+| `/pricing#contact` | The form, as a demo booking (its default) |
+| `/pricing#book-demo` | The form, switched to *Book a demo* |
+| `/pricing#request-access` | The form, switched to *Request access* (used when sign-up is closed) |
+
+On the homepage, "Book a demo" and - with sign-up closed - "Request access" go to these links.
+On `/pricing` the same buttons switch the form in place. Sign-in links to
+`/pricing#request-access` when someone opens `/login?mode=register` while sign-up is closed.
 
 Sign-in is at `/login`; `/login?mode=register` opens registration when sign-up is enabled.
 Signing out of the CRM goes to sign-in, not to the site. A `vistaar:signed-in` flag in
@@ -22,7 +47,20 @@ Signing out of the CRM goes to sign-in, not to the site. A `vistaar:signed-in` f
 their session is restored. Somebody who signed in before this release has no flag yet, so on
 their first visit they may see the site for a moment before the CRM appears.
 
-The routing is in `frontend/src/App.tsx` (`isLandingPath`, `isProductPath`).
+The routing is in `frontend/src/App.tsx` (`isLandingPath`, `isPricingPath`, `HOME_SECTIONS`,
+`moveToPricing`). Cross-page actions are in `landing/access.ts`.
+
+## The homepage
+
+- No prices, plan limits, customer names, logos or results. The product preview and the lead card
+  are sample data and are labelled as such.
+- One primary action, signup-aware: *Get started* (registration) when sign-up is open, *Request
+  access* when it is closed. *See plans* goes to `/pricing#pricing`, *See the demo* to
+  `/pricing#demo`, *Book a demo* to `/pricing#book-demo`.
+- The header has only Pricing, Sign in and the primary action. Footer section links point at
+  `/pricing#…`.
+- The "How it works" card is the same component the full site's six-step story uses
+  (`sections/LeadStory.tsx`), showing its first three steps.
 
 ## Changing prices, plans and limits
 
@@ -89,12 +127,34 @@ sample data: it makes no API calls, saves nothing and sends no WhatsApp message.
   always visible without them: crawlers, audits and `prefers-reduced-motion` see the finished
   page.
 - The 3D hero stage shows from 1280px; below that the hero is a flat, stacked story.
+- Off-screen sections of the full site skip layout until they near the viewport
+  (`content-visibility`); the homepage opts out (`.vl-home`) because it is short and its section
+  links must land exactly.
 
 ## SEO
 
-`frontend/index.html` carries the title, description, canonical URL, Open Graph and Twitter
-tags and `SoftwareApplication` structured data. The structured data **has no price offers**,
-because prices are managed in Admin and loaded at runtime. `public/robots.txt` and `public/sitemap.xml` list the site.
+`frontend/index.html` carries the homepage's title, description and canonical URL (`/`), Open
+Graph and Twitter tags and `SoftwareApplication` structured data. The structured data **has no
+price offers**, because prices are managed in Admin and loaded at runtime.
+
+Each page has its own title, description, canonical link and share tags, in two places that
+read the same text (`src/landing/pageMeta.json`):
+
+- **In the served HTML**, for crawlers and link previews that do not run JavaScript. `npm run
+  build` ends with `scripts/public-pages.mjs`, which writes `dist/pricing.html` and
+  `dist/product.html` - copies of `index.html` whose head describes the full site, with the
+  canonical link and `og:url` set to `/pricing`. Caddy serves them with
+  `try_files {path} {path}.html /index.html` (`deploy/Caddyfile`). The step fails the build if
+  `index.html` stops containing the tags it rewrites.
+- **At runtime**, when moving between pages in the browser (`usePageMeta` in `landing/page.ts`).
+
+So `/product` - an alias that becomes `/pricing` - is never canonical. The domain comes from the
+canonical link in `index.html`, so it is written in one place there. `public/sitemap.xml` lists
+`/` and `/pricing`; `public/robots.txt` points to it.
+
+**Deploying this:** copy the whole `dist/` (including `pricing.html` and `product.html`) to
+`/srv/vistaar`, and reload Caddy with the updated `deploy/Caddyfile`. Without the Caddy change the
+site still works; `/pricing` is just served with the homepage's head until JavaScript runs.
 
 When the final domain is decided, replace `https://vistaarcrm.duckdns.org/` in `index.html`,
 `robots.txt` and `sitemap.xml`. The social preview image is `public/og-image.png`
@@ -104,7 +164,7 @@ When the final domain is decided, replace `https://vistaarcrm.duckdns.org/` in `
 
 ```
 cd frontend
-npx vitest run src/landing src/tests/landing-site.test.tsx src/tests/App.test.tsx
+npx vitest run src/landing src/tests/home-page.test.tsx src/tests/landing-site.test.tsx src/tests/App.test.tsx src/tests/public-pages.test.ts
 cd ../crm-api
 python -m pytest tests/test_landing_inquiries.py
 ```
