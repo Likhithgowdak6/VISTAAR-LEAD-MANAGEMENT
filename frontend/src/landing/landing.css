@@ -302,3 +302,5 @@ select.vl-input { appearance: none; background-image: linear-gradient(45deg, tra
 
 /* Off-screen sections skip layout and paint until they come near the viewport. */
 .vl main > :not(.vl-hero) { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+/* The homepage is four short sections: nothing worth skipping, and its section links must land exactly. */
+.vl.vl-home main > * { content-visibility: visible; }

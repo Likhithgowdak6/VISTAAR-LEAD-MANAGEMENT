@@ -1,10 +1,11 @@
 import { Capacitor } from '@capacitor/core';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as endpointsApi from '../api/endpoints';
 import { ApiError } from '../api/client';
+import { landingStore } from '../landing/store';
 
 // Tests may use `any` for Vitest mocks of untyped endpoint modules.
 const endpoints = endpointsApi as any;
@@ -12,11 +13,27 @@ const endpoints = endpointsApi as any;
 vi.mock('../api/endpoints');
 
 // The signed-in CRM is a lazy chunk; load it once up front so the first render is not a cold load.
+// The public pages are lazy chunks too, and a hash link waits for the demo and pricing chunks.
 beforeAll(async () => {
   await import('../pages/AppShell');
-}, 30_000);
+  await Promise.all([
+    import('../landing/HomePage'), import('../landing/LandingPage'),
+    import('../landing/sections/Demo'), import('../landing/sections/PricingGroup'),
+  ]);
+}, 60_000);
+
+const SLOW = 20_000;
 
 const visit = (path: string) => window.history.replaceState(null, '', path);
+const signedOut = () => endpoints.refresh.mockRejectedValue(new ApiError({ status: 401, code: 'NO_SESSION' } as any));
+const signedIn = () => {
+  endpoints.refresh.mockResolvedValue({ data: {
+    accessToken: 'access-token-1', user: { id: 'u1', name: 'Asha Menon' }, organization: { id: 'o1', name: 'Acme' },
+    permissions: ['conversations.read_all'],
+  } });
+  endpoints.listConversations.mockResolvedValue({ data: [] });
+};
+const fullSite = () => screen.findByRole('heading', { level: 1, name: /Every lead/ }, { timeout: 8000 });
 
 beforeEach(() => {
   endpoints.getSignupOptions.mockResolvedValue({ data: { enabled: false, inviteRequired: false } });
@@ -37,14 +54,93 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it('shows the public site at "/" to a signed-out visitor', async () => {
+  it('shows the short homepage at "/" to a signed-out visitor', async () => {
     visit('/');
-    endpoints.refresh.mockRejectedValue(new ApiError({ status: 401, code: 'NO_SESSION' } as any));
+    signedOut();
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: /Every lead/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Manage leads and follow-ups/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('keeps homepage section links on the homepage', async () => {
+    visit('/#how-it-works');
+    signedOut();
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: /Manage leads and follow-ups/ })).toBeInTheDocument();
+    expect(window.location.pathname + window.location.hash).toBe('/#how-it-works');
+  });
+
+  it('serves the full site at /pricing to a signed-out visitor', { timeout: SLOW }, async () => {
+    visit('/pricing');
+    signedOut();
+    render(<App />);
+    expect(await fullSite()).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/pricing');
+  });
+
+  it('serves the full site at /pricing to a signed-in user too', async () => {
+    visit('/pricing');
+    signedIn();
+    render(<App />);
+    expect(await fullSite()).toBeInTheDocument();
+    // Only meaningful once the session is restored: a signed-in user must not be swapped to the CRM.
+    await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
+    await waitFor(() => expect(document.title).toBe('Pricing, plans and product tour · VISTAAR CRM'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole('heading', { level: 1, name: /Every lead/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Inbox' })).not.toBeInTheDocument();
+  }, SLOW);
+
+  it('moves /product to /pricing, keeping the query and the section', { timeout: SLOW }, async () => {
+    visit('/product?ref=newsletter#faq');
+    signedOut();
+    render(<App />);
+    expect(await fullSite()).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/pricing?ref=newsletter#faq'));
+  });
+
+  it.each(['pricing', 'demo', 'contact', 'faq'])('opens an old /#%s link on /pricing', async (section) => {
+    visit(`/#${section}`);
+    signedOut();
+    render(<App />);
+    expect(await fullSite()).toBeInTheDocument();
+    // Once the visitor is known to be signed out, the address follows.
+    await waitFor(() => expect(window.location.pathname + window.location.hash).toBe(`/pricing#${section}`));
+  }, SLOW);
+
+  it.each([
+    ['request-access', 'registration'],
+    ['book-demo', 'demo'],
+  ])('opens the enquiry form for /#%s in the right mode', async (section, kind) => {
+    landingStore.prefillContact({ kind: 'general', plan: 'undecided', attachPlan: false });
+    visit(`/#${section}`);
+    signedOut();
+    render(<App />);
+    expect(await fullSite()).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/pricing'));
+    await waitFor(() => expect(landingStore.get().contact.kind).toBe(kind), { timeout: 8000 });
+  }, SLOW);
+
+  it('keeps a signed-in user without the session hint on the CRM for a moved "/#section" link', async () => {
+    window.localStorage.removeItem('vistaar:signed-in');
+    visit('/#pricing');
+    signedIn();
+    render(<App />);
+    // Slow in jsdom under a full parallel run: the whole full site renders while the session is
+    // restored, then the CRM's chunk loads in its place.
+    expect(await screen.findByRole('button', { name: 'Inbox' }, { timeout: 20_000 })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+  }, 40_000);
+
+  it('still opens the CRM for a signed-in user at "/"', async () => {
+    visit('/');
+    signedIn();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Inbox' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: /Manage leads/ })).not.toBeInTheDocument();
   });
 
   it('opens CRM sign-in at the Android app root', async () => {
@@ -63,7 +159,7 @@ describe('App', () => {
     visit('/login?mode=register');
     endpoints.refresh.mockRejectedValue(new ApiError({ status: 401, code: 'NO_SESSION' } as any));
     render(<App />);
-    expect(await screen.findByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/#request-access');
+    expect(await screen.findByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/pricing#request-access');
   });
 
   it('keeps app links with a query string on the sign-in screen', async () => {

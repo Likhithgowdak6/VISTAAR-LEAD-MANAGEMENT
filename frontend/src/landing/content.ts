@@ -13,7 +13,7 @@ export const NAV = [
   { id: 'solutions', label: 'Solutions' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'pricing', label: 'Pricing', children: [
-    { id: 'pricing', label: 'Plans', hint: 'Four plans, monthly or yearly' },
+    { id: 'pricing', label: 'Plans', hint: 'Basic, Mid and Max' },
     { id: 'builder', label: 'Build your plan', hint: 'Pick only what you need' },
     { id: 'finder', label: 'Plan finder', hint: 'Seven questions, one answer' },
     { id: 'roi', label: 'Time saved', hint: 'Estimate your return' },

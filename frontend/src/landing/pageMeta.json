@@ -1,0 +1,12 @@
+{
+  "home": {
+    "path": "/",
+    "title": "VISTAAR CRM — Manage leads and follow-ups in one place",
+    "description": "Capture every enquiry, reply on WhatsApp from one shared inbox, and see who needs a follow-up today. VISTAAR CRM for teams that sell in conversations."
+  },
+  "pricing": {
+    "path": "/pricing",
+    "title": "Pricing, plans and product tour · VISTAAR CRM",
+    "description": "Basic, Mid and Max plans for VISTAAR CRM, a plan builder, an interactive demo and every feature: WhatsApp inbox, Facebook Lead Ads, AI replies, follow-ups and pipelines."
+  }
+}

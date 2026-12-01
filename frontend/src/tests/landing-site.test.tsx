@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
+import { navigation } from '../landing/access';
 import * as landingApi from '../landing/api';
 import { DEFAULT_REQUIREMENTS } from '../landing/pricing/engine';
 import { DEFAULT_CATALOG } from '../landing/pricing/plans';
@@ -61,17 +62,46 @@ describe('plan builder', () => {
 });
 
 it('routes Get started to registration when open and to an access enquiry when closed', () => {
+  const leave = vi.spyOn(navigation, 'assign').mockImplementation(() => undefined);
   act(() => landingStore.setSignup({ enabled: true, inviteRequired: false }));
   const rendered = render(<GetStarted />);
   expect(screen.getByRole('link', { name: /Get started/i })).toHaveAttribute('href', '/login?mode=register');
+
+  // Closed, on a page without the enquiry form (the homepage): open it on /pricing.
   act(() => landingStore.setSignup({ enabled: false, inviteRequired: false }));
   fireEvent.click(screen.getByRole('button', { name: /Request access/i }));
-  expect(landingStore.get().contact.kind).toBe('registration');
+  expect(leave).toHaveBeenCalledWith('/pricing#request-access');
   rendered.unmount();
+
+  // Closed, on the full site: the form on the page switches to an access request.
+  render(<><GetStarted /><Contact /></>);
+  fireEvent.click(screen.getAllByRole('button', { name: /Request access/i })[0]);
+  expect(landingStore.get().contact.kind).toBe('registration');
+  expect(leave).toHaveBeenCalledTimes(1);
+  leave.mockRestore();
   act(() => {
     landingStore.setSignup(null);
     landingStore.prefillContact({ kind: 'demo', plan: 'undecided', attachPlan: false });
   });
+});
+
+it('keeps the enquiry mode on /pricing even before the form has rendered', () => {
+  const leave = vi.spyOn(navigation, 'assign').mockImplementation(() => undefined);
+  window.history.replaceState(null, '', '/pricing');
+  try {
+    act(() => landingStore.setSignup({ enabled: false, inviteRequired: false }));
+    render(<GetStarted />);
+    fireEvent.click(screen.getByRole('button', { name: /Request access/i }));
+    expect(leave).not.toHaveBeenCalled();
+    expect(landingStore.get().contact.kind).toBe('registration');
+  } finally {
+    leave.mockRestore();
+    window.history.replaceState(null, '', '/');
+    act(() => {
+      landingStore.setSignup(null);
+      landingStore.prefillContact({ kind: 'demo', plan: 'undecided', attachPlan: false });
+    });
+  }
 });
 
 const fillContact = () => {

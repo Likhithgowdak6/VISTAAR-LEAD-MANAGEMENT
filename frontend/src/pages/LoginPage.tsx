@@ -166,7 +166,7 @@ const LoginPage = () => {
             className="w-full text-sm font-medium text-blue-600 hover:text-blue-500 disabled:opacity-40">
             {creating ? 'Already have a workspace? Sign in' : 'Create a workspace'}
           </button> : signup?.enabled === false && new URLSearchParams(window.location.search).get('mode') === 'register'
-            ? <a href="/#request-access" className="block text-center text-sm font-medium text-blue-600 hover:text-blue-500">Request access</a>
+            ? <a href="/pricing#request-access" className="block text-center text-sm font-medium text-blue-600 hover:text-blue-500">Request access</a>
             : null}
         </form>
       </section>
