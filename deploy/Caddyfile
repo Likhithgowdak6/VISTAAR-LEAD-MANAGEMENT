@@ -30,7 +30,9 @@
 
     handle {
         root * /srv/vistaar
-        try_files {path} /index.html
+        # /pricing and /product have their own HTML head (pricing.html, product.html), written
+        # at build time by frontend/scripts/public-pages.mjs. Every other path is the app.
+        try_files {path} {path}.html /index.html
         file_server
     }
 }
