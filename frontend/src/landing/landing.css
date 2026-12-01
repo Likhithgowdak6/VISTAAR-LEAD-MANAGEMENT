@@ -1,0 +1,304 @@
+/*
+ * VISTAAR CRM public site.
+ *
+ * Scene: an owner checking enquiries on a phone between site visits at dusk, and a sales lead at
+ * a laptop in a dim office reviewing the pipeline. Midnight ink carries the brand; Vistaar's own
+ * signal blue and an electric violet are the two voices; mint and amber are reserved for meaning
+ * (converted, due). Paper sections are a true cool off-white for the numbers people must read.
+ *
+ * Everything is scoped under .vl so none of it can reach the signed-in CRM.
+ */
+
+.vl {
+  --ink-0: oklch(0.135 0.022 268);
+  --ink-1: oklch(0.175 0.026 268);
+  --ink-2: oklch(0.215 0.03 268);
+  --ink-3: oklch(0.27 0.034 268);
+  --line: oklch(0.98 0.01 268 / 0.1);
+  --line-strong: oklch(0.98 0.01 268 / 0.18);
+  --text: oklch(0.965 0.008 268);
+  --text-2: oklch(0.8 0.018 268);
+  --text-3: oklch(0.7 0.02 268);
+  --signal: oklch(0.68 0.185 255);
+  --signal-soft: oklch(0.68 0.185 255 / 0.16);
+  --violet: oklch(0.66 0.21 292);
+  --violet-soft: oklch(0.66 0.21 292 / 0.16);
+  --mint: oklch(0.84 0.15 165);
+  --amber: oklch(0.85 0.15 80);
+  --rose: oklch(0.72 0.17 15);
+  --paper: oklch(0.975 0.004 268);
+  --paper-2: oklch(0.945 0.008 268);
+  --paper-line: oklch(0.2 0.03 268 / 0.1);
+  --paper-ink: oklch(0.2 0.03 268);
+  --paper-ink-2: oklch(0.38 0.03 268);
+  --paper-signal: oklch(0.5 0.19 258);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --z-raised: 10;
+  --z-sticky: 30;
+  --z-header: 40;
+  --z-menu: 50;
+  --z-toast: 60;
+
+  --font-display: 'Bricolage Grotesque', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  background: var(--ink-0);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.vl ::selection { background: var(--signal); color: white; }
+
+.vl :focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.vl-paper :focus-visible { outline-color: var(--paper-signal); }
+
+/* ---- Typography ------------------------------------------------------------------------------ */
+.vl-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.vl-h1 { font-size: clamp(2.6rem, 1.25rem + 4.1vw, 4.9rem); }
+.vl-h2 { font-size: clamp(2.1rem, 1.3rem + 3.2vw, 4rem); line-height: 1.02; }
+.vl-h3 { font-size: clamp(1.35rem, 1.1rem + 0.9vw, 1.85rem); line-height: 1.12; letter-spacing: -0.02em; }
+.vl-lede { font-size: clamp(1.05rem, 0.98rem + 0.35vw, 1.25rem); line-height: 1.65; color: var(--text-2); max-width: 60ch; text-wrap: pretty; }
+.vl-body { color: var(--text-2); max-width: 65ch; text-wrap: pretty; line-height: 1.7; }
+.vl-meta { font-size: 0.8125rem; color: var(--text-3); line-height: 1.5; }
+.vl-num { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+
+.vl-paper .vl-lede, .vl-paper .vl-body { color: var(--paper-ink-2); }
+.vl-paper .vl-meta { color: oklch(0.45 0.03 268); }
+
+/* ---- Surfaces -------------------------------------------------------------------------------- */
+.vl-section { position: relative; padding-block: clamp(5rem, 3rem + 7vw, 9.5rem); }
+.vl-wrap { width: min(100% - 2.5rem, 78rem); margin-inline: auto; }
+.vl-paper { background: var(--paper); color: var(--paper-ink); }
+.vl-panel {
+  background: linear-gradient(180deg, oklch(1 0 0 / 0.045), oklch(1 0 0 / 0.015));
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+}
+.vl-paper .vl-panel {
+  background: white;
+  border-color: var(--paper-line);
+  box-shadow: 0 1px 2px oklch(0.2 0.03 268 / 0.04), 0 18px 48px -28px oklch(0.2 0.03 268 / 0.25);
+}
+.vl-hairline { border-color: var(--line); }
+.vl-paper .vl-hairline { border-color: var(--paper-line); }
+
+/* Grain keeps large dark fields from banding and gives them a material feel. */
+.vl-grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---- Buttons --------------------------------------------------------------------------------- */
+.vl-btn {
+  --mx: 0px; --my: 0px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate3d(var(--mx), var(--my), 0);
+  transition: transform 0.35s var(--ease-out), background-color 0.2s, color 0.2s, box-shadow 0.3s, border-color 0.2s;
+}
+.vl-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.vl-btn-primary {
+  background: var(--signal);
+  color: white;
+  box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12) inset, 0 10px 30px -10px oklch(0.68 0.185 255 / 0.65);
+}
+.vl-btn-primary:hover:not(:disabled) { background: oklch(0.72 0.18 255); box-shadow: 0 0 0 1px oklch(1 0 0 / 0.2) inset, 0 14px 40px -10px oklch(0.68 0.185 255 / 0.8); }
+.vl-btn-ghost { border: 1px solid var(--line-strong); color: var(--text); background: oklch(1 0 0 / 0.02); }
+.vl-btn-ghost:hover:not(:disabled) { background: oklch(1 0 0 / 0.07); border-color: oklch(1 0 0 / 0.3); }
+.vl-paper .vl-btn-primary { background: var(--paper-signal); box-shadow: 0 10px 26px -12px oklch(0.5 0.19 258 / 0.7); }
+.vl-paper .vl-btn-primary:hover:not(:disabled) { background: oklch(0.45 0.19 258); }
+.vl-paper .vl-btn-ghost { color: var(--paper-ink); border-color: oklch(0.2 0.03 268 / 0.2); background: white; }
+.vl-paper .vl-btn-ghost:hover:not(:disabled) { background: var(--paper-2); }
+.vl-btn-sm { min-height: 2.5rem; padding: 0 1rem; font-size: 0.875rem; }
+.vl-btn .vl-arrow { transition: transform 0.35s var(--ease-out); }
+.vl-btn:hover .vl-arrow { transform: translateX(3px); }
+
+/* ---- Controls -------------------------------------------------------------------------------- */
+.vl-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  min-height: 2.25rem; padding: 0 0.9rem; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--text-2); font-size: 0.875rem; font-weight: 500;
+  cursor: pointer; transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+.vl-chip:hover { color: var(--text); border-color: var(--line-strong); }
+.vl-chip[aria-pressed='true'], .vl-chip[aria-selected='true'] { background: var(--text); color: var(--ink-0); border-color: transparent; }
+.vl-paper .vl-chip { border-color: var(--paper-line); color: var(--paper-ink-2); background: white; }
+.vl-paper .vl-chip:hover { color: var(--paper-ink); border-color: oklch(0.2 0.03 268 / 0.25); }
+.vl-paper .vl-chip[aria-pressed='true'], .vl-paper .vl-chip[aria-selected='true'] { background: var(--paper-ink); color: white; }
+
+.vl-input {
+  width: 100%; min-height: 3rem; padding: 0 1rem; border-radius: 0.9rem;
+  background: oklch(1 0 0 / 0.04); border: 1px solid var(--line-strong); color: var(--text);
+  font-size: 1rem; transition: border-color 0.2s, background-color 0.2s;
+}
+.vl-input::placeholder { color: var(--text-3); }
+.vl-input:hover { border-color: oklch(1 0 0 / 0.28); }
+.vl-input:focus { outline: none; border-color: var(--signal); background: oklch(1 0 0 / 0.06); box-shadow: 0 0 0 4px var(--signal-soft); }
+textarea.vl-input { padding: 0.8rem 1rem; min-height: 7rem; resize: vertical; line-height: 1.5; }
+select.vl-input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.15rem) 1.3rem, calc(100% - 0.85rem) 1.3rem; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; padding-right: 2.25rem; }
+.vl select.vl-input option { color: #111; }
+.vl-paper .vl-input { background: white; border-color: oklch(0.2 0.03 268 / 0.18); color: var(--paper-ink); }
+.vl-paper .vl-input::placeholder { color: oklch(0.5 0.02 268); }
+.vl-paper .vl-input:focus { border-color: var(--paper-signal); box-shadow: 0 0 0 4px oklch(0.5 0.19 258 / 0.14); }
+.vl-label { display: block; font-size: 0.8125rem; font-weight: 600; margin-bottom: 0.4rem; color: var(--text-2); }
+.vl-paper .vl-label { color: var(--paper-ink-2); }
+
+.vl-range { -webkit-appearance: none; appearance: none; width: 100%; height: 2.25rem; background: transparent; cursor: pointer; --fill: 0%; }
+.vl-range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--track-fill, var(--signal)) var(--fill), var(--track, oklch(1 0 0 / 0.14)) var(--fill)); }
+.vl-range::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--track-fill, var(--signal)) var(--fill), var(--track, oklch(1 0 0 / 0.14)) var(--fill)); }
+.vl-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: white; border: 0; box-shadow: 0 0 0 4px var(--track-fill, var(--signal)), 0 4px 12px oklch(0 0 0 / 0.3); transition: transform 0.2s var(--ease-out); }
+.vl-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: white; border: 0; box-shadow: 0 0 0 4px var(--track-fill, var(--signal)), 0 4px 12px oklch(0 0 0 / 0.3); }
+.vl-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+.vl-range:focus-visible { outline: none; }
+.vl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--track-fill, var(--signal)), 0 0 0 9px var(--signal-soft); }
+.vl-paper .vl-range { --track: oklch(0.2 0.03 268 / 0.12); --track-fill: var(--paper-signal); }
+
+.vl-switch { position: relative; width: 2.75rem; height: 1.6rem; flex: none; border-radius: 999px; background: oklch(0.2 0.03 268 / 0.18); transition: background-color 0.25s; }
+.vl-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: calc(1.6rem - 6px); height: calc(1.6rem - 6px); border-radius: 50%; background: white; box-shadow: 0 2px 6px oklch(0 0 0 / 0.2); transition: transform 0.3s var(--ease-out); }
+[aria-checked='true'] > .vl-switch, .vl-switch[aria-checked='true'] { background: var(--paper-signal); }
+[aria-checked='true'] > .vl-switch::after, .vl-switch[aria-checked='true']::after { transform: translateX(1.15rem); }
+
+/* ---- Reveal (enhances an already-visible default) ------------------------------------------ */
+/* Content is visible without JS; the hidden starting state only applies once motion is armed. */
+.vl[data-motion='on'] [data-reveal]:not(.is-in) { opacity: 0; transform: translate3d(0, 28px, 0); filter: blur(6px); }
+.vl[data-motion='on'] [data-reveal] { transition: opacity 0.9s var(--ease-out), transform 1s var(--ease-out), filter 0.9s var(--ease-out); transition-delay: var(--d, 0ms); }
+/* Above the fold: painted from the first frame (it is the page's largest content), then settles into focus. */
+.vl[data-motion='on'] .vl-intro { animation: vl-intro 0.9s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+@keyframes vl-intro { from { transform: translate3d(0, 14px, 0); filter: blur(5px); } to { transform: none; filter: none; } }
+.vl[data-motion='on'] [data-reveal='mask']:not(.is-in) { opacity: 1; filter: none; transform: none; clip-path: inset(0 0 100% 0); }
+.vl[data-motion='on'] [data-reveal='mask'] { transition: clip-path 1.1s var(--ease-out); transition-delay: var(--d, 0ms); clip-path: inset(0 0 0 0); }
+
+/* Staggered headline words. */
+.vl-words > span { display: inline-block; }
+.vl[data-motion='on'] .vl-words:not(.is-in) > span { opacity: 0; transform: translate3d(0, 0.5em, 0) rotate(2deg); }
+.vl[data-motion='on'] .vl-words > span { transition: opacity 0.8s var(--ease-out), transform 1s var(--ease-out); transition-delay: calc(var(--i) * 70ms + var(--d, 0ms)); }
+
+/* ---- Keyframes ------------------------------------------------------------------------------- */
+@keyframes vl-pulse-ring { 0% { transform: scale(0.6); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes vl-dash { to { stroke-dashoffset: -48; } }
+@keyframes vl-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes vl-typing { 0%, 60%, 100% { opacity: 0.25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@keyframes vl-pop { 0% { opacity: 0; transform: translateY(10px) scale(0.97); } 100% { opacity: 1; transform: none; } }
+@keyframes vl-sheen { from { transform: translateX(-120%); } to { transform: translateX(220%); } }
+@keyframes vl-marquee { to { transform: translateX(-50%); } }
+@keyframes vl-spin { to { transform: rotate(360deg); } }
+
+.vl-pop { animation: vl-pop 0.55s var(--ease-out) both; }
+.vl-dash { stroke-dasharray: 3 9; animation: vl-dash 1.6s linear infinite; }
+.vl-typing span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: vl-typing 1.2s infinite; }
+.vl-typing span:nth-child(2) { animation-delay: 0.15s; }
+.vl-typing span:nth-child(3) { animation-delay: 0.3s; }
+
+/* Animations pause while their section is off screen. */
+.vl [data-play='off'] *, .vl [data-play='off'] { animation-play-state: paused !important; }
+
+/* ---- Hero ------------------------------------------------------------------------------------ */
+.vl-hero { min-height: min(100svh, 62rem); padding-top: clamp(7rem, 5rem + 6vw, 9rem); padding-bottom: 4rem; isolation: isolate; }
+.vl-aurora {
+  position: absolute; inset: -20% -10% auto; height: 120%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38rem 26rem at 72% 32%, oklch(0.6 0.2 260 / 0.32), transparent 70%),
+    radial-gradient(30rem 24rem at 92% 64%, oklch(0.58 0.22 295 / 0.28), transparent 70%),
+    radial-gradient(40rem 30rem at 12% 8%, oklch(0.55 0.15 250 / 0.14), transparent 70%);
+  transform: translate3d(calc(var(--px, 0) * -18px), calc(var(--py, 0) * -12px), 0);
+  transition: transform 1.2s var(--ease-out);
+}
+.vl-grid-floor {
+  position: absolute; inset: auto 0 0; height: 55%; z-index: -1; pointer-events: none; opacity: 0.55;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(to top, black 10%, transparent 85%);
+  transform: perspective(700px) rotateX(58deg) translateY(28%);
+  transform-origin: bottom;
+}
+.vl-stage { perspective: 1400px; }
+.vl-stage-inner {
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--tilt-x, 0) * 1deg + var(--scroll-tilt, 10deg))) rotateY(calc(var(--tilt-y, 0) * 1deg - 14deg)) scale(var(--scroll-scale, 1));
+  transition: transform 0.9s var(--ease-out);
+}
+.vl-layer { transform: translateZ(var(--z, 0px)); }
+.vl-node {
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.8rem 0.55rem 0.55rem;
+  border-radius: 0.95rem; border: 1px solid var(--line-strong);
+  background: oklch(0.2 0.03 268 / 0.85); backdrop-filter: blur(10px);
+  font-size: 0.8125rem; font-weight: 600; color: var(--text); cursor: pointer;
+  transition: transform 0.35s var(--ease-out), border-color 0.25s, background-color 0.25s, box-shadow 0.35s;
+}
+.vl-node:hover, .vl-node[data-active='true'] { transform: translateX(4px); border-color: oklch(0.68 0.185 255 / 0.7); box-shadow: 0 0 0 4px var(--signal-soft), 0 10px 30px -12px oklch(0.68 0.185 255 / 0.7); }
+.vl-node-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.6rem; flex: none; }
+.vl-core-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid oklch(0.68 0.185 255 / 0.5); animation: vl-pulse-ring 3.2s var(--ease-out) infinite; }
+.vl-core-ring:nth-child(2) { animation-delay: 1.05s; }
+.vl-core-ring:nth-child(3) { animation-delay: 2.1s; }
+
+/* ---- Demo window ---------------------------------------------------------------------------- */
+.vl-window {
+  background: oklch(0.985 0.003 268); color: var(--paper-ink);
+  border-radius: 1.4rem; overflow: hidden;
+  box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12), 0 40px 120px -40px oklch(0.6 0.2 260 / 0.55), 0 30px 60px -30px oklch(0 0 0 / 0.7);
+}
+.vl-window .vl-meta { color: oklch(0.45 0.03 268); }
+.vl-app-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+
+/* ---- Marquee -------------------------------------------------------------------------------- */
+.vl-marquee { display: flex; width: max-content; animation: vl-marquee 38s linear infinite; }
+.vl-marquee:hover { animation-play-state: paused; }
+
+/* ---- Details/FAQ --------------------------------------------------------------------------- */
+.vl-faq summary { list-style: none; cursor: pointer; }
+.vl-faq summary::-webkit-details-marker { display: none; }
+.vl-faq-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--ease-out); }
+.vl-faq[open] .vl-faq-body { grid-template-rows: 1fr; }
+.vl-faq-plus { transition: transform 0.4s var(--ease-out); }
+.vl-faq[open] .vl-faq-plus { transform: rotate(45deg); }
+
+/* ---- Reduced motion ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .vl *, .vl *::before, .vl *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .vl-stage-inner { transform: rotateX(6deg) rotateY(-10deg); }
+  .vl-aurora { transform: none; }
+}
+
+@media (max-width: 1279px) {
+  .vl-stage-inner { transform: none; }
+}
+
+/* Off-screen sections skip layout and paint until they come near the viewport. */
+.vl main > :not(.vl-hero) { content-visibility: auto; contain-intrinsic-size: auto 900px; }
