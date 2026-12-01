@@ -598,6 +598,48 @@ async def audit_log(skip: int = Query(default=0, ge=0), workspace: str | None = 
 
 
 # --------------------------------------------------------------------------------------------
+# Website enquiries (the public VISTAAR CRM site)
+# --------------------------------------------------------------------------------------------
+
+@router.get("/enquiries")
+async def website_enquiries_list(
+    view: Literal["all", "attention", "filed"] = "all",
+    skip: int = Query(default=0, ge=0),
+    _auth: AuthContext = Depends(require_operator),
+):
+    """Every enquiry from the public site, including the ones that were stored but not filed as leads."""
+    from app.routers import landing_inquiries as inquiries
+
+    database = db.get_database()
+    query = {"attention": {"lead.status": {"$ne": "filed"}}, "filed": {"lead.status": "filed"}}.get(view, {})
+    rows = await database[inquiries.INQUIRIES].find(query).sort("createdAt", -1).skip(skip).limit(PAGE + 1).to_list(length=PAGE + 1)
+    attention = await database[inquiries.INQUIRIES].count_documents({"lead.status": {"$ne": "filed"}})
+    slug = settings.landing_inquiry_workspace_slug.strip()
+    return {"data": {"enquiries": [inquiries.operator_row(row) for row in rows[:PAGE]], "hasMore": len(rows) > PAGE,
+                     "needsAttention": attention, "routing": {"workspaceSlug": slug or None}}}
+
+
+@router.post("/enquiries/{enquiry_id}/file")
+async def website_enquiry_file(enquiry_id: str, auth: AuthContext = Depends(require_operator)):
+    """Files a stored enquiry as a lead again, after the routing problem has been fixed."""
+    from app.routers import landing_inquiries as inquiries
+
+    database = db.get_database()
+    inquiry = await database[inquiries.INQUIRIES].find_one({"_id": oid(enquiry_id)})
+    if not inquiry:
+        raise error(404, "ENQUIRY_NOT_FOUND", "Enquiry not found.")
+    before = (inquiry.get("lead") or {}).get("status")
+    if before == "filed":
+        return {"data": {"enquiry": inquiries.operator_row(inquiry)}}
+    outcome = await inquiries.route_to_crm(database, inquiry)
+    await audit(database, actor=auth, action="enquiry.file", target_type="website_enquiry", target_id=inquiry["_id"],
+                organization_id=outcome.get("organizationId"), before={"status": before},
+                after={"status": outcome.get("status"), "reason": outcome.get("reason")},
+                summary=f"Filed website enquiry {inquiry.get('reference')} again: {outcome.get('status')}")
+    return {"data": {"enquiry": inquiries.operator_row(await database[inquiries.INQUIRIES].find_one({"_id": inquiry["_id"]}))}}
+
+
+# --------------------------------------------------------------------------------------------
 # Migration
 # --------------------------------------------------------------------------------------------
 

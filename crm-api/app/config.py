@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     saas_signup_enabled: bool = True
     saas_signup_invite_code: str = ""
     saas_operator_user_ids: str = ""
+    # The workspace (by slug) that public-website enquiries are filed in as leads. Empty = store only.
+    landing_inquiry_workspace_slug: str = ""
     saas_admin_user_id: str = ""
     whatsapp_test_allowed_numbers: str = ""
 

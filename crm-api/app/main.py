@@ -62,6 +62,8 @@ from app.routers import (
     platform_operations,
     venue_bookings,
     website_enquiries,
+    landing_inquiries,
+    public_plans,
 )
 from app.config import settings
 
@@ -103,6 +105,7 @@ async def lifespan(_: FastAPI):
         await ensure_indexes()
         await venue_storage.ensure_indexes()
         await website_enquiries.ensure_indexes()
+        await landing_inquiries.ensure_indexes()
         # Plan rows and the unique index that makes recording a subscription payment retry-safe.
         from app import platform_admin
         await platform_admin.ensure_platform_indexes()
@@ -186,6 +189,8 @@ app.include_router(venue_bookings.router, prefix=f"{API_PREFIX}/venue")
 app.include_router(venue_bookings.public_router, prefix=f"{API_PREFIX}/public/quotes")
 app.include_router(website_enquiries.settings_router, prefix=f"{API_PREFIX}/workspace/website-form")
 app.include_router(website_enquiries.public_router, prefix=f"{API_PREFIX}/public/enquiries")
+app.include_router(landing_inquiries.router, prefix=f"{API_PREFIX}/public/vistaar-inquiries")
+app.include_router(public_plans.router, prefix=f"{API_PREFIX}/public/plans")
 from app.routers import workspace_operations
 app.include_router(workspace_operations.router, prefix=f"{API_PREFIX}/workspace", tags=["workspace"])
 

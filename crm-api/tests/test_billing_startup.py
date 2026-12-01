@@ -43,6 +43,7 @@ async def test_http_startup_refuses_to_serve_without_financial_indexes(monkeypat
     monkeypatch.setattr(saas, "ensure_indexes", AsyncMock())
     monkeypatch.setattr(main.venue_storage, "ensure_indexes", AsyncMock())
     monkeypatch.setattr(main.website_enquiries, "ensure_indexes", AsyncMock())
+    monkeypatch.setattr(main.landing_inquiries, "ensure_indexes", AsyncMock())
     from app import platform_admin
     monkeypatch.setattr(platform_admin, "ensure_platform_indexes", AsyncMock())
     safety = AsyncMock(side_effect=RuntimeError("synthetic index failure"))

@@ -121,6 +121,11 @@ services:
       SAAS_OPERATOR_USER_IDS: ${SAAS_OPERATOR_USER_IDS:-}
       SAAS_ADMIN_USER_ID: ${SAAS_ADMIN_USER_ID:-}
 
+      # Public website enquiries (LANDING-PAGE.md). The slug of Vistaar's own workspace; its
+      # Website enquiry form must be switched on. Empty: enquiries are stored only, and listed in
+      # the platform admin under Enquiries.
+      LANDING_INQUIRY_WORKSPACE_SLUG: ${LANDING_INQUIRY_WORKSPACE_SLUG:-}
+
       # Push & Deep Links
       PUSH_ENABLED: ${PUSH_ENABLED:-false}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
