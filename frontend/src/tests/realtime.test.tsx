@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as endpointsApi from '../api/endpoints';
@@ -9,6 +9,11 @@ import { parseSseBuffer } from '../realtime/parse-sse';
 const endpoints = endpointsApi as any;
 
 vi.mock('../api/endpoints');
+
+// The signed-in CRM is a lazy chunk; load it once up front so the first render is not a cold load.
+beforeAll(async () => {
+  await import('../pages/AppShell');
+}, 30_000);
 
 describe('parseSseBuffer', () => {
   it('extracts complete frames and keeps the trailing partial', () => {
@@ -66,6 +71,7 @@ describe('realtime inbox refresh', () => {
   let streamController: ReturnType<typeof makeStreamController>;
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/login');
     endpoints.refresh.mockResolvedValue(authPayload);
     endpoints.listConversations.mockResolvedValue({ data: [] });
 

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /admin
+Disallow: /platform
+Disallow: /quote
+Disallow: /enquire
+
+Sitemap: https://vistaarcrm.duckdns.org/sitemap.xml

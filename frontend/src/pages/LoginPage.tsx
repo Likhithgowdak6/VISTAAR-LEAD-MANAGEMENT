@@ -14,7 +14,7 @@ type LoginForm = {
 const LoginPage = () => {
   const { login, register } = useAuth();
   const [creating, setCreating] = useState(false);
-  const [signup, setSignup] = useState<{ enabled: boolean; inviteRequired: boolean; googleClientId?: string }>({ enabled: false, inviteRequired: false });
+  const [signup, setSignup] = useState<{ enabled: boolean; inviteRequired: boolean; googleClientId?: string } | null>(null);
   const [businessName, setBusinessName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -23,7 +23,11 @@ const LoginPage = () => {
     void (async () => {
       try {
         const payload = await getSignupOptions();
-        if (active && payload?.data) setSignup(payload.data);
+        if (active && payload?.data) {
+          setSignup(payload.data);
+          // "Get started" on the public site links here with ?mode=register.
+          if (payload.data.enabled && new URLSearchParams(window.location.search).get('mode') === 'register') setCreating(true);
+        }
       } catch { /* Existing sign-in remains available when registration is closed. */ }
     })();
     return () => { active = false; };
@@ -81,7 +85,7 @@ const LoginPage = () => {
           <p className="mt-1.5 text-[15px] text-slate-500">{creating ? 'Start with your own business workspace' : 'Use your Vistaar workspace account'}</p>
         </div>
 
-        {signup.googleClientId ? <GoogleSignIn clientId={signup.googleClientId} inviteCode={inviteCode} /> : null}
+        {signup?.googleClientId ? <GoogleSignIn clientId={signup.googleClientId} inviteCode={inviteCode} /> : null}
 
         <form onSubmit={handleSubmit} className="space-y-5" aria-label={creating ? "Create workspace" : "Sign in"}>
           <div className="divide-y divide-black/[0.08] overflow-hidden rounded-[1.25rem] bg-white/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:divide-white/10 dark:bg-white/[0.06]">
@@ -133,13 +137,13 @@ const LoginPage = () => {
                 className={inputClass}
               />
             </div>
-            {creating && signup.inviteRequired ? <div className={rowClass}>
+            {creating && signup?.inviteRequired ? <div className={rowClass}>
               <label htmlFor="inviteCode" className={labelClass}>Invite code</label>
               <input id="inviteCode" required maxLength={200} value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value)} className={inputClass} />
             </div> : null}
           </div>
-          {creating ? <p className="text-xs text-slate-500">Beta includes 5 team members and 1 WhatsApp account.</p> : null}
+          {creating ? <p className="text-xs text-slate-500">New workspaces start on Basic.</p> : null}
 
           {error ? (
             <p
@@ -157,11 +161,13 @@ const LoginPage = () => {
           >
             {submitting ? (creating ? 'Creating workspace...' : 'Signing in...') : (creating ? 'Create workspace' : 'Sign in')}
           </button>
-          {signup.enabled ? <button type="button" disabled={submitting}
+          {signup?.enabled ? <button type="button" disabled={submitting}
             onClick={() => { setCreating(!creating); setError(null); setForm((current) => ({ ...current, password: '' })); }}
             className="w-full text-sm font-medium text-blue-600 hover:text-blue-500 disabled:opacity-40">
             {creating ? 'Already have a workspace? Sign in' : 'Create a workspace'}
-          </button> : null}
+          </button> : signup?.enabled === false && new URLSearchParams(window.location.search).get('mode') === 'register'
+            ? <a href="/#request-access" className="block text-center text-sm font-medium text-blue-600 hover:text-blue-500">Request access</a>
+            : null}
         </form>
       </section>
     </main>

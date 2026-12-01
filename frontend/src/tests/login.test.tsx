@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as endpointsApi from '../api/endpoints';
@@ -9,6 +9,11 @@ import { ApiError } from '../api/client';
 const endpoints = endpointsApi as any;
 
 vi.mock('../api/endpoints');
+
+// The signed-in CRM is a lazy chunk; load it once up front so the first render is not a cold load.
+beforeAll(async () => {
+  await import('../pages/AppShell');
+}, 30_000);
 
 const authPayload = {
   data: {
@@ -20,7 +25,13 @@ const authPayload = {
 };
 
 beforeEach(() => {
+  // Signed-out web visitors at "/" see the public site; sign-in lives at /login.
+  window.history.replaceState(null, '', '/login');
   endpoints.listConversations.mockResolvedValue({ data: [] });
+});
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {

@@ -23,14 +23,47 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Inter:opsz,wght@14..32,400..800&display=swap"
       rel="stylesheet"
     />
 
-    <title>Vistaar · Lead Console</title>
+    <!--
+      The public site lives at "/", so these describe it. The signed-in CRM sets its own title.
+      Prices on the site are illustrative, so the structured data deliberately carries no offers.
+    -->
+    <title>VISTAAR CRM — AI-powered WhatsApp CRM for leads, follow-ups and sales</title>
+    <meta name="description" content="Capture every lead from WhatsApp, Instagram and Facebook Lead Ads, reply with AI that knows your business, automate follow-ups and track your sales pipeline in one CRM." />
+    <link rel="canonical" href="https://vistaarcrm.duckdns.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="VISTAAR CRM" />
+    <meta property="og:title" content="VISTAAR CRM — Every lead. Every conversation. Every opportunity." />
+    <meta property="og:description" content="An AI-powered WhatsApp CRM for lead management, Facebook Lead Ads, automated follow-ups and sales pipelines." />
+    <meta property="og:url" content="https://vistaarcrm.duckdns.org/" />
+    <meta property="og:image" content="https://vistaarcrm.duckdns.org/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="VISTAAR CRM — AI-powered WhatsApp CRM" />
+    <meta name="twitter:description" content="Leads from WhatsApp, Instagram and Facebook Lead Ads, answered with AI and followed up automatically." />
+    <meta name="twitter:image" content="https://vistaarcrm.duckdns.org/og-image.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "VISTAAR CRM",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web, Android",
+        "url": "https://vistaarcrm.duckdns.org/",
+        "description": "AI-powered CRM for lead management, WhatsApp conversations, Facebook Lead Ads, automated follow-ups, sales pipelines and analytics."
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>VISTAAR CRM</h1>
+      <p>An AI-powered WhatsApp CRM: capture leads from WhatsApp, Instagram and Facebook Lead Ads, reply with AI, automate follow-ups and manage your sales pipeline. Please enable JavaScript to use the site.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

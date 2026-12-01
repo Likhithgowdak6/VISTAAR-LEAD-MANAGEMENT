@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { ApiError } from '../api/client';
+import { setSessionHint } from './sessionHint';
 import {
   login as loginRequest,
   registerWorkspace,
@@ -135,11 +136,13 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const applyAuth = useCallback((next: AuthState) => {
     tokenRef.current = next.token;
+    setSessionHint(Boolean(next.token));
     setAuth(next);
   }, []);
 
   const clearAuth = useCallback(() => {
     tokenRef.current = null;
+    setSessionHint(false);
     setAuth(EMPTY_AUTH);
   }, []);
 
