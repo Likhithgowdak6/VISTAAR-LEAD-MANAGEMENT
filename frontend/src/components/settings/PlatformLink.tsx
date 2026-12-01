@@ -20,5 +20,5 @@ export default function PlatformLink() {
 
   if (!userId || userId !== allowedFor) return null;
   return <a className="inline-block rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-700"
-    href="/platform">Open SaaS owner dashboard</a>;
+    href="/admin">Open SaaS owner dashboard</a>;
 }

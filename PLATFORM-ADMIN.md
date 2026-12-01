@@ -1,14 +1,16 @@
 # Platform admin, plans and feature access
 
-The Vistaar operator dashboard at `/platform`, the Basic / Mid / Max plans, and the feature locks
+The Vistaar operator dashboard at `/admin`, the Basic / Mid / Max plans, and the feature locks
 that apply across the React app, the Python API, the Node gateway and the background jobs.
 
-## Who can open `/platform`
+## Who can open `/admin`
 
 Only users listed in **`SAAS_OPERATOR_USER_IDS`** (comma-separated user ids in the deployment's
 environment). Having the workspace `super_admin` role or owning a workspace gives no platform
-access. Every `/api/v1/platform/*` route checks the allowlist (`require_operator`), apart from
-`/platform/access`, which only answers "am I an operator?". Responses are sent with `no-store`.
+access. Administrative data routes require an operator session. The access endpoint reports whether
+the current user is allowed, and the login endpoint accepts the `ADMIN` alias with the operator's
+existing CRM password. When multiple operators are configured, set `SAAS_ADMIN_USER_ID` to the
+allowlisted user who owns the alias. Existing links under `/platform` open the matching `/admin` page.
 
 ## How access is decided
 

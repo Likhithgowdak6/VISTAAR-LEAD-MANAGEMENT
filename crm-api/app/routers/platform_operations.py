@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import db
@@ -58,15 +58,48 @@ from app.platform_admin import (
     workspace_rows,
 )
 from app.saas import atomic, error
+from app.routers.auth import LoginBody, login_account
 from app.serialization import serialize_date
 
 router = APIRouter()
 PAGE = 25
 
 
+def operator_ids() -> set[ObjectId]:
+    return {ObjectId(value.strip()) for value in settings.saas_operator_user_ids.split(",")
+            if ObjectId.is_valid(value.strip())}
+
+
 def operator_allowed(auth: AuthContext) -> bool:
-    return str(auth.user_id).lower() in {value.strip().lower() for value in settings.saas_operator_user_ids.split(",")
-                                         if ObjectId.is_valid(value.strip())}
+    return auth.user_id in operator_ids()
+
+
+class AdminLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+    username: Literal["ADMIN"]
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/login")
+async def admin_login(body: AdminLogin, request: Request, response: Response):
+    ids = operator_ids()
+    configured = settings.saas_admin_user_id.strip()
+    selected = ObjectId(configured) if ObjectId.is_valid(configured) else None
+    if not configured and len(ids) == 1:
+        selected = next(iter(ids))
+    if selected not in ids:
+        raise error(503, "ADMIN_LOGIN_UNAVAILABLE", "Administrator sign-in is unavailable.")
+
+    database = db.get_database()
+    user = await database.users.find_one({"_id": selected}, {"email": 1, "organizationId": 1})
+    organization = await database.organizations.find_one(
+        {"_id": (user or {}).get("organizationId")}, {"slug": 1})
+    if not user or not user.get("email") or not organization or not organization.get("slug"):
+        raise error(503, "ADMIN_LOGIN_UNAVAILABLE", "Administrator sign-in is unavailable.")
+    response.headers["Cache-Control"] = "no-store"
+    return await login_account(
+        LoginBody(email=user["email"], organizationSlug=organization["slug"], password=body.password),
+        request, response, expected_user_id=selected)
 
 
 async def require_operator(response: Response, auth: AuthContext = Depends(require_password_changed)) -> AuthContext:

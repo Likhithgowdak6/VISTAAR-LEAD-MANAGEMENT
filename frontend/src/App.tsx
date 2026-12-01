@@ -21,12 +21,8 @@ const AuthenticatedApp = () => {
     );
   }
 
-  if (!isAuthenticated) {
-    return <LoginPage />;
-  }
-
-  // /platform and everything under it (workspaces, users, plans...) is the operator dashboard.
-  if (window.location.pathname === '/platform' || window.location.pathname.startsWith('/platform/')) return <PlatformPage />;
+  if (/^\/(?:admin|platform)(?:\/|$)/.test(window.location.pathname)) return <PlatformPage />;
+  if (!isAuthenticated) return <LoginPage />;
 
   return (
     <RealtimeProvider>

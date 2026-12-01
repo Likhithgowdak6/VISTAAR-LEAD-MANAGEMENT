@@ -296,6 +296,10 @@ class ChangePasswordBody(BaseModel):
 
 @router.post("/login")
 async def login(body: LoginBody, request: Request, response: Response):
+    return await login_account(body, request, response)
+
+
+async def login_account(body: LoginBody, request: Request, response: Response, *, expected_user_id=None):
     context = _request_context(request)
     database = db.get_database()
 
@@ -337,7 +341,7 @@ async def login(body: LoginBody, request: Request, response: Response):
         body.password, user.get("passwordHash") if user else None
     )
 
-    if not user or not password_matches:
+    if not user or not password_matches or (expected_user_id is not None and user["_id"] != expected_user_id):
         await _safe_audit(
             organization_id=organization["_id"],
             event_type="AUTH_LOGIN_FAILED",

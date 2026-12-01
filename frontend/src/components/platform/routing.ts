@@ -13,7 +13,7 @@ export interface PlatformRoute {
 }
 
 export const parseRoute = (location: Pick<Location, 'pathname' | 'search' | 'hash'>): PlatformRoute => {
-  const parts = location.pathname.replace(/^\/platform\/?/, '').split('/').filter(Boolean);
+  const parts = location.pathname.replace(/^\/(?:admin|platform)(?:\/|$)/, '').split('/').filter(Boolean);
   const params = new URLSearchParams(location.search);
   const hash = location.hash.replace(/^#/, '');
   const [head, id] = parts;

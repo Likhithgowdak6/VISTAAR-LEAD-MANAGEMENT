@@ -183,7 +183,7 @@ export default function WorkspacesView() {
                   {data.workspaces.map((row) => (
                     <tr key={row.id} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60">
                       <td className="max-w-[16rem] border-b border-slate-100 px-4 py-3 dark:border-slate-800/70">
-                        <Link to={`/platform/workspaces/${row.id}`} className="block rounded-md font-semibold text-slate-900 hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300">
+                        <Link to={`/admin/workspaces/${row.id}`} className="block rounded-md font-semibold text-slate-900 hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300">
                           <span className="block truncate" title={row.name}>{row.name}</span>
                         </Link>
                         <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{row.slug}{row.overrideCount ? ` · ${row.overrideCount} override${row.overrideCount === 1 ? '' : 's'}` : ''}</span>
@@ -204,7 +204,7 @@ export default function WorkspacesView() {
             <ul className={cx('divide-y divide-slate-200 lg:hidden dark:divide-slate-800', loading && 'opacity-60')}>
               {data.workspaces.map((row) => (
                 <li key={row.id}>
-                  <Link to={`/platform/workspaces/${row.id}`} className="block cursor-pointer space-y-2 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <Link to={`/admin/workspaces/${row.id}`} className="block cursor-pointer space-y-2 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <span className="flex items-start justify-between gap-2">
                       <span className="min-w-0">
                         <span className="block truncate font-semibold text-slate-900 dark:text-slate-100">{row.name}</span>

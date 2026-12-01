@@ -80,7 +80,7 @@ export function RenewalsView() {
                   {(data.payments ?? []).map((payment) => (
                     <tr key={payment.id}>
                       <td className="border-b border-slate-100 px-4 py-2.5 font-mono text-xs dark:border-slate-800">{payment.receiptNumber}</td>
-                      <td className="max-w-[14rem] truncate border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">{payment.workspace ? <Link to={`/platform/workspaces/${payment.workspace.id}#subscription`} className="rounded-md font-medium text-blue-700 hover:underline dark:text-blue-300">{payment.workspace.name}</Link> : '—'}</td>
+                      <td className="max-w-[14rem] truncate border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">{payment.workspace ? <Link to={`/admin/workspaces/${payment.workspace.id}#subscription`} className="rounded-md font-medium text-blue-700 hover:underline dark:text-blue-300">{payment.workspace.name}</Link> : '—'}</td>
                       <td className="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800"><PlanBadge plan={payment.plan} /></td>
                       <td className="border-b border-slate-100 px-4 py-2.5 tabular-nums dark:border-slate-800">{formatPaise(payment.amountPaise, true)}</td>
                       <td className="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">{formatDate(payment.paidThrough)}</td>
@@ -97,7 +97,7 @@ export function RenewalsView() {
             <ul className="divide-y divide-slate-200 dark:divide-slate-800">
               {(data.workspaces ?? []).map((row) => (
                 <li key={row.id}>
-                  <Link to={`/platform/workspaces/${row.id}#subscription`} className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <Link to={`/admin/workspaces/${row.id}#subscription`} className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-slate-900 dark:text-slate-100">{row.name}</span>
                       <span className="block text-xs text-slate-600 dark:text-slate-400">

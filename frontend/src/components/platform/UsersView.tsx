@@ -108,11 +108,11 @@ export function UsersView() {
                   {data.users.map((user) => (
                     <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
                       <td className="max-w-[18rem] border-b border-slate-100 px-4 py-3 dark:border-slate-800/70">
-                        <Link to={`/platform/users/${user.id}`} className="block rounded-md font-semibold text-slate-900 hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300"><span className="block truncate">{user.name || 'Unnamed'}</span></Link>
+                        <Link to={`/admin/users/${user.id}`} className="block rounded-md font-semibold text-slate-900 hover:text-blue-700 dark:text-slate-100 dark:hover:text-blue-300"><span className="block truncate">{user.name || 'Unnamed'}</span></Link>
                         <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{user.email}</span>
                       </td>
                       <td className="max-w-[14rem] border-b border-slate-100 px-4 py-3 dark:border-slate-800/70">
-                        {user.workspace ? <Link to={`/platform/workspaces/${user.workspace.id}`} className="block truncate rounded-md text-slate-800 hover:text-blue-700 dark:text-slate-200">{user.workspace.name}</Link> : '—'}
+                        {user.workspace ? <Link to={`/admin/workspaces/${user.workspace.id}`} className="block truncate rounded-md text-slate-800 hover:text-blue-700 dark:text-slate-200">{user.workspace.name}</Link> : '—'}
                       </td>
                       <td className="border-b border-slate-100 px-4 py-3 dark:border-slate-800/70"><Pill tone="neutral">{roleLabel(user.role)}</Pill></td>
                       <td className="border-b border-slate-100 px-4 py-3 dark:border-slate-800/70">{user.status === 'active' ? <Pill tone="good">Enabled</Pill> : <Pill tone="danger">Disabled</Pill>}</td>
@@ -126,7 +126,7 @@ export function UsersView() {
             <ul className={cx('divide-y divide-slate-200 md:hidden dark:divide-slate-800', loading && 'opacity-60')}>
               {data.users.map((user) => (
                 <li key={user.id}>
-                  <Link to={`/platform/users/${user.id}`} className="block cursor-pointer space-y-1.5 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <Link to={`/admin/users/${user.id}`} className="block cursor-pointer space-y-1.5 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <span className="flex items-start justify-between gap-2">
                       <span className="min-w-0">
                         <span className="block truncate font-semibold text-slate-900 dark:text-slate-100">{user.name || 'Unnamed'}</span>
@@ -167,11 +167,11 @@ export function UserDetailView({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <nav aria-label="Breadcrumb" className="text-sm">
-        <Link to="/platform/users" className="rounded-md font-semibold text-blue-700 hover:underline dark:text-blue-300">Users</Link>
+        <Link to="/admin/users" className="rounded-md font-semibold text-blue-700 hover:underline dark:text-blue-300">Users</Link>
         {user.workspace ? (
           <>
             <span className="mx-1.5 text-slate-400" aria-hidden="true">/</span>
-            <Link to={`/platform/workspaces/${user.workspace.id}`} className="rounded-md text-slate-700 hover:underline dark:text-slate-300">{user.workspace.name}</Link>
+            <Link to={`/admin/workspaces/${user.workspace.id}`} className="rounded-md text-slate-700 hover:underline dark:text-slate-300">{user.workspace.name}</Link>
           </>
         ) : null}
       </nav>

@@ -485,7 +485,7 @@ export default function WorkspaceDetailView({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <nav aria-label="Breadcrumb" className="text-sm">
-        <Link to="/platform/workspaces" className="rounded-md font-semibold text-blue-700 hover:underline dark:text-blue-300">Workspaces</Link>
+        <Link to="/admin/workspaces" className="rounded-md font-semibold text-blue-700 hover:underline dark:text-blue-300">Workspaces</Link>
         <span className="mx-1.5 text-slate-400" aria-hidden="true">/</span>
         <span className="text-slate-600 dark:text-slate-400">{row.slug}</span>
       </nav>
@@ -582,7 +582,7 @@ export default function WorkspaceDetailView({ id }: { id: string }) {
           <ul className="divide-y divide-slate-200 dark:divide-slate-800">
             {data.team.map((user) => (
               <li key={user.id}>
-                <Link to={`/platform/users/${user.id}`} className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <Link to={`/admin/users/${user.id}`} className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                   <span className="min-w-0">
                     <span className={cx('block truncate text-sm font-semibold', headingText)}>{user.name || 'Unnamed'}</span>
                     <span className="block truncate text-xs text-slate-600 dark:text-slate-400">{user.email}</span>

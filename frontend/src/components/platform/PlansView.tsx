@@ -102,7 +102,7 @@ function ImpactDialog({ plan, draft, onClose, onSaved }: { plan: PlanRow; draft:
 
   const names = (list: { id: string; name: string }[]) => (
     <span className="flex flex-wrap gap-1">
-      {list.slice(0, 12).map((w) => <Link key={w.id} to={`/platform/workspaces/${w.id}`} className="rounded-md text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300">{w.name}</Link>)}
+      {list.slice(0, 12).map((w) => <Link key={w.id} to={`/admin/workspaces/${w.id}`} className="rounded-md text-xs font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300">{w.name}</Link>)}
       {list.length > 12 ? <span className="text-xs text-slate-600">+{list.length - 12} more</span> : null}
     </span>
   );

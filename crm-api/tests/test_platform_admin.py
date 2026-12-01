@@ -117,7 +117,7 @@ def me(client, who):
 
 def platform_routes():
     for route in platform_operations.router.routes:
-        if isinstance(route, APIRoute) and route.path != "/access":
+        if isinstance(route, APIRoute) and route.path not in ("/access", "/login"):
             for method in route.methods:
                 yield method, route.path
 
@@ -146,6 +146,21 @@ def test_the_allowlisted_operator_gets_in(client, operator):
     response = client.get("/api/v1/platform/overview", headers=operator.headers)
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_admin_alias_signs_in_only_as_the_configured_operator(client, database, operator, monkeypatch):
+    other = register(client, "ordinary-workspace", "ordinary@vistaar.example")
+    monkeypatch.setattr(auth, "check_login_rate_limit", AsyncMock(return_value={"limited": False}))
+    monkeypatch.setattr(auth, "clear_login_rate_limit", AsyncMock())
+    monkeypatch.setattr(settings, "saas_admin_user_id", "")
+    route = "/api/v1/platform/login"
+    assert client.post(route, json={"username": "ADMIN", "password": "incorrect"}).status_code == 401
+    response = client.post(route, json={"username": "ADMIN", "password": PASSWORD})
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["user"]["id"] == str(operator.user_id)
+    assert client.get("/api/v1/platform/overview", headers=bearer(response)).status_code == 200
+    monkeypatch.setattr(settings, "saas_admin_user_id", str(other.user_id))
+    assert client.post(route, json={"username": "ADMIN", "password": PASSWORD}).status_code == 503
 
 
 # ----------------------------------------------------------------------------------------------

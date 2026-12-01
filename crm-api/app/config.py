@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     saas_signup_enabled: bool = True
     saas_signup_invite_code: str = ""
     saas_operator_user_ids: str = ""
+    saas_admin_user_id: str = ""
     whatsapp_test_allowed_numbers: str = ""
 
     mongodb_uri: str = ""

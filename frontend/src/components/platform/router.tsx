@@ -1,7 +1,7 @@
 /**
  * A small History-API router for /platform.
  *
- * FILTERS LIVE IN THE URL. A drill-down from the overview lands on `/platform/workspaces?status=expired`;
+ * FILTERS LIVE IN THE URL. A drill-down from the overview lands on `/admin/workspaces?status=expired`;
  * opening a workspace pushes its own URL; Back returns to the list with the same filters, scroll
  * restored by the browser. A refresh or a shared link reproduces the same view.
  */

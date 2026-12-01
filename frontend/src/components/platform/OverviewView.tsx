@@ -224,14 +224,14 @@ export default function OverviewView() {
 
   const kpis: Kpi[] = data
     ? [
-        { label: 'Workspaces', value: formatCount(data.workspaces), to: '/platform/workspaces', hint: `${formatCount(data.seats)} seats in use` },
-        { label: 'Enabled users', value: formatCount(data.users.enabled), to: '/platform/users?status=enabled', hint: `${formatCount(data.users.disabled)} disabled` },
-        { label: 'Active · 30 days', value: formatCount(data.active30), to: '/platform/users?active=yes', hint: 'Signed in or session refreshed', definition: data.activeDefinition },
-        { label: 'New sign-ups', value: formatCount(data.newSignups), to: `/platform/workspaces?created_from=${range.from}&created_to=${range.to}&sort=created`, hint: 'In the selected range' },
-        { label: 'Renewal due', value: formatCount(data.expiringSoon), to: '/platform/workspaces?status=expiring&sort=renewal', hint: data.expiringDefinition.replace(/\.$/, ''), tone: data.expiringSoon ? 'warn' : 'default' },
-        { label: 'Expired', value: formatCount(data.expired), to: '/platform/workspaces?status=expired&sort=renewal', hint: 'Paid term has ended', tone: data.expired ? 'danger' : 'default' },
-        { label: 'Recorded revenue', value: formatPaise(data.revenue.totalPaise), to: '/platform/renewals?view=payments', hint: `${formatCount(data.revenue.payments)} payments in range`, definition: data.revenue.definition },
-        { label: 'Needs attention', value: formatCount(data.needsAttention), to: '/platform/workspaces?attention=1&sort=renewal', hint: `${data.channelAttention} channel issue${data.channelAttention === 1 ? '' : 's'} · ${data.pendingRequests} plan request${data.pendingRequests === 1 ? '' : 's'}`, tone: data.needsAttention ? 'warn' : 'default' },
+        { label: 'Workspaces', value: formatCount(data.workspaces), to: '/admin/workspaces', hint: `${formatCount(data.seats)} seats in use` },
+        { label: 'Enabled users', value: formatCount(data.users.enabled), to: '/admin/users?status=enabled', hint: `${formatCount(data.users.disabled)} disabled` },
+        { label: 'Active · 30 days', value: formatCount(data.active30), to: '/admin/users?active=yes', hint: 'Signed in or session refreshed', definition: data.activeDefinition },
+        { label: 'New sign-ups', value: formatCount(data.newSignups), to: `/admin/workspaces?created_from=${range.from}&created_to=${range.to}&sort=created`, hint: 'In the selected range' },
+        { label: 'Renewal due', value: formatCount(data.expiringSoon), to: '/admin/workspaces?status=expiring&sort=renewal', hint: data.expiringDefinition.replace(/\.$/, ''), tone: data.expiringSoon ? 'warn' : 'default' },
+        { label: 'Expired', value: formatCount(data.expired), to: '/admin/workspaces?status=expired&sort=renewal', hint: 'Paid term has ended', tone: data.expired ? 'danger' : 'default' },
+        { label: 'Recorded revenue', value: formatPaise(data.revenue.totalPaise), to: '/admin/renewals?view=payments', hint: `${formatCount(data.revenue.payments)} payments in range`, definition: data.revenue.definition },
+        { label: 'Needs attention', value: formatCount(data.needsAttention), to: '/admin/workspaces?attention=1&sort=renewal', hint: `${data.channelAttention} channel issue${data.channelAttention === 1 ? '' : 's'} · ${data.pendingRequests} plan request${data.pendingRequests === 1 ? '' : 's'}`, tone: data.needsAttention ? 'warn' : 'default' },
       ]
     : [];
 
@@ -318,7 +318,7 @@ export default function OverviewView() {
               <ul className="mt-3 grid grid-cols-2 gap-2">
                 {mix.map((row) => (
                   <li key={row.plan}>
-                    <Link to={`/platform/workspaces?plan=${row.plan}`} className="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <Link to={`/admin/workspaces?plan=${row.plan}`} className="flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
                       <PlanBadge plan={row.plan} name={row.plan === 'legacy' ? 'Legacy' : undefined} />
                       <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{row.count}</span>
                     </Link>
@@ -330,7 +330,7 @@ export default function OverviewView() {
               title="Needs attention"
               description="Expired first, then renewals due soonest."
               id="attention"
-              actions={<Link to="/platform/workspaces?attention=1&sort=renewal" className="rounded-lg px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30">See all</Link>}
+              actions={<Link to="/admin/workspaces?attention=1&sort=renewal" className="rounded-lg px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30">See all</Link>}
             >
               {data.attentionList.length === 0 ? (
                 <p className={mutedText}>Nothing needs attention right now.</p>
@@ -338,7 +338,7 @@ export default function OverviewView() {
                 <ul className="-mx-2 divide-y divide-slate-200 dark:divide-slate-800">
                   {data.attentionList.map((row) => (
                     <li key={row.id}>
-                      <Link to={`/platform/workspaces/${row.id}`} className="flex cursor-pointer flex-col gap-1 rounded-xl px-2 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+                      <Link to={`/admin/workspaces/${row.id}`} className="flex cursor-pointer flex-col gap-1 rounded-xl px-2 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800">
                         <span className="flex items-center justify-between gap-2">
                           <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{row.name}</span>
                           <SubscriptionBadge status={row.subscriptionStatus} expiringSoon={row.expiringSoon} daysLeft={row.daysLeft} />

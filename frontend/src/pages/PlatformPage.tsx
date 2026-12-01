@@ -1,5 +1,5 @@
 /**
- * The Vistaar platform admin, at /platform.
+ * The Vistaar platform admin, at /admin.
  *
  * WHO GETS IN: only a user on the deployment's operator allowlist (SAAS_OPERATOR_USER_IDS). A
  * workspace owner is an administrator of THEIR workspace and sees the "not available" page here -
@@ -33,15 +33,16 @@ import { UserDetailView, UsersView } from '../components/platform/UsersView';
 import WorkspaceDetailView from '../components/platform/WorkspaceDetailView';
 import WorkspacesView from '../components/platform/WorkspacesView';
 import Spinner from '../components/Spinner';
+import AdminLoginPage from './AdminLoginPage';
 
 
 const NAV: { to: string; label: string; sections: Section[] }[] = [
-  { to: '/platform', label: 'Overview', sections: ['overview'] },
-  { to: '/platform/workspaces', label: 'Workspaces', sections: ['workspaces', 'workspace'] },
-  { to: '/platform/users', label: 'Users', sections: ['users', 'user'] },
-  { to: '/platform/plans', label: 'Plans', sections: ['plans'] },
-  { to: '/platform/renewals', label: 'Renewals', sections: ['renewals'] },
-  { to: '/platform/audit', label: 'Audit log', sections: ['audit'] },
+  { to: '/admin', label: 'Overview', sections: ['overview'] },
+  { to: '/admin/workspaces', label: 'Workspaces', sections: ['workspaces', 'workspace'] },
+  { to: '/admin/users', label: 'Users', sections: ['users', 'user'] },
+  { to: '/admin/plans', label: 'Plans', sections: ['plans'] },
+  { to: '/admin/renewals', label: 'Renewals', sections: ['renewals'] },
+  { to: '/admin/audit', label: 'Audit log', sections: ['audit'] },
 ];
 
 const Content = () => {
@@ -70,7 +71,7 @@ const Shell = () => {
       <a href="#platform-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-blue-700 focus:shadow">Skip to content</a>
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <Link to="/platform" className="flex min-w-0 items-center gap-2 rounded-lg">
+          <Link to="/admin" className="flex min-w-0 items-center gap-2 rounded-lg">
             <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-700 text-sm font-bold text-white">V</span>
             <span className="min-w-0">
               <span className={cx('block truncate text-sm font-semibold leading-tight', headingText)}>Vistaar Platform</span>
@@ -115,39 +116,34 @@ const Shell = () => {
 };
 
 export default function PlatformPage() {
-  const { authedRequest, user } = useAuth();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const { authedRequest, user, isAuthenticated } = useAuth();
+  const [access, setAccess] = useState<{ userId: string; allowed: boolean } | null>(null);
   const userId = user?.id;
 
   useEffect(() => {
+    if (!userId || !isAuthenticated) return;
     let active = true;
     authedRequest((token) => operatorAccess(token))
-      .then((result) => { if (active) setAllowed(Boolean(result.data?.allowed)); })
-      .catch(() => { if (active) setAllowed(false); });
+      .then((result) => { if (active) setAccess({ userId, allowed: Boolean(result.data?.allowed) }); })
+      .catch(() => { if (active) setAccess({ userId, allowed: false }); });
     return () => { active = false; };
-  }, [authedRequest, userId]);
+  }, [authedRequest, isAuthenticated, userId]);
 
   useEffect(() => {
-    document.title = 'Vistaar Platform';
+    document.title = 'Vistaar Admin';
+    const { pathname, search, hash } = window.location;
+    if (/^\/platform(?:\/|$)/.test(pathname)) {
+      window.history.replaceState(window.history.state, '', '/admin' + pathname.slice('/platform'.length) + search + hash);
+    }
   }, []);
 
-  if (allowed === null) {
+  if (!isAuthenticated || !userId) return <AdminLoginPage />;
+
+  if (access?.userId !== userId) {
     return <main className="flex min-h-dvh items-center justify-center bg-slate-50 dark:bg-black"><Spinner label="Checking access…" /></main>;
   }
 
-  if (!allowed) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-4 dark:bg-black">
-        <div className="max-w-md space-y-3 rounded-2xl border border-black/[0.06] bg-white p-6 text-center dark:border-white/10 dark:bg-slate-900">
-          <h1 className={cx('text-lg font-semibold', headingText)}>This area is for Vistaar platform operators</h1>
-          <p className={mutedText}>
-            Your account administers its own workspace. Platform operators are set by Vistaar in the deployment, not by any workspace role.
-          </p>
-          <a href="/" className={cx(btnSecondary, 'mx-auto')}>Back to the CRM</a>
-        </div>
-      </main>
-    );
-  }
+  if (!access.allowed) return <AdminLoginPage denied />;
 
   return (
     <PlatformRouter>
