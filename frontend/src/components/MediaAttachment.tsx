@@ -3,6 +3,17 @@ import { useState } from 'react';
 import { useAuthedMedia } from '../hooks/useAuthedMedia';
 import { formatFileSize } from '../lib/format';
 import { type Message } from './types';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+
+/*
+ * The attachment sits inside a bubble whose colours differ by sender (a solid brand bubble for the
+ * team, a neutral one for the customer, a violet tint for the AI), so everything here inherits the
+ * bubble's text colour and draws its edges from that colour rather than from a fixed token.
+ */
+const PLACEHOLDER = 'flex flex-wrap items-baseline gap-x-0.5';
+const FILE_ROW =
+  'flex min-h-11 items-center gap-2 rounded-card border border-[color-mix(in_oklch,currentColor_22%,transparent)] px-2.5 py-1.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,currentColor_8%,transparent)]';
 
 /**
  * The attachment inside a message bubble.
@@ -35,12 +46,12 @@ const describe = (message: Message) => {
   const size = typeof media?.sizeBytes === 'number' ? formatFileSize(media.sizeBytes) : null;
 
   return (
-    <span className="font-mono text-[0.6875rem] uppercase tracking-[0.06em]">
+    <span className="min-w-0 break-words text-meta font-medium">
       {isVoiceNote ? '🎤 Voice note' : (MEDIA_TYPE_LABEL[type] ?? '📄 Attachment')}
       {caption && !isVoiceNote ? (
-        <span className="normal-case tracking-normal"> · {caption}</span>
+        <span className="font-normal"> · {caption}</span>
       ) : null}
-      {size ? <span className="normal-case tracking-normal"> · {size}</span> : null}
+      {size ? <span className="tnum font-normal opacity-75"> · {size}</span> : null}
     </span>
   );
 };
@@ -61,31 +72,31 @@ const MediaBody = ({ message }: Props) => {
 
   if (state.status === 'error') {
     return (
-      <p data-testid="media-placeholder" className="text-fill-soft">
+      <p data-testid="media-placeholder" className={PLACEHOLDER}>
         {describe(message)}
-        <span className="ml-1 normal-case tracking-normal text-muted">· unavailable</span>
+        <span className="ml-1 text-meta opacity-75">· unavailable</span>
       </p>
     );
   }
 
   if (state.status !== 'ready') {
     return (
-      <p data-testid="media-loading" className="text-fill-soft">
+      <p data-testid="media-loading" aria-busy="true" className={PLACEHOLDER}>
         {describe(message)}
-        <span className="ml-1 normal-case tracking-normal text-muted">· loading…</span>
+        <span className="ml-1 text-meta opacity-75">· loading…</span>
       </p>
     );
   }
 
   if (type === 'image') {
     return (
-      <a href={state.url} target="_blank" rel="noreferrer" className="block">
+      <a href={state.url} target="_blank" rel="noreferrer" className="block rounded-card">
         <img
           src={state.url}
           alt={caption ?? 'Photo'}
           // Capped rather than natural size: a portrait photo at full height pushes the rest of
           // the thread off a phone screen entirely.
-          className="max-h-72 w-auto max-w-full rounded-lg object-contain"
+          className="max-h-72 w-auto max-w-full rounded-card object-contain"
         />
       </a>
     );
@@ -97,7 +108,7 @@ const MediaBody = ({ message }: Props) => {
         src={state.url}
         controls
         preload="metadata"
-        className="max-h-72 w-full rounded-lg"
+        className="max-h-72 w-full rounded-card"
         aria-label={caption ?? 'Video'}
       />
     );
@@ -118,10 +129,14 @@ const MediaBody = ({ message }: Props) => {
     <a
       href={state.url}
       download={caption ?? 'attachment'}
-      className="flex min-h-11 items-center gap-2 rounded-lg border border-hairline px-2 py-1.5 text-fill-soft transition-colors hover:border-key/40 hover:text-key"
+      className={FILE_ROW}
     >
+      <Icon name="file" size={16} className="shrink-0 opacity-80" />
       {describe(message)}
-      <span className="ml-auto font-mono text-[0.625rem] uppercase tracking-[0.06em]">Save</span>
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-meta font-medium">
+        <Icon name="download" size={13} />
+        Save
+      </span>
     </a>
   );
 };
@@ -136,7 +151,7 @@ const MediaAttachment = ({ message }: Props) => {
 
   if (!stored) {
     return (
-      <p data-testid="media-placeholder" className="text-fill-soft">
+      <p data-testid="media-placeholder" className={PLACEHOLDER}>
         {describe(message)}
       </p>
     );
@@ -147,17 +162,21 @@ const MediaAttachment = ({ message }: Props) => {
       <button
         type="button"
         onClick={() => setDocumentRequested(true)}
-        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-hairline px-2 py-1.5 text-left text-fill-soft transition-colors hover:border-key/40 hover:text-key"
+        className={cx(FILE_ROW, 'w-full text-left')}
       >
+        <Icon name="file" size={16} className="shrink-0 opacity-80" />
         {describe(message)}
-        <span className="ml-auto font-mono text-[0.625rem] uppercase tracking-[0.06em]">Open</span>
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-meta font-medium">
+          Open
+          <Icon name="arrowUpRight" size={13} />
+        </span>
       </button>
     );
   }
 
   if (!inlineByDefault && !documentRequested) {
     return (
-      <p data-testid="media-placeholder" className="text-fill-soft">
+      <p data-testid="media-placeholder" className={PLACEHOLDER}>
         {describe(message)}
       </p>
     );

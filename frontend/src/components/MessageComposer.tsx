@@ -5,6 +5,9 @@ import { formatFileSize } from '../lib/format';
 import { type MessageTemplate } from '../types';
 import { formatWindowRemaining, resolveServiceWindow } from '../utils/serviceWindow';
 import VoiceRecorder from './composer/VoiceRecorder';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button } from '../crm/ui/primitives';
 import { errorMessage, type SendableAccount } from './types';
 
 /**
@@ -20,7 +23,11 @@ const DOCUMENT_ACCEPT =
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
 
 const ATTACH_MENU_ITEM_CLASS =
-  'flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-600';
+  'flex h-9 w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left text-dense text-fg transition-colors hover:bg-surface-hover';
+/** The quiet buttons inside the composer box. Labels fold to icons when the thread is narrow. */
+const TOOL_CLASS =
+  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-meta font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50';
+const TOOL_LABEL = 'sr-only @min-[560px]:not-sr-only';
 
 type StagedAttachment = {
   blob: Blob;
@@ -360,294 +367,247 @@ const MessageComposer = ({
     }
   };
 
+  const hasTools = canUseTemplates || onOpenSuggestion || showAccountPicker || templates.length > 0 || onOpenStarred;
+
   return (
     <form
       onSubmit={handleSubmit}
       aria-label="Send a message"
-      // The bottom inset ADDS to p-3 so the send button clears the gesture bar; shrink-0 stops
-      // the composer being squeezed to nothing when the thread above it is long.
-      className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+      // The bottom inset ADDS to the padding so the send button clears the gesture bar; shrink-0
+      // stops the composer being squeezed to nothing when the thread above it is long.
+      className="crm @container shrink-0 border-t border-line bg-surface px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 lg:px-4"
     >
-      {error ? (
-        <p role="alert" className="mb-2 text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
+      <div className="mx-auto w-full max-w-3xl">
+        {error ? (
+          <p role="alert" className="mb-2 flex items-center gap-1.5 text-dense text-negative">
+            <Icon name="alertCircle" size={14} />
+            {error}
+          </p>
+        ) : null}
 
-      {/*
-        The 24-hour rule, stated where it is about to matter.
+        {/*
+          The 24-hour rule, stated where it is about to matter.
 
-        Three distinct situations, because the right next action differs:
-          - never messaged  → this is a Lead Ads lead; a template is the ONLY opening move;
-          - closed          → they went quiet; a template is how to reopen the conversation;
-          - closing         → still fine, but say so while there is time to act.
-      */}
-      {isCloudAccount && serviceWindow.state !== 'open' ? (
-        <div
-          role="status"
-          className={`mb-2 rounded-lg px-3 py-2 text-xs ${
-            windowBlocksFreeText
-              ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
-              : 'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-          }`}
-        >
-          {serviceWindow.state === 'never-opened' ? (
-            <>
-              This lead has never messaged you, so WhatsApp will only deliver an approved
-              template.
-            </>
-          ) : serviceWindow.state === 'closed' ? (
-            <>
-              It has been more than 24 hours since they last wrote, so WhatsApp will only deliver
-              an approved template.
-            </>
-          ) : (
-            <>
-              {formatWindowRemaining(serviceWindow.remainingMs)} left to reply freely. After that
-              only an approved template will send.
-            </>
-          )}
-          {onOpenWhatsAppTemplates ? (
-            <button
-              type="button"
-              onClick={() => activeAccountId && onOpenWhatsAppTemplates?.(activeAccountId)}
-              className="ml-2 font-semibold underline underline-offset-2"
-            >
-              Choose a template
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {canUseTemplates || onOpenSuggestion || showAccountPicker || templates.length > 0 || onOpenStarred ? (
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {templates.length > 0 ? (
-              /* Resets to the placeholder after each pick, so choosing the same template twice in
-                 a row still fires a change event. */
-              <select
-                aria-label="Insert a template"
-                value=""
-                onChange={(event) => handleTemplate(event.target.value)}
-                disabled={sending}
-                className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none disabled:opacity-50"
-              >
-                <option value="">Template…</option>
-                {templates.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.title}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {onOpenStarred ? (
-              <button
-                type="button"
-                onClick={onOpenStarred}
-                disabled={sending}
-                className="h-8 rounded-full bg-amber-500/15 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300"
-              >
-                ★ Starred
-              </button>
-            ) : null}
-            {onOpenSuggestion ? (
-              <button
-                type="button"
-                onClick={onOpenSuggestion}
-                disabled={sending}
-                className="h-8 rounded-full bg-blue-500/12 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300"
-              >
-                Suggest reply
-              </button>
-            ) : null}
-            {canUseTemplates && onOpenTemplates ? (
-              <button
-                type="button"
-                onClick={onOpenTemplates}
-                disabled={sending}
-                className="h-8 rounded-full bg-blue-500/12 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300"
-              >
-                ✨ Message templates
-              </button>
-            ) : null}
-            {showAccountPicker ? (
-              <label className="flex items-center gap-1.5 text-xs text-slate-500">
-                <span>From</span>
-                <select
-                  aria-label="Send from"
-                  value={activeAccountId ?? ''}
-                  onChange={(event) => setSelectedAccountId(event.target.value || null)}
-                  disabled={sending}
-                  className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none disabled:opacity-50"
-                >
-                  {accountOptions.map((account) => (
-                    <option key={account.id} value={account.id} disabled={account.disabled}>
-                      {account.disabled ? `${account.name} (not connected)` : account.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            {isSwitchingAccount ? (
-              <span className="text-xs text-amber-600">
-                This lead will move to the selected number.
-              </span>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      {/* STAGED, NOT SENT. Shown above the input so it is between the thread and the words
-          being typed - the order the message will actually arrive in. */}
-      {attachment ? (
-        <div
-          data-testid="staged-attachment"
-          className="mb-2 flex items-center gap-2 rounded-lg border border-hairline bg-panel p-2"
-        >
-          {attachment.previewUrl ? (
-            <img
-              src={attachment.previewUrl}
-              alt=""
-              className="h-10 w-10 shrink-0 rounded object-cover"
-            />
-          ) : (
-            <span aria-hidden="true" className="text-lg leading-none">
-              {attachment.kind === 'voice' ? '🎤' : '📎'}
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate text-xs text-bone-dim">
-            {attachment.fileName}
-            <span className="ml-1 text-muted">· {formatFileSize(attachment.sizeBytes)}</span>
-          </span>
-          <button
-            type="button"
-            onClick={clearAttachment}
-            disabled={sending}
-            aria-label="Remove attachment"
-            className="min-h-11 min-w-11 rounded-lg px-2 text-xs font-medium text-bone-dim hover:text-danger disabled:opacity-50"
+          Three distinct situations, because the right next action differs:
+            - never messaged  → this is a Lead Ads lead; a template is the ONLY opening move;
+            - closed          → they went quiet; a template is how to reopen the conversation;
+            - closing         → still fine, but say so while there is time to act.
+        */}
+        {isCloudAccount && serviceWindow.state !== 'open' ? (
+          <div
+            role="status"
+            className={cx(
+              'mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-ctl px-3 py-2 text-meta',
+              windowBlocksFreeText ? 'bg-caution-soft text-fg' : 'bg-surface-sunken text-fg-muted',
+            )}
           >
-            Remove
-          </button>
-        </div>
-      ) : null}
-
-      {recorderOpen ? (
-        <div className="mb-2">
-          <VoiceRecorder
-            disabled={sending}
-            onCancel={() => setRecorderOpen(false)}
-            onComplete={({ blob, mimeType }) => {
-              // Named for the owner's benefit only - the server renames a voice note to match
-              // the container it converts to.
-              const extension = mimeType.includes('ogg') ? 'ogg' : 'webm';
-              stageAttachment(blob, `voice-note.${extension}`, 'voice');
-              setRecorderOpen(false);
-            }}
-          />
-        </div>
-      ) : null}
-
-      <div className="flex items-end gap-2">
-        {onUploadMedia ? (
-          <div className="relative shrink-0">
-            {/* Two inputs rather than one: `accept` is what makes a phone offer the camera roll
-                for photos and the file browser for documents, and it cannot be both at once. */}
-            <input
-              ref={photoInputRef}
-              type="file"
-              accept={PHOTO_VIDEO_ACCEPT}
-              onChange={handleFilePicked}
-              className="hidden"
-              data-testid="photo-input"
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-            <input
-              ref={documentInputRef}
-              type="file"
-              accept={DOCUMENT_ACCEPT}
-              onChange={handleFilePicked}
-              className="hidden"
-              data-testid="document-input"
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-
-            <button
-              type="button"
-              onClick={() => setAttachMenuOpen((open) => !open)}
-              disabled={sending}
-              aria-label="Add attachment"
-              aria-expanded={attachMenuOpen}
-              aria-haspopup="menu"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#7676801f] text-slate-600 transition-colors hover:text-blue-600 active:scale-95 disabled:opacity-50 dark:bg-[#76768033] dark:text-slate-300"
-            >
-              <span aria-hidden="true">＋</span>
-            </button>
-
-            {attachMenuOpen ? (
-              <>
-                {/* A click anywhere else closes the menu. Rendered behind it, covering the
-                    viewport, because a `blur` handler on the button fires before the menu's own
-                    click lands and would swallow the choice. */}
-                <button
-                  type="button"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  onClick={() => setAttachMenuOpen(false)}
-                  className="fixed inset-0 z-10 cursor-default"
-                />
-                <div
-                  role="menu"
-                  aria-label="Attachment type"
-                  className="absolute bottom-full left-0 z-20 mb-2 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-lg ring-1 ring-slate-900/5"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => chooseAttachmentSource('photo')}
-                    className={ATTACH_MENU_ITEM_CLASS}
-                  >
-                    📷 Photo or video
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => chooseAttachmentSource('document')}
-                    className={ATTACH_MENU_ITEM_CLASS}
-                  >
-                    📎 Document
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => chooseAttachmentSource('voice')}
-                    className={ATTACH_MENU_ITEM_CLASS}
-                  >
-                    🎤 Voice message
-                  </button>
-                </div>
-              </>
+            <Icon name="clock" size={14} className={windowBlocksFreeText ? 'text-caution' : 'text-fg-subtle'} />
+            <span className="min-w-0 flex-1">
+              {serviceWindow.state === 'never-opened' ? (
+                <>This lead has never messaged you, so WhatsApp will only deliver an approved template.</>
+              ) : serviceWindow.state === 'closed' ? (
+                <>It has been more than 24 hours since they last wrote, so WhatsApp will only deliver an approved template.</>
+              ) : (
+                <>
+                  {formatWindowRemaining(serviceWindow.remainingMs)} left to reply freely. After that only an approved
+                  template will send.
+                </>
+              )}
+            </span>
+            {onOpenWhatsAppTemplates ? (
+              <button
+                type="button"
+                onClick={() => activeAccountId && onOpenWhatsAppTemplates?.(activeAccountId)}
+                className="font-medium text-brand underline-offset-2 hover:underline"
+              >
+                Choose a template
+              </button>
             ) : null}
           </div>
         ) : null}
 
-        <textarea
-          aria-label="Message"
-          rows={1}
-          value={body}
-          onChange={handleBodyChange}
-          placeholder="Type a reply…"
-          className="max-h-32 min-h-11 flex-1 resize-none !rounded-[1.375rem] border border-slate-300/70 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
-        />
-        <button
-          type="submit"
-          disabled={sending || (body.trim() === '' && !attachment)}
-          className="h-11 shrink-0 rounded-full bg-blue-600 px-5 font-semibold text-white transition-all hover:bg-blue-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-        >
-          {sending ? (attachment ? 'Uploading…' : 'Sending…') : 'Send'}
-        </button>
+        {/* STAGED, NOT SENT. Shown above the input so it is between the thread and the words
+            being typed - the order the message will actually arrive in. */}
+        {attachment ? (
+          <div data-testid="staged-attachment" className="mb-2 flex items-center gap-2.5 rounded-ctl border border-line bg-surface-sunken p-1.5 pr-1">
+            {attachment.previewUrl ? (
+              <img src={attachment.previewUrl} alt="" className="h-10 w-10 shrink-0 rounded-[6px] object-cover" />
+            ) : (
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-[6px] bg-surface text-fg-muted ring-1 ring-inset ring-line">
+                <Icon name={attachment.kind === 'voice' ? 'mic' : 'file'} size={16} />
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate text-dense text-fg">
+              {attachment.fileName}
+              <span className="ml-1 text-fg-subtle">· {formatFileSize(attachment.sizeBytes)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={clearAttachment}
+              disabled={sending}
+              aria-label="Remove attachment"
+              className="inline-flex h-8 items-center gap-1 rounded-ctl px-2 text-meta font-medium text-fg-muted hover:bg-surface-hover hover:text-negative disabled:opacity-50"
+            >
+              <Icon name="x" size={13} />
+              Remove
+            </button>
+          </div>
+        ) : null}
+
+        {recorderOpen ? (
+          <div className="mb-2">
+            <VoiceRecorder
+              disabled={sending}
+              onCancel={() => setRecorderOpen(false)}
+              onComplete={({ blob, mimeType }) => {
+                // Named for the owner's benefit only - the server renames a voice note to match
+                // the container it converts to.
+                const extension = mimeType.includes('ogg') ? 'ogg' : 'webm';
+                stageAttachment(blob, `voice-note.${extension}`, 'voice');
+                setRecorderOpen(false);
+              }}
+            />
+          </div>
+        ) : null}
+
+        {/* ONE FIELD. The words and every way of filling them sit in a single box, so the tools
+            read as belonging to this message rather than as a second toolbar. */}
+        <div className="rounded-[12px] border border-line-strong bg-surface shadow-[var(--shadow-1)] transition-[border-color,box-shadow] duration-150 focus-within:border-brand focus-within:shadow-[0_0_0_3px_var(--brand-soft)]">
+          <textarea
+            aria-label="Message"
+            rows={1}
+            value={body}
+            onChange={handleBodyChange}
+            placeholder="Type a reply…"
+            className="block max-h-40 min-h-11 w-full resize-none !rounded-none !border-0 !bg-transparent px-3 pb-1 pt-2.5 text-body leading-[1.5] text-fg !shadow-none outline-none [field-sizing:content] placeholder:text-fg-subtle"
+          />
+
+          <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
+            {onUploadMedia ? (
+              <div className="relative shrink-0">
+                {/* Two inputs rather than one: `accept` is what makes a phone offer the camera roll
+                    for photos and the file browser for documents, and it cannot be both at once. */}
+                <input ref={photoInputRef} type="file" accept={PHOTO_VIDEO_ACCEPT} onChange={handleFilePicked} className="hidden" data-testid="photo-input" aria-hidden="true" tabIndex={-1} />
+                <input ref={documentInputRef} type="file" accept={DOCUMENT_ACCEPT} onChange={handleFilePicked} className="hidden" data-testid="document-input" aria-hidden="true" tabIndex={-1} />
+
+                <button
+                  type="button"
+                  onClick={() => setAttachMenuOpen((open) => !open)}
+                  disabled={sending}
+                  aria-label="Add attachment"
+                  title="Add attachment"
+                  aria-expanded={attachMenuOpen}
+                  aria-haspopup="menu"
+                  className={cx(TOOL_CLASS, 'w-8 justify-center px-0', attachMenuOpen && 'bg-surface-active text-fg')}
+                >
+                  <Icon name="paperclip" size={16} />
+                </button>
+
+                {attachMenuOpen ? (
+                  <>
+                    {/* A click anywhere else closes the menu. Rendered behind it, covering the
+                        viewport, because a `blur` handler on the button fires before the menu's own
+                        click lands and would swallow the choice. */}
+                    <button type="button" aria-hidden="true" tabIndex={-1} onClick={() => setAttachMenuOpen(false)} className="fixed inset-0 z-10 cursor-default" />
+                    <div
+                      role="menu"
+                      aria-label="Attachment type"
+                      className="anim-pop absolute bottom-full left-0 z-20 mb-2 w-52 rounded-[10px] border border-line bg-surface-raised p-1 shadow-[var(--shadow-3)] [--origin:bottom_left]"
+                    >
+                      <button type="button" role="menuitem" onClick={() => chooseAttachmentSource('photo')} className={ATTACH_MENU_ITEM_CLASS}>
+                        <Icon name="image" size={15} className="text-fg-subtle" /> Photo or video
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => chooseAttachmentSource('document')} className={ATTACH_MENU_ITEM_CLASS}>
+                        <Icon name="file" size={15} className="text-fg-subtle" /> Document
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => chooseAttachmentSource('voice')} className={ATTACH_MENU_ITEM_CLASS}>
+                        <Icon name="mic" size={15} className="text-fg-subtle" /> Voice message
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
+            {hasTools ? (
+              <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto no-scrollbar">
+                {onOpenStarred ? (
+                  <button type="button" onClick={onOpenStarred} disabled={sending} title="Starred messages" className={TOOL_CLASS}>
+                    <Icon name="star" size={15} className="text-caution" />
+                    <span className={TOOL_LABEL}>Starred</span>
+                  </button>
+                ) : null}
+                {onOpenSuggestion ? (
+                  <button type="button" onClick={onOpenSuggestion} disabled={sending} title="Suggest reply" className={TOOL_CLASS}>
+                    <Icon name="sparkles" size={15} className="text-ai" />
+                    <span className={TOOL_LABEL}>Suggest reply</span>
+                  </button>
+                ) : null}
+                {canUseTemplates && onOpenTemplates ? (
+                  <button type="button" onClick={onOpenTemplates} disabled={sending} title="Message templates" className={TOOL_CLASS}>
+                    <Icon name="file" size={15} className="text-fg-subtle" />
+                    <span className={TOOL_LABEL}>Message templates</span>
+                  </button>
+                ) : null}
+                {templates.length > 0 ? (
+                  /* Resets to the placeholder after each pick, so choosing the same template twice in
+                     a row still fires a change event. */
+                  <select
+                    aria-label="Insert a template"
+                    value=""
+                    onChange={(event) => handleTemplate(event.target.value)}
+                    disabled={sending}
+                    className="crm-chip-select ml-1 disabled:opacity-50"
+                  >
+                    <option value="">Template…</option>
+                    {templates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.title}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {showAccountPicker ? (
+                  <label className="ml-1 flex shrink-0 items-center gap-1.5 text-meta text-fg-subtle">
+                    <span>From</span>
+                    <select
+                      aria-label="Send from"
+                      value={activeAccountId ?? ''}
+                      onChange={(event) => setSelectedAccountId(event.target.value || null)}
+                      disabled={sending}
+                      className="crm-chip-select disabled:opacity-50"
+                      data-active={isSwitchingAccount ? 'true' : undefined}
+                    >
+                      {accountOptions.map((account) => (
+                        <option key={account.id} value={account.id} disabled={account.disabled}>
+                          {account.disabled ? `${account.name} (not connected)` : account.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            ) : (
+              <span className="flex-1" />
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={sending || (body.trim() === '' && !attachment)}
+              iconRight={sending ? undefined : 'send'}
+              loading={sending}
+              className="ml-1"
+            >
+              {sending ? (attachment ? 'Uploading…' : 'Sending…') : 'Send'}
+            </Button>
+          </div>
+        </div>
+
+        {isSwitchingAccount ? (
+          <p className="mt-1.5 text-meta text-caution">This lead will move to the selected number.</p>
+        ) : null}
       </div>
     </form>
   );

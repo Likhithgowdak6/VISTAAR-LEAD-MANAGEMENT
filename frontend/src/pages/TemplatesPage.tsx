@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { deleteTemplate, listTemplates } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import TemplateGenerateDialog from '../components/templates/TemplateGenerateDialog';
 import { type AuthValue, errorMessage } from '../components/types';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { Button, EmptyState, ErrorState, Pill, Skeleton } from '../crm/ui/primitives';
 import { type MessageTemplate } from '../types';
 
 const TemplatesPage = () => {
@@ -66,26 +65,28 @@ const TemplatesPage = () => {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Templates</h1>
-          <p className="mt-1 text-sm text-slate-500">
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
+            Templates
+            {/* No count while loading, nor after a failed first load: "0" would read as "you have none". */}
+            {!loading && !(error && templates.length === 0) ? (
+              <span className="tnum text-dense font-normal text-fg-subtle">{templates.length}</span>
+            ) : null}
+          </h1>
+          <p className="mt-0.5 text-dense text-fg-muted">
             Price messages written up ready to send. Pick one from the reply box in any
             conversation.
           </p>
         </div>
 
         {canManage ? (
-          <button
-            type="button"
-            onClick={openFresh}
-            className="btn-key shrink-0 rounded-lg px-4 py-2 text-sm"
-          >
+          <Button variant="primary" icon="plus" onClick={openFresh} className="max-sm:h-10 max-sm:w-full">
             New price template
-          </button>
+          </Button>
         ) : null}
-      </div>
+      </header>
 
       {dialogOpen ? (
         <TemplateGenerateDialog
@@ -96,68 +97,82 @@ const TemplatesPage = () => {
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
+        <div className="mt-5">
+          <ErrorState message={error} />
+        </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
         {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading templates…" />
+          <div role="status">
+            <span className="sr-only">Loading templates…</span>
+            <ul aria-hidden="true" className="divide-y divide-line">
+              {[0, 1, 2].map((row) => (
+                <li key={row} className="grid gap-2 px-4 py-3.5">
+                  <Skeleton className="h-3.5 w-40" />
+                  <Skeleton className="h-3 w-11/12" />
+                  <Skeleton className="h-3 w-3/5" />
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 
         {!loading && templates.length === 0 ? (
           <EmptyState
+            icon="file"
+            compact
             title="No templates yet"
-            description="Type what you charge and the AI will write it up four ways."
+            body="Type what you charge and the AI will write it up four ways."
           />
         ) : null}
 
-        <ul>
+        <ul className="divide-y divide-line">
           {templates.map((template) => (
             <li
               key={template.id}
-              className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+              className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-hover sm:flex-row sm:items-start sm:justify-between"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-semibold text-slate-900">{template.title}</span>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold capitalize text-slate-500">
-                    {template.kind}
-                  </span>
+                  <span className="truncate text-dense font-semibold text-fg">{template.title}</span>
+                  <Pill className="capitalize">{template.kind}</Pill>
                 </div>
                 {/* Shown exactly as it will arrive on the customer's phone, line breaks included. */}
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">
+                <p className="mt-1 whitespace-pre-wrap break-words text-dense text-fg-muted">
                   {template.body}
                 </p>
               </div>
 
               {canManage ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="sparkles"
                     onClick={() => openLike(template)}
                     disabled={busyId !== null}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="max-sm:h-10"
                   >
                     More like this
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="trash"
                     onClick={() => handleDelete(template)}
                     disabled={busyId !== null}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-danger/50 hover:text-danger disabled:opacity-50"
+                    loading={busyId === template.id}
+                    className="hover:bg-negative-soft hover:text-negative max-sm:h-10"
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </li>
           ))}
         </ul>
-      </div>
+      </section>
     </div>
   );
 };

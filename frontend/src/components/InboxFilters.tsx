@@ -29,77 +29,66 @@ const InboxFilters = ({ stages, tags, stage, tagIds, onStageChange, onTagsChange
     }
   };
 
+  // Renders into the inbox's shared filter row (a wrapping flex container): the two selects sit
+  // inline as chips, and the chosen tags drop onto their own line below them.
   return (
-    <div className="space-y-2 border-b border-slate-200 px-4 py-2">
-      <div className="flex items-center gap-2">
-        <select
-          aria-label="Filter by stage"
-          value={stage ?? ''}
-          onChange={(event) => onStageChange(event.target.value || null)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-        >
-          <option value="">All stages</option>
-          {activeStages.map((entry) => (
-            <option key={entry.key} value={entry.key}>
-              {entry.label}
+    <>
+      <select
+        aria-label="Filter by stage"
+        value={stage ?? ''}
+        data-active={Boolean(stage)}
+        onChange={(event) => onStageChange(event.target.value || null)}
+        className="crm-chip-select"
+      >
+        <option value="">All stages</option>
+        {activeStages.map((entry) => (
+          <option key={entry.key} value={entry.key}>
+            {entry.label}
+          </option>
+        ))}
+      </select>
+
+      {availableTags.length > 0 ? (
+        <select aria-label="Filter by tag" value="" onChange={handleAddTag} className="crm-chip-select">
+          <option value="">Tag…</option>
+          {availableTags.map((tag) => (
+            <option key={tag.id} value={tag.id}>
+              {tag.name}
             </option>
           ))}
         </select>
+      ) : null}
 
-        {availableTags.length > 0 ? (
-          <select
-            aria-label="Filter by tag"
-            value=""
-            onChange={handleAddTag}
-            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-          >
-            <option value="">Add tag filter…</option>
-            {availableTags.map((tag) => (
-              <option key={tag.id} value={tag.id}>
-                {tag.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
-
-      {selectedTags.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
+      {selectedTags.length > 0 || hasFilters ? (
+        <div className="flex basis-full flex-wrap items-center gap-1.5 pt-0.5">
           {selectedTags.map((tag) => (
-            <span
-              key={tag.id}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
-            >
+            <span key={tag.id} className="crm-active-chip">
               {tag.name}
               <button
                 type="button"
                 aria-label={`Remove ${tag.name} filter`}
                 onClick={() => onTagsChange(tagIds.filter((id) => id !== tag.id))}
-                className="text-slate-400 hover:text-red-500"
               >
                 ×
               </button>
             </span>
           ))}
-          {selectedTags.length > 1 ? (
-            <span className="text-[11px] text-slate-400">matches all</span>
+          {selectedTags.length > 1 ? <span className="text-caption text-fg-subtle">matches all</span> : null}
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={() => {
+                onStageChange(null);
+                onTagsChange([]);
+              }}
+              className="text-caption font-medium text-brand hover:underline"
+            >
+              Clear filters
+            </button>
           ) : null}
         </div>
       ) : null}
-
-      {hasFilters ? (
-        <button
-          type="button"
-          onClick={() => {
-            onStageChange(null);
-            onTagsChange([]);
-          }}
-          className="text-xs font-medium text-blue-600 hover:text-blue-700"
-        >
-          Clear filters
-        </button>
-      ) : null}
-    </div>
+    </>
   );
 };
 

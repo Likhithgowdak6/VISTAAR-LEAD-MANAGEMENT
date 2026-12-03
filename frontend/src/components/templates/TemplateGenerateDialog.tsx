@@ -5,6 +5,11 @@ import { useAuth } from '../../auth/AuthContext';
 import { type GeneratedTemplate } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import { DialogHeader, FormField } from '../../crm/dialogs-extras/parts';
+import { OVERLAY_ROOT, PANEL, PANEL_BODY, PANEL_FOOTER, SCRIM, TOUCH } from '../../crm/dialogs-extras/styles';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Pill, Skeleton, Textarea } from '../../crm/ui/primitives';
 
 /**
  * Four ways of saying the same prices, and the owner keeps one.
@@ -121,116 +126,139 @@ const TemplateGenerateDialog = ({ onClose, onSaved, initialDetails = '' }: Props
   return (
     <div
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/80 p-4 backdrop-blur-sm"
+      className={cx(OVERLAY_ROOT, 'z-[60]')}
       onClick={onClose}
     >
+      <div className={SCRIM} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Write a price template"
-        data-mobile-sheet
         onClick={(event) => event.stopPropagation()}
-        className="surface glow-key my-4 w-full max-w-2xl rounded-xl p-5"
+        className={cx(PANEL, 'lg:max-w-2xl')}
       >
-        <h2 className="eyebrow">Write a price template</h2>
-        <p className="mt-2 text-sm text-bone-dim">
-          Type what you charge, however you'd say it. You'll get four ways to send it.
-        </p>
-
-        <label
-          htmlFor="template-details"
-          className="mt-4 mb-1 block text-xs font-medium text-slate-600"
-        >
-          Your prices
-        </label>
-        <textarea
-          id="template-details"
-          ref={detailsRef}
-          rows={4}
-          placeholder={EXAMPLE}
-          value={details}
-          onChange={(event) => setDetails(event.target.value)}
-          className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+        <DialogHeader
+          title="Write a price template"
+          description="Type what you charge, however you'd say it. You'll get four ways to send it."
+          onClose={onClose}
         />
-        <p className="mt-1 text-xs text-slate-500">
-          Your figures are used exactly as written — nothing is rounded, and no package, discount or
-          offer is added.
-        </p>
 
-        {error ? (
-          <p role="alert" className="mt-2 text-xs text-red-600">
-            {error}
-          </p>
-        ) : null}
+        <div className={cx(PANEL_BODY, 'grid gap-5')}>
+          <div className="grid gap-3">
+            <FormField
+              label="Your prices"
+              htmlFor="template-details"
+              hint="Your figures are used exactly as written — nothing is rounded, and no package, discount or offer is added."
+            >
+              <Textarea
+                id="template-details"
+                ref={detailsRef}
+                rows={4}
+                placeholder={EXAMPLE}
+                value={details}
+                onChange={(event) => setDetails(event.target.value)}
+                className="resize-none"
+              />
+            </FormField>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => runGenerate(options)}
-            disabled={busy !== null || details.trim() === ''}
-            className="btn-key rounded-lg px-4 py-2 text-sm disabled:opacity-50"
-          >
-            {busy === 'generate'
-              ? 'Writing…'
-              : options.length > 0
-                ? '✦ Show me four more'
-                : '✦ Write four versions'}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-auto font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-muted hover:text-bone"
-          >
-            Cancel
-          </button>
+            {error ? (
+              <p role="alert" className="flex items-start gap-2 rounded-card bg-negative-soft px-3 py-2 text-dense text-fg">
+                <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0 text-negative" />
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={options.length > 0 ? 'secondary' : 'primary'}
+                icon="sparkles"
+                onClick={() => runGenerate(options)}
+                disabled={busy !== null || details.trim() === ''}
+                loading={busy === 'generate'}
+                className={TOUCH}
+              >
+                {busy === 'generate'
+                  ? 'Writing…'
+                  : options.length > 0
+                    ? 'Show me four more'
+                    : 'Write four versions'}
+              </Button>
+              <Button variant="ghost" onClick={onClose} className={cx('ml-auto', TOUCH)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+
+          {busy === 'generate' && options.length === 0 ? (
+            <ul aria-hidden="true" className="grid gap-2">
+              {[0, 1, 2, 3].map((row) => (
+                <li key={row} className="grid gap-2 rounded-card border border-line p-3">
+                  <Skeleton className="h-3.5 w-1/4" />
+                  <Skeleton className="h-3 w-11/12" />
+                  <Skeleton className="h-3 w-3/5" />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {options.length > 0 ? (
+            <section className="grid gap-3 border-t border-line pt-4">
+              <div>
+                <h3 className="text-dense font-semibold text-fg">Pick one</h3>
+                <p className="mt-0.5 text-meta text-fg-subtle">
+                  Not happy with any of them? Ask for four more — these ones won't come back.
+                </p>
+              </div>
+
+              <ul className="grid gap-2">
+                {options.map((option, index) => {
+                  const isChosen = chosen === index;
+
+                  return (
+                    <li key={`${option.title}-${index}`}>
+                      <button
+                        type="button"
+                        onClick={() => setChosen(index)}
+                        aria-pressed={isChosen}
+                        className={cx(
+                          'pressable w-full rounded-card border p-3 text-left',
+                          isChosen
+                            ? 'border-brand bg-brand-soft shadow-[0_0_0_1px_var(--brand)]'
+                            : 'border-line bg-surface hover:border-line-strong hover:bg-surface-hover',
+                        )}
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-dense font-semibold text-fg">{option.title}</span>
+                          {isChosen ? (
+                            <Pill tone="brand" icon="check">Selected</Pill>
+                          ) : null}
+                        </span>
+                        {/* Pre-wrap: the line breaks are the formatting, and they are what it will
+                            look like in WhatsApp. */}
+                        <span className="mt-1.5 block whitespace-pre-wrap break-words text-dense text-fg-muted">
+                          {option.body}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
         </div>
 
         {options.length > 0 ? (
-          <div className="mt-5">
-            <h3 className="eyebrow">Pick one</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Not happy with any of them? Ask for four more — these ones won't come back.
-            </p>
-
-            <ul className="mt-3 space-y-2">
-              {options.map((option, index) => {
-                const isChosen = chosen === index;
-
-                return (
-                  <li key={`${option.title}-${index}`}>
-                    <button
-                      type="button"
-                      onClick={() => setChosen(index)}
-                      aria-pressed={isChosen}
-                      className={`w-full rounded-lg border p-3 text-left transition-colors ${
-                        isChosen ? 'border-key/60 bg-key/5' : 'border-slate-300 hover:border-key/30'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-900">{option.title}</span>
-                        {isChosen ? (
-                          <span className="chip chip-fill text-[0.625rem]">Selected</span>
-                        ) : null}
-                      </div>
-                      {/* Pre-wrap: the line breaks are the formatting, and they are what it will
-                          look like in WhatsApp. */}
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">
-                        {option.body}
-                      </p>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <button
-              type="button"
+          <div className={PANEL_FOOTER}>
+            <Button
+              variant="primary"
+              icon="check"
               onClick={handleSave}
               disabled={busy !== null || chosen === null}
-              className="btn-key mt-4 rounded-lg px-4 py-2 text-sm disabled:opacity-50"
+              loading={busy === 'save'}
+              className={cx('max-sm:w-full', TOUCH)}
             >
               {busy === 'save' ? 'Saving…' : 'Save this one'}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

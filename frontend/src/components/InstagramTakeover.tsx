@@ -4,6 +4,8 @@ import { setInstagramTakeover } from '../api/instagram';
 import { useAuth } from '../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { errorMessage } from './types';
+import { Icon } from '../crm/ui/icons';
+import { Button, Pill } from '../crm/ui/primitives';
 import { type Conversation } from '../types';
 
 /**
@@ -64,18 +66,14 @@ const InstagramTakeover = ({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span
-        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-          paused
-            ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-            : 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
-        }`}
-      >
+      <Pill tone={paused ? 'caution' : 'ai'} icon={paused ? 'hand' : 'sparkles'}>
         {paused ? 'You have this thread' : 'Auto-replies on'}
-      </span>
+      </Pill>
 
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={paused ? 'play' : 'hand'}
         onClick={toggle}
         disabled={busy}
         title={
@@ -83,13 +81,14 @@ const InstagramTakeover = ({
             ? 'Let automatic replies answer this thread again'
             : 'Stop automatic replies on this thread until you resume them'
         }
-        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        className="max-sm:h-10"
       >
         {busy ? 'Saving…' : paused ? 'Resume automation' : 'Take over'}
-      </button>
+      </Button>
 
       {error ? (
-        <span role="alert" className="text-xs text-red-600">
+        <span role="alert" className="inline-flex items-center gap-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} />
           {error}
         </span>
       ) : null}

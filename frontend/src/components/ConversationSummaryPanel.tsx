@@ -4,6 +4,8 @@ import { getConversationSummary, regenerateConversationSummary } from '../api/en
 import { useAuth } from '../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import RelativeTime from './RelativeTime';
+import { Icon } from '../crm/ui/icons';
+import { Button, Pill } from '../crm/ui/primitives';
 import { type AuthValue, type ConversationAiSummary, errorMessage } from './types';
 
 type Props = {
@@ -73,116 +75,99 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
 
   const buttonLabel = busy ? 'Reading…' : summary ? 'Update summary' : 'Summarise this thread';
 
-  return (
-    <section
-      aria-label="Conversation summary"
-      className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 px-4 py-2.5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 text-blue-700 dark:text-blue-300">
-            <span className="text-xs">✨</span>
-            <span className="text-xs font-semibold">Summary</span>
-          </div>
-          {summary ? (
-            summary.stale ? (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                Out of date
-              </span>
-            ) : (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                Up to date
-              </span>
-            )
-          ) : null}
-          {summary?.generatedAt ? (
-            <RelativeTime value={summary.generatedAt} className="truncate text-xs text-slate-400 dark:text-slate-500 font-medium" />
-          ) : null}
-        </div>
+  const newer = summary ? summary.currentMessageCount - (summary.messageCount ?? 0) : 0;
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+  return (
+    <section aria-label="Conversation summary" className="crm shrink-0 border-b border-line bg-surface px-4 py-2">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 text-dense font-medium text-fg">
+          <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-[6px] bg-ai-soft text-ai">
+            <Icon name="sparkles" size={12} />
+          </span>
+          Summary
+        </span>
+        {summary ? (
+          summary.stale ? <Pill tone="caution">Out of date</Pill> : <Pill tone="positive">Up to date</Pill>
+        ) : null}
+        {summary?.generatedAt ? (
+          <RelativeTime value={summary.generatedAt} className="truncate text-meta text-fg-subtle tnum" />
+        ) : null}
+        {!summary ? (
+          <span className="min-w-0 flex-1 truncate text-meta text-fg-subtle">
+            {canGenerate
+              ? 'No summary yet. Summarise the thread to see where it stands without reading it.'
+              : 'No summary yet.'}
+          </span>
+        ) : null}
+
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {canGenerate ? (
-            <button
-              type="button"
-              onClick={handleRegenerate}
-              disabled={busy}
-              className="h-8 whitespace-nowrap rounded-full bg-[#7676801f] px-3 text-xs font-semibold dark:bg-[#76768033] text-slate-700 dark:text-slate-200 shadow-xs transition hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-blue-400 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-50"
-            >
+            <Button size="xs" variant="ghost" icon={busy ? undefined : 'sparkles'} loading={busy} onClick={handleRegenerate} className="text-ai hover:text-ai">
               {buttonLabel}
-            </button>
+            </Button>
           ) : null}
           {summary ? (
-            <button
-              type="button"
-              onClick={() => setOpen((current) => !current)}
-              aria-expanded={open}
-              className="h-8 whitespace-nowrap rounded-full bg-[#7676801f] px-3 text-xs font-semibold dark:bg-[#76768033] text-slate-700 dark:text-slate-200 shadow-xs transition hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
-            >
+            <Button size="xs" variant="ghost" iconRight={open ? 'chevronUp' : 'chevronDown'} onClick={() => setOpen((current) => !current)} aria-expanded={open}>
               {open ? 'Hide' : 'Show'}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
 
-      {!summary ? (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          {canGenerate
-            ? 'No summary yet. Summarise the thread to see where it stands without reading it.'
-            : 'No summary yet.'}
-        </p>
-      ) : null}
-
       {summary && open ? (
-        <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 shadow-xs">
-          {summary.headline ? (
-            <p className="text-sm font-bold text-slate-900 dark:text-white">{summary.headline}</p>
-          ) : null}
+        <div className="anim-fade pb-1.5 pt-1">
+          {summary.headline ? <p className="text-body font-semibold text-fg [text-wrap:balance]">{summary.headline}</p> : null}
 
-          {summary.whatTheyAskedFor ? (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">What they asked for</p>
-              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 mt-0.5">{summary.whatTheyAskedFor}</p>
-            </div>
-          ) : null}
-
-          {summary.whereItStands ? (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Where it stands</p>
-              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 mt-0.5">{summary.whereItStands}</p>
-            </div>
-          ) : null}
-
-          {/* An empty list is a correct answer, not a gap - so nothing is rendered for it. */}
-          {summary.openQuestions.length > 0 ? (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Still open</p>
-              <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-sm text-slate-700 dark:text-slate-200">
-                {summary.openQuestions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {summary.suggestedNextStep ? (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Next step</p>
-              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 mt-0.5">{summary.suggestedNextStep}</p>
-            </div>
-          ) : null}
+          <dl className="mt-2 grid gap-x-6 gap-y-2.5 text-dense sm:grid-cols-2">
+            {summary.whatTheyAskedFor ? (
+              <div>
+                <dt className="text-meta font-medium text-fg-subtle">What they asked for</dt>
+                <dd className="mt-0.5 leading-relaxed text-fg">{summary.whatTheyAskedFor}</dd>
+              </div>
+            ) : null}
+            {summary.whereItStands ? (
+              <div>
+                <dt className="text-meta font-medium text-fg-subtle">Where it stands</dt>
+                <dd className="mt-0.5 leading-relaxed text-fg">{summary.whereItStands}</dd>
+              </div>
+            ) : null}
+            {/* An empty list is a correct answer, not a gap - so nothing is rendered for it. */}
+            {summary.openQuestions.length > 0 ? (
+              <div>
+                <dt className="text-meta font-medium text-fg-subtle">Still open</dt>
+                <dd className="mt-0.5">
+                  <ul className="space-y-0.5">
+                    {summary.openQuestions.map((question) => (
+                      <li key={question} className="flex gap-2 leading-relaxed text-fg">
+                        <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-caution" />
+                        {question}
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            ) : null}
+            {summary.suggestedNextStep ? (
+              <div>
+                <dt className="text-meta font-medium text-fg-subtle">Next step</dt>
+                <dd className="mt-0.5 flex gap-1.5 leading-relaxed text-fg">
+                  <Icon name="arrowRight" size={13} className="mt-[0.3em] shrink-0 text-brand" />
+                  {summary.suggestedNextStep}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
 
           {summary.stale ? (
-            <p className="text-xs font-medium text-amber-700">
-              {summary.currentMessageCount - (summary.messageCount ?? 0) > 0
-                ? `${summary.currentMessageCount - (summary.messageCount ?? 0)} newer message(s) are not in this summary.`
-                : 'Newer messages are not in this summary.'}
+            <p className="mt-2 text-meta font-medium text-caution">
+              {newer > 0 ? `${newer} newer message(s) are not in this summary.` : 'Newer messages are not in this summary.'}
             </p>
           ) : null}
         </div>
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs font-medium text-red-600">
+        <p role="alert" className="pb-1 text-meta font-medium text-negative">
           {error}
         </p>
       ) : null}

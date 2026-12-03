@@ -8,24 +8,22 @@ import { useAuth } from '../auth/AuthContext';
 import { useIsMobileViewport } from '../hooks/useMobileBackLayer';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
-import { findStageByKey, mergeStages } from '../lib/stages';
+import { mergeStages } from '../lib/stages';
 import { useRealtime } from '../realtime/RealtimeProvider';
 import { type AiResponseStatus, type EnquiryClass } from '../types/analytics';
 import AddLeadDialog from './AddLeadDialog';
-import EmptyState from './EmptyState';
 import ConversationFilters, { ConversationClassChip } from './inbox/ConversationFilters';
 import InboxFilters from './InboxFilters';
 import MobileAppBar from './mobile/MobileAppBar';
-import LeadScoreBadge from './LeadScoreBadge';
-import LeadTemperatureBadge from './LeadTemperatureBadge';
 import RelativeTime from './RelativeTime';
-import Spinner from './Spinner';
 import ChannelBadge from './ChannelBadge';
-import StageBadge from './StageBadge';
 import ToggleSwitch from './ToggleSwitch';
-import { type AuthValue, type ConversationSummary, errorMessage, type RealtimeValue, type StageOption, type Tag } from './types';
-import UnreadBadge from './UnreadBadge';
-import { Avatar } from './ui/Motion';
+import { type AuthValue, type Conversation, type ConversationSummary, errorMessage, type RealtimeValue, type StageOption, type Tag } from './types';
+import { describeStage } from '../crm/leads/model';
+import { LeadAvatar, ScoreChip, UnreadBadge } from '../crm/leads/parts';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { EmptyState, IconButton, Skeleton } from '../crm/ui/primitives';
 
 const POLL_INTERVAL_MS = 60000;
 
@@ -278,8 +276,10 @@ const ConversationList = ({ selectedId, onSelect, initialFilters, channel, onCha
 
   // Width is the shell's decision now - full bleed on a phone, a fixed rail from lg - so this no
   // longer pins itself to max-w-sm and eats half a laptop viewport.
+  const channelLabel = channel === 'instagram' ? 'Instagram' : 'WhatsApp';
+
   return (
-    <aside className="flex h-full w-full flex-col border-r border-slate-200/80 bg-white">
+    <aside className="crm flex h-full w-full flex-col bg-surface" aria-label="Conversations">
       {isMobile ? (
         <>
           <MobileAppBar
@@ -289,182 +289,137 @@ const ConversationList = ({ selectedId, onSelect, initialFilters, channel, onCha
             actions={
               <>
                 {canAddLead ? (
-                  <button
-                    type="button"
-                    onClick={() => setAddingLead(true)}
-                    aria-label="Add a lead"
-                    className="m-appbar-action"
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" className="h-5 w-5" fill="none">
-                      <path
-                        d="M10 4.5v11M4.5 10h11"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                  <button type="button" onClick={() => setAddingLead(true)} aria-label="Add a lead" className="m-appbar-action">
+                    <Icon name="plus" size={20} />
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={refresh}
-                  aria-label="Refresh the list"
-                  className="m-appbar-action"
-                >
-                  <svg viewBox="0 0 20 20" aria-hidden="true" className="h-5 w-5" fill="none">
-                    <path
-                      d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V7h-3.5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                <button type="button" onClick={refresh} aria-label="Refresh the list" className="m-appbar-action">
+                  <Icon name="refresh" size={19} />
                 </button>
               </>
             }
           />
 
-          {/* SEARCH FILTERS WHAT IS ALREADY LOADED, and says so. The conversations endpoint
-              takes stage and tags but no query, and inventing a server parameter would be an
-              API change. Narrowing the page in the hand is still the thing you want nine times
-              out of ten - finding the lead you were just reading - so it is offered, labelled
-              honestly, and the count above shows how much of the list it is matching. */}
-          <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
+          {/* SEARCH FILTERS WHAT IS ALREADY LOADED, and says so. The conversations endpoint takes
+              no free-text query here, and inventing one would be an API change. Narrowing the page
+              in hand is still what you want nine times out of ten - finding the lead you were just
+              reading - so it is offered, labelled honestly, with the count in the bar above. */}
+          <div className="flex items-center gap-2 border-b border-line px-3 py-2">
             <div className="relative min-w-0 flex-1">
-              <svg
-                viewBox="0 0 20 20"
-                aria-hidden="true"
-                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                fill="none"
-              >
-                <circle cx="9" cy="9" r="5.25" stroke="currentColor" strokeWidth="1.6" />
-                <path
-                  d="m13 13 3.5 3.5"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-subtle" />
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search loaded leads…"
                 aria-label="Search the leads already loaded"
-                className="h-10 w-full rounded-lg border border-hairline bg-panel pl-8 pr-3 text-sm text-bone placeholder:text-muted focus:border-key/50 focus:outline-none"
+                className="h-10 w-full rounded-ctl border border-line bg-surface-sunken pl-8 pr-3 text-dense text-fg placeholder:text-fg-subtle"
               />
             </div>
             <button
               type="button"
               onClick={() => setFiltersOpen((open) => !open)}
               aria-expanded={filtersOpen}
-              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-                hasFilters ? 'border-key/50 text-key' : 'border-hairline text-bone-dim'
-              }`}
+              className={cx('flex h-10 shrink-0 items-center gap-1.5 rounded-ctl border px-3 text-dense font-medium',
+                hasFilters ? 'border-brand/40 bg-brand-soft text-brand-fg' : 'border-line text-fg-muted')}
             >
               Filters
               {activeFilterCount > 0 ? (
-                <span className="rounded-full bg-key px-1.5 font-mono text-[0.625rem] text-ink">
-                  {activeFilterCount}
-                </span>
+                <span className="tnum grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-solid px-1 text-[10.5px] text-fg-on-solid">{activeFilterCount}</span>
               ) : null}
             </button>
           </div>
         </>
       ) : (
-        <header className="flex items-center justify-between border-b border-slate-200/80 bg-white px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">Conversations</h2>
-            <output className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-slate-600">
-              {conversations.length}
-            </output>
-          </div>
-          <div className="flex items-center gap-2">
-            {canAddLead ? (
-              <button
-                type="button"
-                onClick={() => setAddingLead(true)}
-                className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
-              >
-                + Lead
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={refresh}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900"
-            >
-              Refresh
-            </button>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-2">
+          {onChannelChange ? (
+            <div role="group" aria-label="Inbox channel" className="grid min-w-0 flex-1 grid-cols-2 rounded-[7px] bg-surface-sunken p-0.5 ring-1 ring-inset ring-line">
+              {(['whatsapp', 'instagram'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={channel === option}
+                  onClick={() => onChannelChange(option)}
+                  className={cx('inline-flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-[5px] px-1.5 text-dense transition-[background-color,color,box-shadow] duration-150',
+                    channel === option ? 'bg-surface font-medium text-fg shadow-[var(--shadow-1),0_0_0_1px_var(--line)]' : 'text-fg-muted hover:text-fg')}
+                >
+                  <Icon name={option} size={14} className={channel === option ? (option === 'whatsapp' ? 'text-wa' : 'text-ig') : ''} />
+                  {option === 'whatsapp' ? 'WhatsApp' : 'Instagram'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <h2 className="flex items-center gap-1.5 text-dense font-semibold text-fg">
+              <Icon name="whatsapp" size={15} className="text-wa" /> {channelLabel}
+            </h2>
+          )}
+          <output className="tnum text-meta text-fg-subtle" aria-label="Conversation count">{conversations.length}</output>
+          <div className="flex shrink-0 items-center">
+            {canAddLead ? <IconButton icon="userPlus" label="Add a lead" size="sm" onClick={() => setAddingLead(true)} /> : null}
+            <IconButton icon="refresh" label="Refresh the list" size="sm" onClick={refresh} />
           </div>
         </header>
       )}
 
-      {onChannelChange && (
-        <div role="group" aria-label="Inbox channel" className="grid shrink-0 grid-cols-2 gap-2 border-b border-hairline p-3">
+      {isMobile && onChannelChange ? (
+        <div role="group" aria-label="Inbox channel" className="grid shrink-0 grid-cols-2 gap-1 border-b border-line p-2">
           {(['whatsapp', 'instagram'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={channel === option}
-              onClick={() => onChannelChange(option)}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold ${
-                channel === option
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
-              }`}
-            >
-              {option === 'whatsapp' ? 'WhatsApp' : 'Instagram'}
+            <button key={option} type="button" aria-pressed={channel === option} onClick={() => onChannelChange(option)}
+              className={cx('inline-flex h-9 items-center justify-center gap-1.5 rounded-ctl text-dense font-medium',
+                channel === option ? 'bg-brand-soft text-brand-fg' : 'text-fg-muted')}>
+              <Icon name={option} size={15} /> {option === 'whatsapp' ? 'WhatsApp' : 'Instagram'}
             </button>
           ))}
         </div>
-      )}
+      ) : null}
 
-      {channel !== 'instagram' && <section aria-label="Owner Assistant" className="shrink-0 border-b border-hairline p-3">
-        <button
-          type="button"
-          aria-label="Open Owner Assistant"
-          aria-current={Boolean(ownerAssistant && selectedId === ownerAssistant.id)}
-          disabled={!ownerAssistant && !assistantError}
-          onClick={() => ownerAssistant ? onSelect(ownerAssistant.id) : loadAssistant()}
-          className="lead-list-row flex w-full items-center gap-3 rounded-xl border border-hairline px-3 py-3 text-left transition-colors"
-        >
-          <span aria-hidden="true" className="chip chip-key flex h-9 w-9 shrink-0 items-center justify-center p-0">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-5 w-5">
-              <rect x="4" y="8" width="16" height="12" rx="3" />
-              <path d="M12 4v4M8 13h.01M16 13h.01M9 17h6" strokeLinecap="round" />
-            </svg>
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="lead-list-title block text-sm font-semibold">Owner Assistant</span>
-            <span className="lead-list-preview block truncate text-xs leading-relaxed">
-              {ownerAssistant ? 'Updates and reminders' : assistantError ? 'Could not load. Click to retry.' : assistantLoading ? 'Loading assistant...' : 'No assistant messages yet'}
+      {channel !== 'instagram' ? (
+        <section aria-label="Owner Assistant" className="shrink-0 border-b border-line p-1.5">
+          <button
+            type="button"
+            aria-label="Open Owner Assistant"
+            aria-current={Boolean(ownerAssistant && selectedId === ownerAssistant.id)}
+            disabled={!ownerAssistant && !assistantError}
+            onClick={() => (ownerAssistant ? onSelect(ownerAssistant.id) : loadAssistant())}
+            className="flex w-full items-center gap-3 rounded-card px-2 py-2 text-left transition-colors duration-100 hover:bg-surface-hover disabled:cursor-default disabled:hover:bg-transparent aria-[current=true]:bg-brand-soft"
+          >
+            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-ai-soft text-ai">
+              <Icon name="bot" size={18} />
             </span>
-          </span>
-          <UnreadBadge count={ownerAssistant?.unreadCount ?? 0} />
-          <span aria-hidden="true" className="lead-list-meta text-lg">&rsaquo;</span>
-        </button>
-      </section>}
+            <span className="min-w-0 flex-1">
+              <span className="block text-dense font-medium text-fg">Owner Assistant</span>
+              <span className={cx('block truncate text-meta', assistantError ? 'text-negative' : 'text-fg-subtle')}>
+                {ownerAssistant
+                  ? 'Updates and reminders'
+                  : assistantError
+                    ? 'Could not load. Click to retry.'
+                    : assistantLoading
+                      ? 'Loading assistant...'
+                      : 'No assistant messages yet'}
+              </span>
+            </span>
+            <UnreadBadge count={ownerAssistant?.unreadCount ?? 0} />
+            <Icon name="chevronRight" size={14} className="text-fg-subtle" />
+          </button>
+        </section>
+      ) : null}
 
       {addingLead ? (
         <AddLeadDialog
           onClose={() => setAddingLead(false)}
           onCreated={(conversationId) => {
             setAddingLead(false);
-            // Refetch before selecting: a lead added by hand is not in this list yet, and opening
-            // a thread the list has never heard of leaves the row unhighlighted behind it.
             load();
             onSelect(conversationId);
           }}
         />
       ) : null}
 
-      {/* On a phone the two selects are folded away behind the Filters button: they are set
-          once and then take a permanent row away from the leads. On desktop they stay visible,
-          exactly as before. */}
+      {/* FILTERS: always visible on a desktop, where they are one compact row; folded behind the
+          Filters button on a phone, where a permanent filter block costs more leads than it finds.
+          All of them run on the server and combine (AND). */}
       {!isMobile || filtersOpen ? (
-        <>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
           <InboxFilters
             stages={stages}
             tags={tags}
@@ -473,8 +428,6 @@ const ConversationList = ({ selectedId, onSelect, initialFilters, channel, onCha
             onStageChange={setStageFilter}
             onTagsChange={setTagFilterIds}
           />
-          {/* Folded into the same disclosure rather than given a bar of their own: on a 360px
-              screen a second always-visible filter row costs more leads than it finds. */}
           <ConversationFilters
             enquiryClass={enquiryClassFilter}
             aiStatus={aiStatusFilter}
@@ -483,133 +436,95 @@ const ConversationList = ({ selectedId, onSelect, initialFilters, channel, onCha
             onAiStatusChange={setAiStatusFilter}
             onNeedsAttentionChange={setNeedsAttentionFilter}
           />
-        </>
+        </div>
       ) : null}
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain">
-        <PullToRefreshIndicator
-          distance={pull.pullDistance}
-          armed={pull.armed}
-          refreshing={pull.refreshing}
-        />
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <PullToRefreshIndicator distance={pull.pullDistance} armed={pull.armed} refreshing={pull.refreshing} />
 
         {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading conversations…" />
+          <div className="divide-y divide-line" role="status" aria-label="Loading conversations…">
+            {Array.from({ length: 7 }, (_, index) => (
+              <div key={index} className="flex gap-3 px-3 py-3" style={{ opacity: 1 - index * 0.11 }}>
+                <Skeleton className="h-9 w-9 rounded-full" />
+                <div className="flex-1 space-y-1.5 pt-0.5">
+                  <Skeleton className="h-3 w-2/5 rounded" />
+                  <Skeleton className="h-2.5 w-4/5 rounded" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : null}
 
         {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
+          <p role="alert" className="m-3 rounded-card bg-negative-soft px-3 py-2 text-dense text-negative">
             {error}
           </p>
         ) : null}
 
-        {/* A search that matches nothing is a DIFFERENT state from an empty inbox, and saying
-            so is the difference between "try another word" and "nothing has come in". */}
+        {/* Two empties, worded apart: nothing in the loaded page matches the phone's search, versus
+            nothing came back at all. "Try another word" and "nothing has come in" differ. */}
         {!loading && !error && conversations.length > 0 && visible.length === 0 ? (
-          <EmptyState
-            title="No leads match that search"
-            description={`Nothing in the ${conversations.length} loaded leads matches “${query.trim()}”. Older leads are not searched.`}
-          />
+          <EmptyState icon="search" compact title="No leads match that search"
+            body={`Nothing in the ${conversations.length} loaded leads matches “${query.trim()}”. Older leads are not searched.`} />
         ) : null}
 
         {!loading && !error && conversations.length === 0 ? (
-          <EmptyState
+          <EmptyState icon={hasFilters ? 'filter' : 'inbox'} compact
             title={hasFilters ? 'No matching conversations' : 'No conversations yet'}
-            description={
-              hasFilters
-                ? 'No lead matches every filter. Try removing one.'
-                : 'Inbound messages will appear here.'
-            }
-          />
+            body={hasFilters ? 'No lead matches every filter. Try removing one.' : 'Inbound messages will appear here.'} />
         ) : null}
 
-        <ul className="divide-y divide-slate-100">
+        <ul className="py-1">
           {visible.map((conversation) => {
             const isSelected = conversation.id === selectedId;
+            const stage = describeStage(stages, conversation.stage);
+            const unread = (conversation.unreadCount ?? 0) > 0;
+            const showScore = conversation.leadScoreBand === 'hot' || conversation.leadScoreBand === 'warm';
 
             return (
-              // The toggle is a sibling of the row button, never a child: a button inside a button
-              // is invalid HTML, and assistive tech reports the inner control unreliably or not at
-              // all. `group` moves up here so the sprocket still lights on row hover.
-              <li key={conversation.id} className="group relative">
+              <li key={conversation.id} className="relative px-1.5">
                 <button
                   type="button"
                   onClick={() => onSelect(conversation.id)}
                   aria-current={isSelected}
-                  className="lead-list-row relative flex w-full flex-col gap-2 px-4 py-3.5 text-left transition-colors duration-150"
+                  className={cx('flex w-full gap-3 rounded-card px-2 py-2.5 text-left transition-colors duration-100',
+                    isSelected ? 'bg-brand-soft' : 'hover:bg-surface-hover')}
                 >
-                  {/* The sprocket: active blue marker down the left edge */}
-                  <span
-                    aria-hidden="true"
-                    className={`absolute inset-y-0 left-0 w-1 transition-all ${
-                      isSelected
-                        ? 'bg-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.5)]'
-                        : 'bg-transparent group-hover:bg-slate-300'
-                    }`}
-                  />
-
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar name={conversation.displayName} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span
-                            className="lead-list-title truncate text-sm font-semibold"
-                          >
-                            {conversation.displayName}
-                          </span>
-                        </span>
-                        <RelativeTime
-                          value={conversation.lastMessageAt}
-                          className="lead-list-meta shrink-0 text-xs font-medium"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <span className="lead-list-preview truncate text-sm leading-snug">
-                          {conversation.lastMessagePreview ?? 'No messages yet'}
-                        </span>
-                        <UnreadBadge count={conversation.unreadCount} />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 pl-11 pr-[4.5rem]">
-                    {/* First in the row, because which surface a thread arrived on changes how
-                        staff may reply to it - Instagram has a hard 24-hour window with no
-                        template to reopen it. Renders nothing for WhatsApp. */}
-                    <ChannelBadge channel={conversation.channel} />
-                    <StageBadge
-                      stage={conversation.stage}
-                      label={findStageByKey(stages, conversation.stage)?.label}
-                      color={findStageByKey(stages, conversation.stage)?.color}
-                    />
-                    {/* How warm the lead is: have they written, and how recently. */}
-                    <LeadTemperatureBadge temperature={conversation.leadTemperature} />
-                    {/* Intent score pill */}
-                    {conversation.leadScoreBand === 'hot' ||
-                    conversation.leadScoreBand === 'warm' ? (
-                      <LeadScoreBadge
-                        band={conversation.leadScoreBand}
-                        score={conversation.leadScore}
+                  <LeadAvatar lead={conversation as Conversation} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className={cx('min-w-0 flex-1 truncate text-dense text-fg', unread ? 'font-semibold' : 'font-medium')}>
+                        {conversation.displayName}
+                      </span>
+                      <RelativeTime value={conversation.lastMessageAt} className={cx('shrink-0 text-caption tnum', unread ? 'font-medium text-brand' : 'text-fg-subtle')} />
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-2">
+                      <span className={cx('min-w-0 flex-1 truncate text-meta', unread ? 'text-fg' : 'text-fg-muted')}>
+                        {conversation.lastMessagePreview ?? 'No messages yet'}
+                      </span>
+                      <UnreadBadge count={conversation.unreadCount ?? 0} />
+                    </span>
+                    <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-14">
+                      <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
+                        <span className="h-2 w-2 rounded-[3px]" style={{ background: stage.color }} aria-hidden="true" />
+                        {stage.label}
+                      </span>
+                      {/* Hot and warm only: a row of "low intent" tags tells the owner nothing. */}
+                      {showScore ? <ScoreChip lead={conversation as Conversation} /> : null}
+                      <ConversationClassChip
+                        enquiryClass={conversation.enquiryClass}
+                        aiResponseStatus={conversation.aiResponseStatus}
+                        needsAttention={conversation.needsAttention}
                       />
-                    ) : null}
-                    {/* Classification chip */}
-                    <ConversationClassChip
-                      enquiryClass={conversation.enquiryClass}
-                      aiResponseStatus={conversation.aiResponseStatus}
-                      needsAttention={conversation.needsAttention}
-                    />
-                  </div>
+                      {/* Instagram's hard 24-hour window, on the row; renders nothing for WhatsApp. */}
+                      <ChannelBadge channel={conversation.channel} />
+                    </span>
+                  </span>
                 </button>
 
-                {/* The AI's off switch for this one lead */}
-                <span className="absolute bottom-3 right-4 flex items-center gap-1.5">
-                  <span className="lead-list-meta text-xs font-semibold">
-                    AI
-                  </span>
+                <span className="absolute bottom-2.5 right-3.5 flex items-center gap-1.5">
+                  <span className={cx('text-caption font-medium', automationFor(conversation) ? 'text-ai' : 'text-fg-subtle')} aria-hidden="true">AI</span>
                   <ToggleSwitch
                     size="sm"
                     checked={automationFor(conversation)}

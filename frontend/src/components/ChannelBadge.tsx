@@ -19,7 +19,7 @@ const ChannelBadge = ({ channel }: { channel?: ConversationChannel | null }) => 
 
   return (
     <span
-      className="rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-300"
+      className="inline-flex h-5 items-center rounded-[5px] bg-ig-soft px-1.5 text-caption font-medium text-ig"
       title="This conversation arrived as an Instagram DM"
     >
       Instagram

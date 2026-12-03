@@ -18,11 +18,10 @@ import { useFeature } from '../lib/features';
 import { useIsMobileViewport, useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
-import { findStageByKey, mergeStages } from '../lib/stages';
+import { mergeStages } from '../lib/stages';
 import { useRealtime } from '../realtime/RealtimeProvider';
 import { type MessageTemplate } from '../types';
 import ConversationSummaryPanel from './ConversationSummaryPanel';
-import EmptyState from './EmptyState';
 import LeadPanel from './lead/LeadPanel';
 import MessageTemplatesDialog from './MessageTemplatesDialog';
 import ReplySuggestionDialog from './ReplySuggestionDialog';
@@ -30,10 +29,11 @@ import MobileAppBar from './mobile/MobileAppBar';
 import MessageComposer from './MessageComposer';
 import WhatsAppTemplateDialog from './WhatsAppTemplateDialog';
 import MessageThread from './MessageThread';
-import Spinner from './Spinner';
 import StarredMessagesDialog from './StarredMessagesDialog';
-import StageBadge from './StageBadge';
-import { Avatar } from './ui/Motion';
+import { describeStage, isWaiting } from '../crm/leads/model';
+import { Icon } from '../crm/ui/icons';
+import { AiChip, LeadAvatar, WaitingChip } from '../crm/leads/parts';
+import { Button, EmptyState, ErrorState, IconButton, Spinner } from '../crm/ui/primitives';
 import {
   type AuthValue,
   type ConversationDetail,
@@ -67,7 +67,7 @@ const mergeDesc = (existing: Message[], incoming: Message[]): Message[] => {
 const isWideViewport = (): boolean =>
   typeof window !== 'undefined' &&
   typeof window.matchMedia === 'function' &&
-  window.matchMedia('(min-width: 1280px)').matches;
+  window.matchMedia('(min-width: 1500px)').matches;
 
 type Props = {
   conversationId: string;
@@ -464,18 +464,16 @@ const ConversationView = ({
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-slate-100">
-        <Spinner label="Loading conversation…" />
+      <div className="crm flex flex-1 items-center justify-center bg-canvas">
+        <span role="status" className="inline-flex items-center gap-2 text-dense text-fg-muted"><Spinner size={16} /> Loading conversation…</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-slate-100">
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
+      <div className="crm flex flex-1 items-center justify-center bg-canvas p-6">
+        <div className="w-full max-w-md"><ErrorState message={error} /></div>
       </div>
     );
   }
@@ -484,10 +482,11 @@ const ConversationView = ({
   const effectiveStage = stageOverride ?? conversation?.stage;
   const contactId = detail?.contact?.id ?? null;
   const whatsappAccount = detail?.whatsappAccount ?? null;
+  const stageInfo = describeStage(stages, effectiveStage);
 
   return (
     <div
-      className={`flex min-w-0 flex-1 animate-fade-in lg:overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-black/5 lg:bg-white lg:shadow-[0_6px_24px_-10px_rgba(0,0,0,0.12)] dark:lg:border-white/10 dark:lg:bg-slate-900 ${isSwiping ? 'select-none pointer-events-none' : ''}`}
+      className={`crm flex min-w-0 flex-1 bg-surface anim-fade lg:overflow-hidden ${isSwiping ? 'select-none pointer-events-none' : ''}`}
       style={swipeStyle}
     >
       {/* Below xl the thread and the lead panel take turns rather than splitting the width; the
@@ -510,78 +509,67 @@ const ConversationView = ({
             }
             actions={
               <>
-                <StageBadge
-                  stage={effectiveStage}
-                  label={findStageByKey(stages, effectiveStage)?.label}
-                  color={findStageByKey(stages, effectiveStage)?.color}
-                />
+                {effectiveStage ? (
+                  <span className="inline-flex h-6 max-w-[7.5rem] items-center gap-1.5 rounded-[6px] border border-line px-2 text-meta font-medium text-fg-muted">
+                    <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: stageInfo.color }} />
+                    <span className="truncate">{stageInfo.label}</span>
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setDetailsOpen(true)}
                   aria-label={`Lead details for ${conversation?.displayName ?? 'this lead'}`}
                   className="m-appbar-action"
                 >
-                  <svg viewBox="0 0 20 20" aria-hidden="true" className="h-5 w-5" fill="none">
-                    <circle cx="10" cy="6.75" r="3" stroke="currentColor" strokeWidth="1.6" />
-                    <path
-                      d="M4 16.25c0-2.9 2.7-4.5 6-4.5s6 1.6 6 4.5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <Icon name="user" size={19} />
                 </button>
               </>
             }
           />
         ) : (
-          <header className="flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 px-5 py-3.5 shadow-xs">
-            <div className="flex min-w-0 items-center gap-3">
-              {onBack ? (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 lg:hidden"
-                >
-                  ← Inbox
-                </button>
-              ) : null}
-              {conversation ? (
-                <Avatar
-                  name={conversation.displayName}
-                  size="md"
-                  status={conversation.aiAutomationEnabled ? 'ai' : 'active'}
-                />
-              ) : null}
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-bold text-slate-900 dark:text-white">
-                  {conversation?.displayName}
-                </h2>
-                <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  <span className="truncate font-mono">{conversation?.leadId}</span>
-                  {whatsappAccount ? (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate font-medium text-blue-600 dark:text-blue-400">via {whatsappAccount.name}</span>
-                    </>
-                  ) : null}
-                </p>
-              </div>
+          <header className="@container flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 lg:px-4">
+            {onBack ? (
+              <IconButton icon="arrowLeft" label="Back to inbox" size="sm" onClick={onBack} className="lg:hidden" />
+            ) : null}
+            {conversation ? <LeadAvatar lead={conversation} size={34} /> : null}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-body font-semibold leading-tight text-fg">{conversation?.displayName}</h2>
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-meta text-fg-subtle">
+                <span className="tnum truncate">{conversation?.leadId}</span>
+                {whatsappAccount ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">via {whatsappAccount.name}</span>
+                  </>
+                ) : null}
+              </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2.5">
-              <StageBadge
-                stage={effectiveStage}
-                label={findStageByKey(stages, effectiveStage)?.label}
-                color={findStageByKey(stages, effectiveStage)?.color}
-              />
-              <button
-                type="button"
+            <div className="flex shrink-0 items-center gap-2">
+              {conversation ? (
+                // One status, not two: "waiting 55m" already says the AI owes a reply.
+                <span className="hidden items-center @min-[620px]:inline-flex">
+                  {isWaiting(conversation) ? <WaitingChip lead={conversation} /> : <AiChip lead={conversation} />}
+                </span>
+              ) : null}
+              {effectiveStage ? (
+                <span className="hidden h-6 items-center gap-1.5 rounded-[6px] border border-line px-2 text-meta font-medium text-fg-muted @min-[440px]:inline-flex">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-[3px]" style={{ background: stageInfo.color }} />
+                  {stageInfo.label}
+                </span>
+              ) : null}
+              <Button
+                size="sm"
+                variant={detailsOpen ? 'quiet' : 'secondary'}
+                icon="panelRight"
                 onClick={() => setDetailsOpen((open) => !open)}
                 aria-pressed={detailsOpen}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                title={detailsOpen ? 'Hide details' : 'Details'}
+                className={detailsOpen ? 'bg-surface-active' : ''}
               >
-                {detailsOpen ? 'Hide details' : 'Details'}
-              </button>
+                {/* The words fold away when the thread is squeezed between the list and the
+                    details panel; the button keeps its name for assistive tech and tests. */}
+                <span className="sr-only @min-[520px]:not-sr-only">{detailsOpen ? 'Hide details' : 'Details'}</span>
+              </Button>
             </div>
           </header>
         )}
@@ -589,8 +577,8 @@ const ConversationView = ({
         <ConversationSummaryPanel key={conversationId} conversationId={conversationId} />
 
         {orderedMessages.length === 0 ? (
-          <div className="flex-1 bg-slate-100/60 dark:bg-[#0b0f19]">
-            <EmptyState title="No messages yet" description="Send the first message below." />
+          <div className="flex flex-1 items-center justify-center bg-canvas">
+            <EmptyState icon="message" title="No messages yet" body="Send the first message below." />
           </div>
         ) : (
           <MessageThread

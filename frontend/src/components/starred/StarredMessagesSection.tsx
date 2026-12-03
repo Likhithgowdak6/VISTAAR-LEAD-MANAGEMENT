@@ -9,6 +9,10 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { type StarredMessage } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
+import { TOUCH } from '../../crm/dialogs-extras/styles';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Input, Skeleton, Textarea } from '../../crm/ui/primitives';
 
 /**
  * One user's saved replies: create, search, edit, delete, and insert into the composer.
@@ -205,79 +209,95 @@ const StarredMessagesSection = ({ onUse, onChanged }: Props) => {
   };
 
   return (
-    <div className="space-y-4">
-      <form onSubmit={handleCreate} aria-label="Save a new message" className="space-y-2">
-        <input
+    <div className="grid gap-4">
+      <form
+        onSubmit={handleCreate}
+        aria-label="Save a new message"
+        className="grid gap-2 rounded-card border border-line bg-surface-sunken p-3"
+      >
+        <Input
           aria-label="Title"
           value={draft.title}
           onChange={(event) => setDraft((previous) => ({ ...previous, title: event.target.value }))}
           placeholder="Title, e.g. Drone coverage"
           maxLength={120}
-          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+          className={TOUCH}
         />
-        <textarea
+        <Textarea
           aria-label="Message"
           value={draft.body}
           onChange={(event) => setDraft((previous) => ({ ...previous, body: event.target.value }))}
           placeholder="The message you want to reuse…"
           rows={3}
           maxLength={4000}
-          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+          className="resize-y"
         />
-        <button
-          type="submit"
-          disabled={!canCreate}
-          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {creating ? 'Saving…' : 'Save message'}
-        </button>
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" size="sm" icon="star" disabled={!canCreate} className={TOUCH}>
+            {creating ? 'Saving…' : 'Save message'}
+          </Button>
+        </div>
       </form>
 
-      <div>
-        <input
-          type="search"
-          aria-label="Search starred messages"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search saved messages…"
-          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-        />
-      </div>
+      <Input
+        icon="search"
+        type="search"
+        aria-label="Search starred messages"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search saved messages…"
+        className={TOUCH}
+      />
 
       {error ? (
-        <p role="alert" className="text-xs text-red-600">
+        <p role="alert" className="flex items-start gap-2 rounded-card bg-negative-soft px-3 py-2 text-dense text-fg">
+          <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0 text-negative" />
           {error}
         </p>
       ) : null}
 
       {loading ? (
-        <p className="text-xs text-slate-500">Loading…</p>
+        <div role="status">
+          <span className="sr-only">Loading…</span>
+          <ul aria-hidden="true" className="divide-y divide-line rounded-card border border-line">
+            {[0, 1, 2].map((row) => (
+              <li key={row} className="grid gap-2 px-3 py-3">
+                <Skeleton className="h-3.5 w-1/3" />
+                <Skeleton className="h-3 w-11/12" />
+                <Skeleton className="h-3 w-2/3" />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : error ? (
         // Deliberately NOT the empty state. A failed load with "No saved messages yet" under
         // it tells the user their saved replies are gone, which is both alarming and false.
         null
       ) : items.length === 0 ? (
-        <p className="text-xs text-slate-500">
-          {debouncedSearch === ''
-            ? 'No saved messages yet. Star one in a chat, or write one above.'
-            : 'Nothing matches that search.'}
-        </p>
+        <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line-strong px-4 py-8 text-center">
+          <Icon name={debouncedSearch === '' ? 'star' : 'search'} size={18} className="text-fg-subtle" />
+          <p className="max-w-xs text-dense text-fg-muted">
+            {debouncedSearch === ''
+              ? 'No saved messages yet. Star one in a chat, or write one above.'
+              : 'Nothing matches that search.'}
+          </p>
+        </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           {items.map((item) => (
-            <li key={item.id} className="rounded-xl border border-slate-200 p-2.5">
+            <li key={item.id} className="px-3 py-2.5">
               {editingId === item.id ? (
-                <div className="space-y-2">
-                  <input
+                <div className="grid gap-2">
+                  <Input
                     aria-label={`Edit title for ${item.title}`}
                     value={editDraft.title}
                     onChange={(event) =>
                       setEditDraft((previous) => ({ ...previous, title: event.target.value }))
                     }
                     maxLength={120}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+                    className={TOUCH}
                   />
-                  <textarea
+                  <Textarea
                     aria-label={`Edit message for ${item.title}`}
                     value={editDraft.body}
                     onChange={(event) =>
@@ -285,64 +305,74 @@ const StarredMessagesSection = ({ onUse, onChanged }: Props) => {
                     }
                     rows={3}
                     maxLength={4000}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+                    className="resize-y"
                   />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveEdit(item.id)}
-                      disabled={savingId === item.id}
-                      className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      {savingId === item.id ? 'Saving…' : 'Save'}
-                    </button>
-                    <button
-                      type="button"
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
                       onClick={() => setEditingId(null)}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className={TOUCH}
                     >
                       Cancel
-                    </button>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => void handleSaveEdit(item.id)}
+                      disabled={savingId === item.id}
+                      className={TOUCH}
+                    >
+                      {savingId === item.id ? 'Saving…' : 'Save'}
+                    </Button>
                   </div>
                 </div>
               ) : (
-                <>
-                  <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                  {/* Clamped: a saved quote can run to several hundred characters, and the list
-                      is for choosing between them, not reading them. */}
-                  <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-xs text-slate-600">
-                    {item.body}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-dense font-medium text-fg">{item.title}</p>
+                    {/* Clamped: a saved quote can run to several hundred characters, and the list
+                        is for choosing between them, not reading them. */}
+                    <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-dense text-fg-muted">
+                      {item.body}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1">
                     {onUse ? (
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="reply"
                         onClick={() => onUse(item.body)}
-                        className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white"
+                        className={TOUCH}
                       >
                         Use
-                      </button>
+                      </Button>
                     ) : null}
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="pencil"
                       onClick={() => {
                         setEditingId(item.id);
                         setEditDraft({ title: item.title, body: item.body });
                       }}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className={TOUCH}
                     >
                       Edit
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="trash"
                       onClick={() => void handleDelete(item)}
                       disabled={savingId === item.id}
-                      className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      className={cx('hover:bg-negative-soft hover:text-negative', TOUCH)}
                     >
                       Delete
-                    </button>
+                    </Button>
                   </div>
-                </>
+                </div>
               )}
             </li>
           ))}
@@ -351,13 +381,11 @@ const StarredMessagesSection = ({ onUse, onChanged }: Props) => {
 
       {/* Kept so a failed load has a way back that is not "close and reopen". */}
       {error && !loading ? (
-        <button
-          type="button"
-          onClick={reload}
-          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Try again
-        </button>
+        <div>
+          <Button size="sm" variant="secondary" icon="refresh" onClick={reload} className={TOUCH}>
+            Try again
+          </Button>
+        </div>
       ) : null}
     </div>
   );

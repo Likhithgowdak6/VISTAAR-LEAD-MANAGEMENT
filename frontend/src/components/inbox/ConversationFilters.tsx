@@ -188,61 +188,54 @@ const ConversationFilters = ({
     onNeedsAttentionChange(false);
   };
 
+  // Renders into the inbox's shared filter row, beside the stage and tag chips. On a phone that
+  // row lives inside the collapsible Filters area, so these cost nothing until asked for.
   return (
-    // Lives inside whatever the parent decided is visible - on a narrow screen that is the
-    // collapsible Filters area, so these two selects cost nothing until they are asked for.
-    <div className="space-y-2 border-b border-hairline px-4 py-2">
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <select
-          aria-label="Filter by enquiry type"
-          value={enquiryClass ?? ''}
-          onChange={(event) =>
-            onEnquiryClassChange((event.target.value || null) as EnquiryClass | null)
-          }
-          className="select-compact h-10 min-w-0 w-full truncate rounded-xl border border-hairline bg-panel pl-3 pr-7 text-sm text-bone focus:border-key/50 focus:outline-none sm:w-auto sm:flex-1"
-        >
-          <option value="">All enquiry types</option>
-          {ENQUIRY_CLASS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value} title={option.definition}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+    <>
+      <select
+        aria-label="Filter by enquiry type"
+        value={enquiryClass ?? ''}
+        data-active={Boolean(enquiryClass)}
+        onChange={(event) => onEnquiryClassChange((event.target.value || null) as EnquiryClass | null)}
+        className="crm-chip-select"
+      >
+        <option value="">Any type</option>
+        {ENQUIRY_CLASS_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value} title={option.definition}>
+            {option.label}
+          </option>
+        ))}
+      </select>
 
-        <select
-          aria-label="Filter by AI response"
-          value={aiStatus ?? ''}
-          onChange={(event) =>
-            onAiStatusChange((event.target.value || null) as AiResponseStatus | null)
-          }
-          className="select-compact h-10 min-w-0 w-full truncate rounded-xl border border-hairline bg-panel pl-3 pr-7 text-sm text-bone focus:border-key/50 focus:outline-none sm:w-auto sm:flex-1"
-        >
-          <option value="">Any AI response</option>
-          {AI_STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value} title={option.definition}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+      <select
+        aria-label="Filter by AI response"
+        value={aiStatus ?? ''}
+        data-active={Boolean(aiStatus)}
+        onChange={(event) => onAiStatusChange((event.target.value || null) as AiResponseStatus | null)}
+        className="crm-chip-select"
+      >
+        <option value="">Any AI status</option>
+        {AI_STATUS_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value} title={option.definition}>
+            {option.label}
+          </option>
+        ))}
+      </select>
 
-        {/* A third question, not a third value of either select, so it is a toggle beside them. */}
-        <button
-          type="button"
-          aria-pressed={needsAttention}
-          title={NEEDS_ATTENTION_DEFINITION}
-          onClick={() => onNeedsAttentionChange(!needsAttention)}
-          className={`col-span-2 h-9 justify-self-start shrink-0 rounded-full border px-3.5 text-[0.8125rem] font-semibold transition-colors ${
-            needsAttention
-              ? 'border-key/40 bg-key/10 text-key'
-              : 'border-hairline text-bone-dim hover:border-key/40 hover:text-key'
-          }`}
-        >
-          Needs attention
-        </button>
-      </div>
+      {/* A third question, not a third value of either select, so it is a toggle beside them. */}
+      <button
+        type="button"
+        aria-pressed={needsAttention}
+        title={NEEDS_ATTENTION_DEFINITION}
+        onClick={() => onNeedsAttentionChange(!needsAttention)}
+        className="crm-chip-toggle"
+      >
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${needsAttention ? 'bg-caution' : 'bg-fg-subtle'}`} />
+        Needs attention
+      </button>
 
       {active ? (
-        <div className="space-y-1">
+        <div className="basis-full space-y-1 pt-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {enquiryClass ? (
               <ActiveFilterChip
@@ -265,22 +258,16 @@ const ConversationFilters = ({
                 onRemove={() => onNeedsAttentionChange(false)}
               />
             ) : null}
-            <button
-              type="button"
-              onClick={clearAll}
-              className="text-xs font-medium text-key hover:text-key-soft"
-            >
+            <button type="button" onClick={clearAll} className="text-caption font-medium text-brand hover:underline">
               Clear classification filters
             </button>
           </div>
-          {/* Said out loud because the search box two rows up does the opposite, and someone who
-              has just used it will reasonably assume these behave the same way. */}
-          <p className="text-[0.6875rem] leading-snug text-muted">
-            Searches the whole inbox on the server, not only the loaded rows.
-          </p>
+          {/* Said out loud because the phone's search box does the opposite, and someone who has
+              just used it will reasonably assume these behave the same way. */}
+          <p className="text-caption leading-snug text-fg-subtle">Searches the whole inbox on the server, not only the loaded rows.</p>
         </div>
       ) : null}
-    </div>
+    </>
   );
 };
 
@@ -293,9 +280,9 @@ const ActiveFilterChip = ({
   removeLabel: string;
   onRemove: () => void;
 }) => (
-  <span className="chip chip-key">
+  <span className="crm-active-chip">
     {label}
-    <button type="button" aria-label={removeLabel} onClick={onRemove} className="hover:text-bone">
+    <button type="button" aria-label={removeLabel} onClick={onRemove}>
       ×
     </button>
   </span>

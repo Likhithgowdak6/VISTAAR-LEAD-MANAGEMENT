@@ -24,7 +24,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { type AuthValue, errorMessage } from './types';
 import { type WhatsAppTemplate } from '../types';
-import Spinner from './Spinner';
+import { DialogHeader, FormField } from '../crm/dialogs-extras/parts';
+import { OVERLAY_ROOT, PANEL, PANEL_BODY, PANEL_FOOTER, SCRIM, TOUCH } from '../crm/dialogs-extras/styles';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, EmptyState, Input, Pill, Skeleton } from '../crm/ui/primitives';
 
 /** Mirrors backend/src/modules/whatsapp-templates/whatsapp-template.parser.ts. */
 const PLACEHOLDER_PATTERN = /\{\{\s*(\d+)\s*\}\}/g;
@@ -141,14 +145,8 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
     setValues: (values: string[]) => void,
   ) =>
     values.map((value, index) => (
-      <div key={`${label}-${index}`}>
-        <label
-          htmlFor={`tpl-${label}-${index}`}
-          className="mb-1 block text-xs font-medium text-slate-600"
-        >
-          {label} value {index + 1}
-        </label>
-        <input
+      <FormField key={`${label}-${index}`} label={`${label} value ${index + 1}`} htmlFor={`tpl-${label}-${index}`}>
+        <Input
           id={`tpl-${label}-${index}`}
           value={value}
           onChange={(event) => {
@@ -156,53 +154,63 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
             next[index] = event.target.value;
             setValues(next);
           }}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+          className={TOUCH}
         />
-      </div>
+      </FormField>
     ));
 
   const renderBody = () => {
     if (loading) {
       return (
-        <div className="py-8">
-          <Spinner label="Loading templates…" />
+        <div role="status">
+          <span className="sr-only">Loading templates…</span>
+          <ul aria-hidden="true" className="divide-y divide-line rounded-card border border-line">
+            {[0, 1, 2].map((row) => (
+              <li key={row} className="grid gap-2 px-3 py-3">
+                <Skeleton className="h-3.5 w-2/5" />
+                <Skeleton className="h-3 w-11/12" />
+              </li>
+            ))}
+          </ul>
         </div>
       );
     }
 
     if (templates.length === 0) {
       return (
-        <div className="py-6 text-center">
-          <p className="text-sm text-slate-600">No supported approved text templates on this number yet.</p>
-          <p className="mt-2 text-xs text-slate-500">
-            Create one in the Meta dashboard, wait for it to be approved, then press{' '}
-            <strong>Sync templates</strong> on the Accounts page.
-            {' '}Use text templates with numbered placeholders. Media, button and named-parameter templates are not supported yet.
-          </p>
-        </div>
+        <EmptyState
+          compact
+          icon="whatsapp"
+          title="No supported approved text templates on this number yet."
+          body={
+            <>
+              Create one in the Meta dashboard, wait for it to be approved, then press{' '}
+              <strong className="font-semibold text-fg">Sync templates</strong> on the Accounts page.
+              {' '}Use text templates with numbered placeholders. Media, button and named-parameter templates are not supported yet.
+            </>
+          }
+        />
       );
     }
 
     if (!selected) {
       return (
-        <ul className="max-h-80 space-y-2 overflow-y-auto">
+        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
           {templates.map((template) => (
             <li key={template.id}>
               <button
                 type="button"
                 onClick={() => choose(template)}
-                className="w-full rounded-lg border border-slate-200 p-3 text-left hover:border-blue-400 hover:bg-blue-50"
+                className="focus-inset block w-full px-3 py-2.5 text-left transition-colors duration-100 hover:bg-surface-hover"
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-xs font-semibold text-slate-900">
+                  <span className="truncate font-code text-dense font-medium text-fg">
                     {template.name}
                   </span>
-                  <span className="shrink-0 text-[10px] uppercase tracking-wide text-slate-400">
-                    {template.language}
-                  </span>
+                  <Pill>{template.language}</Pill>
                 </span>
                 {template.bodyText ? (
-                  <span className="mt-1 block line-clamp-2 text-xs text-slate-600">
+                  <span className="mt-1 block line-clamp-2 text-meta text-fg-muted">
                     {template.bodyText}
                   </span>
                 ) : null}
@@ -214,18 +222,17 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
     }
 
     return (
-      <div className="space-y-3">
+      <div className="grid gap-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate font-mono text-xs font-semibold text-slate-900">
-            {selected.name}
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Icon name="whatsapp" size={15} className="shrink-0 text-wa" />
+            <span className="truncate font-code text-dense font-medium text-fg">
+              {selected.name}
+            </span>
           </span>
-          <button
-            type="button"
-            onClick={() => setSelectedId(null)}
-            className="shrink-0 text-xs font-medium text-blue-600 hover:text-blue-700"
-          >
+          <Button size="xs" variant="ghost" icon="arrowLeft" onClick={() => setSelectedId(null)} className="max-sm:h-10">
             Change
-          </button>
+          </Button>
         </div>
 
         {renderVariableInputs('Header', headerValues, setHeaderValues)}
@@ -233,24 +240,27 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
 
         {/* What the customer will actually receive. The whole reason the wording is not editable
             is that this preview is the only chance to catch a wrong value. */}
-        <div className="rounded-lg bg-slate-50 p-3">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            Preview
-          </p>
-          {selected.headerText ? (
-            <p className="text-sm font-semibold text-slate-900">
-              {renderPreview(selected.headerText, headerValues)}
-            </p>
-          ) : null}
-          <p className="whitespace-pre-wrap text-sm text-slate-800">
-            {renderPreview(selected.bodyText, bodyValues)}
-          </p>
-          {selected.footerText ? (
-            <p className="mt-1 text-xs text-slate-500">{selected.footerText}</p>
-          ) : null}
+        <div className="grid gap-1.5">
+          <p className="text-meta font-medium text-fg-muted">Preview</p>
+          <div className="rounded-card bg-surface-sunken p-3 ring-1 ring-inset ring-line">
+            <div className="max-w-[34rem] rounded-[12px] rounded-tl-[4px] bg-surface px-3 py-2 shadow-[var(--shadow-1)] ring-1 ring-inset ring-line">
+              {selected.headerText ? (
+                <p className="text-dense font-semibold text-fg">
+                  {renderPreview(selected.headerText, headerValues)}
+                </p>
+              ) : null}
+              <p className="whitespace-pre-wrap text-dense text-fg">
+                {renderPreview(selected.bodyText, bodyValues)}
+              </p>
+              {selected.footerText ? (
+                <p className="mt-1 text-meta text-fg-subtle">{selected.footerText}</p>
+              ) : null}
+            </div>
+          </div>
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="flex items-center gap-1.5 text-meta text-fg-subtle">
+          <Icon name="lock" size={12} />
           The wording was approved by WhatsApp and cannot be edited here.
         </p>
       </div>
@@ -262,41 +272,40 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
       role="dialog"
       aria-label="Send an approved WhatsApp template"
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
+      className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
-      <div data-mobile-sheet className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900">Send a template</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
-            ×
-          </button>
+      <div className={SCRIM} aria-hidden="true" />
+      <div className={cx(PANEL, 'lg:max-w-md')}>
+        <DialogHeader
+          title="Send a template"
+          onClose={onClose}
+        />
+
+        <div className={cx(PANEL_BODY, 'grid gap-3')}>
+          {renderBody()}
+
+          {error ? (
+            <p role="alert" className="flex items-start gap-2 rounded-card bg-negative-soft px-3 py-2 text-dense text-fg">
+              <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0 text-negative" />
+              {error}
+            </p>
+          ) : null}
         </div>
 
-        {renderBody()}
-
-        {error ? (
-          <p role="alert" className="mt-2 text-xs text-red-600">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
+        <div className={cx(PANEL_FOOTER, 'max-sm:[&>button]:flex-1')}>
+          <Button variant="secondary" onClick={onClose} className={TOUCH}>
             Cancel
-          </button>
+          </Button>
           {selected ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              icon="send"
               onClick={handleSend}
               disabled={!allFilled || sending}
-              className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+              className={TOUCH}
             >
               {sending ? 'Sending…' : 'Send'}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

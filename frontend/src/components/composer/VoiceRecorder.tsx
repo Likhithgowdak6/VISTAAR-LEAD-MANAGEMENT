@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { TOUCH } from '../../crm/dialogs-extras/styles';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button } from '../../crm/ui/primitives';
+
 /**
  * Recording a voice note in the browser.
  *
@@ -206,69 +211,57 @@ const VoiceRecorder = ({ onComplete, onCancel, disabled = false }: Props) => {
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-panel p-2"
+      className="flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface p-2 shadow-[var(--shadow-1)]"
       role="group"
       aria-label="Voice message"
     >
       {error ? (
-        <p role="alert" className="w-full text-xs text-danger">
+        <p role="alert" className="flex w-full items-center gap-1.5 px-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} className="shrink-0" />
           {error}
         </p>
       ) : null}
 
       {preview ? (
         <>
-          <audio src={preview.url} controls className="h-9 min-w-0 flex-1" aria-label="Playback" />
-          <button
-            type="button"
-            onClick={discard}
-            className="min-h-11 rounded-lg border border-hairline px-3 text-xs font-medium text-bone-dim hover:border-danger/50 hover:text-danger"
-          >
+          <audio src={preview.url} controls className="h-9 min-w-0 flex-1 basis-48" aria-label="Playback" />
+          <Button variant="ghost" icon="trash" onClick={discard} className={cx('hover:bg-negative-soft hover:text-negative', TOUCH)}>
             Discard
-          </button>
-          <button
-            type="button"
-            onClick={send}
-            disabled={disabled}
-            className="min-h-11 rounded-lg bg-key px-4 text-xs font-semibold text-ink disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="primary" icon="send" onClick={send} disabled={disabled} className={TOUCH}>
             Send
-          </button>
+          </Button>
         </>
       ) : (
         <>
-          <span
-            aria-live="polite"
-            className="font-mono text-xs tabular-nums text-bone-dim"
-            data-testid="recorder-clock"
-          >
-            {recording ? `● ${formatDuration(seconds)}` : 'Ready'}
+          <span className="inline-flex min-w-0 items-center gap-2 px-1">
+            <span
+              aria-hidden="true"
+              className={cx(
+                'h-2 w-2 shrink-0 rounded-full',
+                recording ? 'live-dot bg-negative' : 'bg-line-strong',
+              )}
+            />
+            <span
+              aria-live="polite"
+              className="tnum text-dense font-medium text-fg-muted"
+              data-testid="recorder-clock"
+            >
+              {recording ? formatDuration(seconds) : 'Ready'}
+            </span>
           </span>
           {recording ? (
-            <button
-              type="button"
-              onClick={stop}
-              className="min-h-11 rounded-lg bg-key px-4 text-xs font-semibold text-ink"
-            >
+            <Button variant="primary" onClick={stop} className={TOUCH}>
               Stop
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={start}
-              disabled={disabled}
-              className="min-h-11 rounded-lg border border-key/40 px-4 text-xs font-semibold text-key disabled:opacity-50"
-            >
+            <Button variant="secondary" icon="mic" onClick={start} disabled={disabled} className={TOUCH}>
               Record
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={cancel}
-            className="ml-auto min-h-11 rounded-lg border border-hairline px-3 text-xs font-medium text-bone-dim hover:text-bone"
-          >
+          <Button variant="ghost" onClick={cancel} className={cx('ml-auto', TOUCH)}>
             Cancel
-          </button>
+          </Button>
         </>
       )}
     </div>

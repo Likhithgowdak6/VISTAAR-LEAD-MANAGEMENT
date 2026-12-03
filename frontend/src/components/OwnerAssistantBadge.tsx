@@ -1,3 +1,5 @@
+import { Icon } from '../crm/ui/icons';
+
 type Props = {
   kind?: string | null;
 };
@@ -24,27 +26,12 @@ const OwnerAssistantBadge = ({ kind }: Props) => {
       // Not aria-hidden: "internal" is the whole meaning of the row and a screen-reader user
       // needs it as much as a sighted one. The icon beside it IS decorative and is hidden.
       aria-label="Internal assistant conversation"
-      // Amber rather than the blue used for selection, so it reads as a property of the
-      // conversation and not as a selected state. Both stops are chosen for 4.5:1 against
-      // their own fill in light and dark mode respectively.
-      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
+      // Caution (amber) rather than the brand colour used for selection, so it reads as a
+      // property of the conversation and not as a selected state. The tokens are designed per
+      // theme, so the label keeps 4.5:1 against its own fill in light and dark alike.
+      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] bg-caution-soft px-1.5 text-caption font-medium text-caution ring-1 ring-inset ring-[color-mix(in_oklch,var(--caution)_22%,transparent)]"
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-3 w-3"
-      >
-        <rect x="3" y="11" width="18" height="10" rx="2" />
-        <circle cx="12" cy="5" r="2" />
-        <path d="M12 7v4" />
-        <path d="M8 16h.01" />
-        <path d="M16 16h.01" />
-      </svg>
+      <Icon name="bot" size={11} strokeWidth={2} />
       Internal
     </span>
   );
