@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { workspaceDestinations, canonicalWorkspaceView } from '../crm/workspace/navigation';
 
 const appShell = readFileSync(join(process.cwd(), 'src/pages/AppShell.tsx'), 'utf8');
 
@@ -26,6 +27,7 @@ describe('the top navigation', () => {
   it('no longer offers Templates', () => {
     expect(appShell).not.toContain('>Templates<');
     expect(appShell).not.toContain("setView('templates')");
+    expect(workspaceDestinations.map(({ view }) => view)).not.toContain('templates');
   });
 
   it('no longer routes to the Templates page', () => {
@@ -42,10 +44,8 @@ describe('the top navigation', () => {
     'lead-sources',
     'ai-knowledge',
     'settings',
-  ])('still routes to %s', (view) => {
-    // The point of removing one item is removing exactly ONE item. Matched on the view key
-    // rather than the label, because the label sits on its own JSX line.
-    expect(appShell).toContain(`setView('${view}')`);
+  ])('still offers the %s destination', (view) => {
+    expect(workspaceDestinations.some((entry) => entry.view === view)).toBe(true);
   });
 });
 
@@ -60,9 +60,9 @@ describe('the top navigation', () => {
  */
 describe('the Team & Accounts destination', () => {
   it('is one nav entry, not two', () => {
-    expect(appShell).toContain("setView('team-and-accounts')");
-    expect(appShell).not.toContain("onClick={() => setView('accounts')}");
-    expect(appShell).not.toContain("onClick={() => setView('team')}");
+    expect(workspaceDestinations.filter(({ view }) => view === 'team-and-accounts')).toHaveLength(1);
+    expect(canonicalWorkspaceView('team')).toBe('team-and-accounts');
+    expect(canonicalWorkspaceView('accounts')).toBe('team-and-accounts');
   });
 
   it('still honours the old view keys as entry points', () => {
@@ -94,6 +94,7 @@ describe('the Team & Accounts destination', () => {
  */
 describe('the Reminders destination', () => {
   it('is gone from both navigations', () => {
+    expect(workspaceDestinations.map(({ view }) => view)).not.toContain('reminders');
     expect(appShell).not.toContain("setView('reminders')");
     expect(appShell).not.toContain('<RemindersPage');
     expect(appShell).not.toContain("from './RemindersPage'");

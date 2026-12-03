@@ -63,7 +63,7 @@ describe('TemplatesPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Your prices'), {
       target: { value: '300 photos 45k' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '✦ Write four versions' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Write four versions' }));
 
     await waitFor(() => expect(endpoints.generateTemplates).toHaveBeenCalled());
 
@@ -99,10 +99,10 @@ describe('TemplatesPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Your prices'), {
       target: { value: '300 photos 45k' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '✦ Write four versions' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Write four versions' }));
 
     // The label changes once there is something to reject.
-    const again = await within(dialog).findByRole('button', { name: '✦ Show me four more' });
+    const again = await within(dialog).findByRole('button', { name: 'Show me four more' });
     fireEvent.click(again);
 
     // Without this the model returns the same ideas reworded, which reads as a broken button.
@@ -127,7 +127,7 @@ describe('TemplatesPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Your prices'), {
       target: { value: '300 photos 45k' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '✦ Write four versions' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Write four versions' }));
 
     expect(await within(dialog).findByRole('button', { name: 'Save this one' })).toBeDisabled();
   });

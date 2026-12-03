@@ -38,7 +38,7 @@ describe('FollowUpsSection', () => {
     renderAuthed(<FollowUpsSection conversationId="c1" />);
 
     // The create form is behind a toggle now, so the section opens as a list rather than a form.
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add reminder' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add reminder' }));
 
     const dueInput = await screen.findByLabelText('Reminder due date');
     fireEvent.change(dueInput, { target: { value: '2026-08-01T10:00' } });

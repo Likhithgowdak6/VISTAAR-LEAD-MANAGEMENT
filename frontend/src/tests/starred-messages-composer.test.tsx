@@ -231,7 +231,7 @@ describe('the Starred button in the composer toolbar', () => {
     const onOpenStarred = vi.fn();
     render(<MessageComposer onSend={vi.fn()} onOpenStarred={onOpenStarred} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '★ Starred' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Starred' }));
 
     expect(onOpenStarred).toHaveBeenCalledTimes(1);
   });
@@ -239,7 +239,7 @@ describe('the Starred button in the composer toolbar', () => {
   it('is absent when the user cannot send, so the toolbar does not grow a dead control', () => {
     render(<MessageComposer onSend={vi.fn()} />);
 
-    expect(screen.queryByRole('button', { name: '★ Starred' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Starred' })).toBeNull();
   });
 
   it('does not disturb the existing Message templates button', () => {
@@ -252,7 +252,7 @@ describe('the Starred button in the composer toolbar', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '✨ Message templates' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '★ Starred' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Message templates' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Starred' })).toBeInTheDocument();
   });
 });

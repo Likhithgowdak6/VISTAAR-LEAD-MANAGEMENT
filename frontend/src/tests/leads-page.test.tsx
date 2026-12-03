@@ -131,6 +131,34 @@ describe('the leads list', () => {
 
     expect(onOpenLead).toHaveBeenCalledWith('68f1a2b3c4d5e6f708192a3b');
   });
+
+  it('supports moving a lead to another stage from the pipeline using the keyboard-accessible control', async () => {
+    endpoints.changeStage.mockResolvedValue({ data: lead({ stage: 'qualified' }) });
+    render();
+    await screen.findByText('Riya Sharma');
+    fireEvent.click(screen.getByRole('button', { name: 'Pipeline view' }));
+
+    const stage = screen.getByRole('combobox', { name: 'Stage for Riya Sharma' });
+    fireEvent.change(stage, { target: { value: 'qualified' } });
+
+    await screen.findByText('Riya Sharma moved to Qualified.');
+    expect(endpoints.changeStage).toHaveBeenCalledWith(expect.objectContaining({
+      conversationId: '68f1a2b3c4d5e6f708192a3b',
+      stage: 'qualified',
+    }));
+    expect(screen.getByRole('combobox', { name: 'Stage for Riya Sharma' })).toHaveValue('qualified');
+  });
+
+  it('keeps the last confirmed stage when the pipeline update is rejected', async () => {
+    endpoints.changeStage.mockRejectedValue(new Error('Update refused.'));
+    render();
+    await screen.findByText('Riya Sharma');
+    fireEvent.click(screen.getByRole('button', { name: 'Pipeline view' }));
+    const stage = screen.getByRole('combobox', { name: 'Stage for Riya Sharma' });
+    fireEvent.change(stage, { target: { value: 'qualified' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Update refused.');
+    expect(stage).toHaveValue('contacted');
+  });
 });
 
 describe('searching', () => {

@@ -56,7 +56,7 @@ describe('with both permissions', () => {
     signedInWith(BOTH);
     renderAuthed(<TeamAndAccountsPage />);
 
-    fireEvent.click(await screen.findByText('WhatsApp Numbers'));
+    fireEvent.click(await screen.findByText('WhatsApp numbers'));
 
     expect(screen.getByTestId('accounts-page')).toBeInTheDocument();
     expect(screen.queryByTestId('team-page')).not.toBeInTheDocument();
@@ -86,8 +86,8 @@ describe('with only one permission', () => {
     renderAuthed(<TeamAndAccountsPage />);
 
     expect(await screen.findByTestId('team-page')).toBeInTheDocument();
-    expect(screen.queryByText('WhatsApp Numbers')).not.toBeInTheDocument();
-    expect(screen.queryByText('Team Members')).not.toBeInTheDocument();
+    expect(screen.queryByText('WhatsApp numbers')).not.toBeInTheDocument();
+    expect(screen.queryByText('Team members')).not.toBeInTheDocument();
   });
 
   it('NEVER OFFERS THE ACCOUNTS TAB WITHOUT accounts.read', async () => {

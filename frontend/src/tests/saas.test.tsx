@@ -36,11 +36,12 @@ beforeEach(() => {
 
 describe('workspace signup', () => {
   it('keeps the existing sign-in form and adds registration using the same card', async () => {
-    const { container } = render(<LoginPage />);
+    render(<LoginPage />);
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(container.querySelector('section.glass')).toBeInTheDocument();
+    const form = screen.getByRole('form', { name: 'Sign in' });
     fireEvent.click(await screen.findByRole('button', { name: 'Create a workspace' }));
     expect(screen.getByRole('heading', { name: 'Create workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Create workspace' })).toBe(form);
     fireEvent.change(screen.getByLabelText('Business'), { target: { value: 'Studio One' } });
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Owner One' } });
     expect(screen.queryByLabelText('Organization')).not.toBeInTheDocument();

@@ -76,7 +76,7 @@ describe('AiKnowledgePage', () => {
     fireEvent.change(within(dialog).getByLabelText('Your instruction'), {
       target: { value: 'always greet the customer when u r chating with a new customer' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '✦ Optimize the prompt' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Optimize the prompt' }));
 
     await waitFor(() =>
       expect(endpoints.optimizeAiKnowledge).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ describe('AiKnowledgePage', () => {
     fireEvent.change(within(dialog).getByLabelText('Your instruction'), {
       target: { value: 'Always confirm the shoot date twice.' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: '✦ Optimize the prompt' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Optimize the prompt' }));
 
     // The brain being unavailable must not read as "your note was rejected", and must not lose it.
     expect(await screen.findByRole('alert')).toBeInTheDocument();

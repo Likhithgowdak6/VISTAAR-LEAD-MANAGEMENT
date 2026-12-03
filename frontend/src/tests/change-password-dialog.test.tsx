@@ -23,7 +23,9 @@ const openDialog = async () => {
   endpoints.refresh.mockResolvedValue(authPayload());
   renderAuthed(<AppShell />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Password' }));
+  // The redesigned workspace keeps "Change password" in the account menu at the foot of the rail.
+  fireEvent.click(await screen.findByRole('button', { name: 'Account and appearance' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Change password' }));
 
   return screen.findByRole('dialog', { name: 'Change your password' });
 };

@@ -132,7 +132,8 @@ describe('App', () => {
     // Slow in jsdom under a full parallel run: the whole full site renders while the session is
     // restored, then the CRM's chunk loads in its place.
     expect(await screen.findByRole('button', { name: 'Inbox' }, { timeout: 20_000 })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/');
+    // Never moved to the public pricing page; the CRM then writes its own landing screen.
+    await waitFor(() => expect(window.location.pathname).toBe('/leads'));
   }, 40_000);
 
   it('still opens the CRM for a signed-in user at "/"', async () => {

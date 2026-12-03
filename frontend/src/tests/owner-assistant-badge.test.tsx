@@ -69,15 +69,16 @@ describe('OwnerAssistantBadge', () => {
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('CARRIES A DARK MODE CLASS FOR EVERY COLOUR IT SETS', () => {
+  it('SETS EVERY COLOUR FROM A THEME TOKEN THAT HAS A DARK MODE VALUE', () => {
     // The inbox is used in both modes. An amber-on-amber badge with no dark variant is
-    // invisible against a near-black row, which is the failure mode this catches.
+    // invisible against a near-black row, which is the failure mode this catches. The redesign
+    // draws it with the caution tokens, which tokens.css defines separately for each theme,
+    // so no fixed palette colour (which would have no dark value) may appear.
     const { container } = render(<OwnerAssistantBadge kind="owner_assistant" />);
     const classes = container.firstElementChild?.className ?? '';
 
-    for (const prefix of ['text-amber', 'bg-amber', 'border-amber']) {
-      expect(classes).toContain(`${prefix}`);
-      expect(classes).toContain(`dark:${prefix}`);
-    }
+    expect(classes).toContain('text-caution');
+    expect(classes).toContain('bg-caution-soft');
+    expect(classes).not.toMatch(/\b(?:text|bg|border)-(?:amber|yellow|orange|slate|gray|white|black)\b/);
   });
 });

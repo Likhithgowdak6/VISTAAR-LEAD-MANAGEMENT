@@ -40,8 +40,8 @@ describe('GoogleCalendarIntegrationCard', () => {
     renderAuthed(<GoogleCalendarIntegrationCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('Google Calendar Integration')).toBeInTheDocument();
-      expect(screen.getByText('Not Connected')).toBeInTheDocument();
+      expect(screen.getByText('Google Calendar integration')).toBeInTheDocument();
+      expect(screen.getByText('Not connected')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Connect Google Calendar/i })).toBeInTheDocument();
     });
   });
@@ -100,7 +100,7 @@ describe('GoogleCalendarIntegrationCard', () => {
     renderAuthed(<GoogleCalendarIntegrationCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('Re-auth Required')).toBeInTheDocument();
+      expect(screen.getByText('Re-auth required')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Reconnect Google Calendar/i })).toBeInTheDocument();
     });
   });
