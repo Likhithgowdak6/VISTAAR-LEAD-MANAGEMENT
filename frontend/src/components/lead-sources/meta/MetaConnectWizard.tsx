@@ -39,7 +39,10 @@ import {
   type User,
   type WhatsAppAccount,
 } from './meta-wizard-types';
-import { primaryButtonClass, secondaryButtonClass } from './meta-wizard-ui';
+import { MetaMark, OverlayDialog, TOUCH } from '../../../crm/lead-sources/ui';
+import { cx } from '../../../crm/ui/cx';
+import { Icon } from '../../../crm/ui/icons';
+import { Button, IconButton } from '../../../crm/ui/primitives';
 
 type Props = {
   accounts: readonly WhatsAppAccount[];
@@ -493,65 +496,69 @@ const MetaConnectWizard = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-label="Connect a Facebook lead form"
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
-    >
-      <div
-        data-mobile-sheet
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
-      >
-        <div className="border-b border-slate-200 px-6 pb-3 pt-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900">Connect Facebook leads</h3>
-              <p className="mt-0.5 text-xs text-slate-500">
+    <OverlayDialog label="Connect a Facebook lead form" width={672}>
+        <header className="border-b border-line px-5 pb-3 pt-4 sm:px-6">
+          <div className="flex items-start gap-3">
+            <MetaMark size={32} className="mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-heading font-semibold text-fg">Connect Facebook leads</h2>
+              <p className="mt-0.5 text-dense text-fg-muted">
                 Your lead form, straight into the inbox. No tokens to copy.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              aria-label="Close"
-            >
-              ✕
-            </button>
+            <IconButton icon="x" label="Close" size="sm" onClick={onClose} className="max-sm:h-10 max-sm:w-10" />
           </div>
 
-          <ol className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <ol className="mt-4 flex items-center gap-1.5" aria-label="Steps">
             {STEPS.map((entry, index) => {
               const done = index < currentIndex;
               const active = index === currentIndex;
 
               return (
-                <li key={entry.key} className="flex items-center gap-1.5">
+                <li
+                  key={entry.key}
+                  className={cx('flex min-w-0 items-center gap-1.5', index < STEPS.length - 1 && 'flex-1')}
+                >
                   <span
                     aria-current={active ? 'step' : undefined}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                      active
-                        ? 'bg-blue-600 text-white'
-                        : done
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'bg-slate-100 text-slate-500'
-                    }`}
+                    className={cx(
+                      'inline-flex shrink-0 items-center gap-1.5 text-meta',
+                      active ? 'font-semibold text-fg' : done ? 'text-fg-muted' : 'text-fg-subtle',
+                    )}
                   >
-                    {index + 1}. {entry.label}
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        'tnum grid h-5 w-5 shrink-0 place-items-center rounded-full text-caption font-semibold transition-colors duration-150',
+                        active
+                          ? 'bg-brand-solid text-fg-on-solid'
+                          : done
+                            ? 'bg-brand-soft text-brand-fg'
+                            : 'bg-surface-sunken text-fg-subtle ring-1 ring-inset ring-line',
+                      )}
+                    >
+                      {done ? <Icon name="check" size={11} strokeWidth={2.5} /> : index + 1}
+                    </span>
+                    {/* Every label on a wide screen; on a phone only the current one, so six
+                        steps fit one line without wrapping. */}
+                    <span className={cx(!active && 'max-sm:sr-only')}>
+                      <span className="sr-only">Step {index + 1}: </span>
+                      {entry.label}
+                    </span>
                   </span>
                   {index < STEPS.length - 1 ? (
-                    <span aria-hidden="true" className="text-slate-300">
-                      ›
-                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={cx('h-px min-w-2 flex-1', done ? 'bg-brand' : 'bg-line')}
+                    />
                   ) : null}
                 </li>
               );
             })}
           </ol>
-        </div>
+        </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           {step === 'connect' ? (
             <MetaConnectStep
               loading={loadingConnection}
@@ -635,43 +642,48 @@ const MetaConnectWizard = ({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-6 py-3">
-          <button
-            type="button"
+        <footer className="flex items-center justify-between gap-2 border-t border-line bg-surface-sunken/50 px-5 py-3 sm:px-6">
+          <Button
+            icon="arrowLeft"
             onClick={goBack}
             // Once the source exists, Back would offer to create a second one.
             disabled={currentIndex === 0 || activating || result !== null}
-            className={secondaryButtonClass}
+            className={TOUCH}
           >
             Back
-          </button>
+          </Button>
+
+          <span className="tnum text-meta text-fg-subtle max-sm:hidden" aria-hidden="true">
+            {currentIndex + 1} of {STEPS.length}
+          </span>
 
           {result ? (
-            <button type="button" onClick={onClose} className={primaryButtonClass}>
+            <Button variant="primary" onClick={onClose} className={TOUCH}>
               Done
-            </button>
+            </Button>
           ) : step === 'review' ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
               onClick={handleActivate}
               disabled={activating || !page || !form || !settingsComplete}
-              className={primaryButtonClass}
+              loading={activating}
+              className={TOUCH}
             >
               {activating ? 'Connecting…' : 'Activate'}
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              iconRight="arrowRight"
               onClick={goNext}
               disabled={!canAdvance()}
-              className={primaryButtonClass}
+              className={TOUCH}
             >
               Next
-            </button>
+            </Button>
           )}
-        </div>
-      </div>
-    </div>
+        </footer>
+    </OverlayDialog>
   );
 };
 

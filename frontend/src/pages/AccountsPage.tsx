@@ -6,9 +6,9 @@ import AccountRow from '../components/accounts/AccountRow';
 import AddAccountForm from '../components/accounts/AddAccountForm';
 import ConnectCloudModal from '../components/accounts/ConnectCloudModal';
 import ConnectQrModal from '../components/accounts/ConnectQrModal';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import { type AccountRemoval, type RealtimeValue, type WhatsAppAccount } from '../components/types';
+import { EmptyState, ErrorState, Section } from '../crm/ui/primitives';
+import { AdminPage, InlineNotice, ListSkeleton } from '../crm/workspace-admin/layout';
 import { describeAccountRemoval } from '../lib/account-removal';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { useRealtime } from '../realtime/RealtimeProvider';
@@ -66,61 +66,50 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
     setRemovalNotice(describeAccountRemoval(removal));
 
   const content = (
-    <div className="space-y-4">
-      {!embedded ? (
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">WhatsApp numbers</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Connect and manage the numbers this workspace uses. Disposable numbers only — never a
-            personal or client number.
-          </p>
-        </div>
-      ) : null}
-
+    <div className="space-y-5">
       {removalNotice ? (
-        <div className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p role="status" className="text-sm text-slate-700">
+        <InlineNotice onDismiss={() => setRemovalNotice(null)}>
+          <p role="status" className="text-dense text-fg">
             {removalNotice}
           </p>
-          <button
-            type="button"
-            onClick={() => setRemovalNotice(null)}
-            aria-label="Dismiss"
-            className="shrink-0 text-slate-400 hover:text-slate-600"
-          >
-            ×
-          </button>
-        </div>
+        </InlineNotice>
       ) : null}
 
-      {canManage ? <AddAccountForm onCreated={load} cloudAvailable={cloudAvailable} /> : null}
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading accounts…" />
+      <Section
+        title="Numbers"
+        description="Disposable numbers only — never a personal or client number."
+        actions={!loading && !error ? <span className="tnum text-meta text-fg-subtle">{accounts.length}</span> : null}
+      >
+        {loading ? <ListSkeleton rows={2} avatar label="Loading accounts…" /> : null}
+        {error ? (
+          <div className="px-4 py-3">
+            <ErrorState message={error} onRetry={load} />
           </div>
         ) : null}
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
-            {error}
-          </p>
+        {!loading && !error && accounts.length === 0 ? (
+          <EmptyState
+            compact
+            icon="whatsapp"
+            title="No numbers yet"
+            body={canManage ? 'Add a WhatsApp number below to get started.' : 'An admin can add a WhatsApp number.'}
+          />
         ) : null}
-        {!loading && accounts.length === 0 ? (
-          <EmptyState title="No numbers yet" description="Add a WhatsApp number to get started." />
+        {accounts.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {accounts.map((account) => (
+              <AccountRow
+                key={account.id}
+                account={account}
+                onConnect={startConnect}
+                onChanged={load}
+                onRemoved={handleRemoved}
+              />
+            ))}
+          </ul>
         ) : null}
-        <ul>
-          {accounts.map((account) => (
-            <AccountRow
-              key={account.id}
-              account={account}
-              onConnect={startConnect}
-              onChanged={load}
-              onRemoved={handleRemoved}
-            />
-          ))}
-        </ul>
-      </div>
+      </Section>
+
+      {canManage ? <AddAccountForm onCreated={load} cloudAvailable={cloudAvailable} /> : null}
 
       {/* The two connect flows have nothing in common: one polls for a QR scan, the other is a
           credentials form. Chosen by the account's own provider rather than by a toggle, so a
@@ -153,7 +142,16 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
     return content;
   }
 
-  return <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">{content}</div>;
+  return (
+    <AdminPage
+      width="wide"
+      title="WhatsApp numbers"
+      count={loading || error ? null : accounts.length}
+      description="Connect and manage the numbers this workspace uses."
+    >
+      {content}
+    </AdminPage>
+  );
 };
 
 export default AccountsPage;

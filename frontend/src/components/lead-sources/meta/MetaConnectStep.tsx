@@ -1,6 +1,8 @@
-import Spinner from '../../Spinner';
+import { LoadingLine, MetaMark, Notice, TOUCH } from '../../../crm/lead-sources/ui';
+import { cx } from '../../../crm/ui/cx';
+import { Icon } from '../../../crm/ui/icons';
+import { Button, Pill } from '../../../crm/ui/primitives';
 import { type MetaConnection, type MetaConnectReturn } from './meta-wizard-types';
-import { primaryButtonClass, secondaryButtonClass } from './meta-wizard-ui';
 
 type Props = {
   loading: boolean;
@@ -34,11 +36,7 @@ const MetaConnectStep = ({
   onDisconnect,
 }: Props) => {
   if (loading) {
-    return (
-      <div className="p-6">
-        <Spinner label="Checking your Facebook connection…" />
-      </div>
-    );
+    return <LoadingLine label="Checking your Facebook connection…" className="py-6" />;
   }
 
   const isConnected = connection !== null && connection.status !== 'disconnected';
@@ -47,37 +45,39 @@ const MetaConnectStep = ({
   return (
     <div className="space-y-4">
       {returned && returned.outcome !== 'connected' ? (
-        <p
-          role="alert"
-          className={`rounded-lg px-3 py-2 text-xs ${
-            returned.outcome === 'cancelled'
-              ? 'bg-slate-100 text-slate-600'
-              : 'bg-red-50 text-red-700'
-          }`}
-        >
+        <Notice role="alert" tone={returned.outcome === 'cancelled' ? 'neutral' : 'negative'}>
           {returned.message ??
             (returned.outcome === 'cancelled'
               ? 'Facebook sign-in was cancelled.'
               : 'Facebook sign-in could not be completed.')}
-        </p>
+        </Notice>
       ) : null}
 
       {!configured ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <Notice tone="caution">
           Facebook sign-in isn&apos;t set up on this server yet. Ask whoever runs it to add the
           Meta app credentials — until then, use the Meta Lead Ads tab and paste a Page access
           token instead.
-        </p>
+        </Notice>
       ) : null}
 
       {isConnected ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">
-                {connection.metaUserName ?? 'Facebook account'}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+        <div className="rounded-card border border-line bg-surface p-4">
+          <div className="flex items-start gap-3">
+            <MetaMark size={36} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-body font-semibold text-fg">
+                  {connection.metaUserName ?? 'Facebook account'}
+                </p>
+                <Pill
+                  tone={needsAttention ? 'caution' : 'positive'}
+                  icon={needsAttention ? 'alert' : 'check'}
+                >
+                  {needsAttention ? 'Needs attention' : 'Connected'}
+                </Pill>
+              </div>
+              <p className="mt-0.5 text-dense text-fg-muted">
                 {needsAttention
                   ? 'This connection needs attention — reconnect to continue.'
                   : 'Connected. Vistaar can read this account’s pages and lead forms.'}
@@ -85,70 +85,76 @@ const MetaConnectStep = ({
               {/* Four characters, so two authorisations can be told apart. The credential
                   itself never reaches the browser. */}
               {connection.accessTokenLast4 ? (
-                <p className="mt-1 font-mono text-[11px] text-slate-400">
+                <p className="mt-1 font-code text-meta text-fg-subtle">
                   credential ····{connection.accessTokenLast4}
                 </p>
               ) : null}
             </div>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                needsAttention ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'
-              }`}
-            >
-              {needsAttention ? 'Needs attention' : 'Connected'}
-            </span>
           </div>
 
           {connection.lastError ? (
-            <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+            <Notice tone="caution" className="mt-3">
               {connection.lastError}
-            </p>
+            </Notice>
           ) : null}
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              icon="refresh"
               onClick={onConnect}
               disabled={starting || !configured}
-              className={secondaryButtonClass}
+              loading={starting}
+              className={TOUCH}
             >
               {starting ? 'Opening Facebook…' : 'Reconnect'}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
               onClick={onDisconnect}
               disabled={starting}
-              className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+              className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}
             >
               Disconnect
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-sm text-slate-700">
+        <div className="rounded-card border border-line bg-surface p-4">
+          <p className="text-body text-fg">
             Sign in with the Facebook account that manages your page. Vistaar will then list your
             lead forms for you.
           </p>
-          <ul className="mt-2 space-y-1 text-xs text-slate-500">
-            <li>· You&apos;ll be taken to Facebook and brought straight back.</li>
-            <li>· Nothing is posted to your page, and no adverts are changed.</li>
-            <li>· There is no token to copy anywhere.</li>
+          <ul className="mt-3 space-y-1.5 text-dense text-fg-muted">
+            <li className="flex items-start gap-2">
+              <Icon name="check" size={14} className="mt-[3px] shrink-0 text-positive" />
+              You&apos;ll be taken to Facebook and brought straight back.
+            </li>
+            <li className="flex items-start gap-2">
+              <Icon name="check" size={14} className="mt-[3px] shrink-0 text-positive" />
+              Nothing is posted to your page, and no adverts are changed.
+            </li>
+            <li className="flex items-start gap-2">
+              <Icon name="check" size={14} className="mt-[3px] shrink-0 text-positive" />
+              There is no token to copy anywhere.
+            </li>
           </ul>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             onClick={onConnect}
             disabled={starting || !configured}
-            className={`${primaryButtonClass} mt-3`}
+            loading={starting}
+            className="mt-4 max-sm:w-full"
           >
             {starting ? 'Opening Facebook…' : 'Connect Facebook'}
-          </button>
+          </Button>
         </div>
       )}
 
       {error ? (
-        <p role="alert" className="text-xs text-red-600">
+        <p role="alert" className="flex items-center gap-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} />
           {error}
         </p>
       ) : null}

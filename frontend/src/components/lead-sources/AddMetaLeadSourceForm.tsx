@@ -6,6 +6,10 @@ import {
   testMetaLeadSourceConnection,
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { CheckOption, Notice, TOUCH } from '../../crm/lead-sources/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Select } from '../../crm/ui/primitives';
 import {
   type AuthValue,
   errorMessage,
@@ -21,9 +25,6 @@ type Props = {
 
 /** Sentinel for the "every form on this page" option; the API takes null for it. */
 const ALL_FORMS = '__all__';
-
-const inputClass =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none';
 
 /**
  * Paste a Page access token → test it → pick the page and the form from what came back → save.
@@ -151,34 +152,34 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      aria-label="Connect a Meta lead form"
-      className="rounded-xl border border-slate-200 bg-white p-4"
-    >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Connect Meta Lead Ads</h3>
+    <form onSubmit={handleSubmit} aria-label="Connect a Meta lead form" className="max-w-2xl">
+      <h3 className="text-dense font-semibold text-fg">Connect Meta Lead Ads</h3>
 
-      <div className="space-y-3">
-        <div>
-          <label htmlFor="meta-source-name" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
+      <div className="mt-3 grid gap-4">
+        <Field label="Name" htmlFor="meta-source-name">
+          <Input
             id="meta-source-name"
             required
             placeholder="Meta wedding leads"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className={inputClass}
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor="meta-source-token" className="mb-1 block text-xs font-medium text-slate-600">
-            Page access token
-          </label>
+        <Field
+          label="Page access token"
+          htmlFor="meta-source-token"
+          hint={
+            <>
+              The token is stored encrypted and is never shown again. It needs the{' '}
+              <code className="font-code text-fg-muted">leads_retrieval</code>,{' '}
+              <code className="font-code text-fg-muted">pages_show_list</code> and{' '}
+              <code className="font-code text-fg-muted">pages_read_engagement</code> permissions.
+            </>
+          }
+        >
           <div className="flex gap-2">
-            <input
+            <Input
               id="meta-source-token"
               required
               type="password"
@@ -190,43 +191,34 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
                 setAccessToken(event.target.value);
                 setTested(false);
               }}
-              className={inputClass}
+              className="min-w-0 flex-1"
             />
-            <button
-              type="button"
+            <Button
               onClick={handleTest}
               disabled={testing || accessToken.trim() === ''}
-              className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              loading={testing}
+              className={TOUCH}
             >
               {testing ? 'Testing…' : 'Test connection'}
-            </button>
+            </Button>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400">
-            The token is stored encrypted and is never shown again. It needs the{' '}
-            <code>leads_retrieval</code>, <code>pages_show_list</code> and{' '}
-            <code>pages_read_engagement</code> permissions.
-          </p>
-        </div>
+        </Field>
 
         {tested ? (
-          <p role="status" className="rounded-lg bg-emerald-50 px-2 py-1.5 text-xs text-emerald-700">
+          <Notice tone="positive" role="status">
             Token accepted — {pages.length} page{pages.length === 1 ? '' : 's'} available.
-          </p>
+          </Notice>
         ) : null}
 
         {tested ? (
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <label htmlFor="meta-source-page" className="mb-1 block text-xs font-medium text-slate-600">
-                Facebook page
-              </label>
-              <select
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Facebook page" htmlFor="meta-source-page">
+              <Select
                 id="meta-source-page"
                 value={pageId}
                 onChange={(event) => {
                   void loadForms(event.target.value);
                 }}
-                className={inputClass}
               >
                 <option value="">Choose a page…</option>
                 {pages.map((page) => (
@@ -234,18 +226,14 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
                     {page.name ?? page.id}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
 
-            <div className="flex-1">
-              <label htmlFor="meta-source-form" className="mb-1 block text-xs font-medium text-slate-600">
-                Lead form
-              </label>
-              <select
+            <Field label="Lead form" htmlFor="meta-source-form">
+              <Select
                 id="meta-source-form"
                 value={formId}
                 onChange={(event) => setFormId(event.target.value)}
-                className={inputClass}
               >
                 <option value={ALL_FORMS}>Every form on this page</option>
                 {forms.map((form) => (
@@ -254,95 +242,70 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
                     {form.status && form.status !== 'ACTIVE' ? ` (${form.status.toLowerCase()})` : ''}
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
           </div>
         ) : null}
 
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <label
-              htmlFor="meta-source-account"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              WhatsApp number for new leads
-            </label>
-            <select
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="WhatsApp number for new leads" htmlFor="meta-source-account">
+            <Select
               id="meta-source-account"
               value={selectedAccountId}
               onChange={(event) => setWhatsappAccountId(event.target.value)}
-              className={inputClass}
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
 
-          <div className="w-32">
-            <label
-              htmlFor="meta-source-country"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Country code
-            </label>
-            <input
+          <Field label="Country code" htmlFor="meta-source-country">
+            <Input
               id="meta-source-country"
               required
+              inputMode="numeric"
               value={defaultCountryCode}
               onChange={(event) => setDefaultCountryCode(event.target.value)}
-              className={inputClass}
+              className="tnum"
             />
-          </div>
+          </Field>
         </div>
 
-        <label className="flex items-start gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
+        <div className="grid gap-3">
+          <CheckOption
             checked={importExisting}
-            onChange={(event) => setImportExisting(event.target.checked)}
-            className="mt-0.5"
+            onChange={setImportExisting}
+            label="Import every lead the form has ever collected."
+            hint="Off by default — otherwise only leads submitted from now on are imported."
           />
-          <span>
-            Import every lead the form has ever collected.
-            <span className="block text-slate-400">
-              Off by default — otherwise only leads submitted from now on are imported.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex items-start gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
+          <CheckOption
             checked={aiContextEnabled}
-            onChange={(event) => setAiContextEnabled(event.target.checked)}
-            className="mt-0.5"
+            onChange={setAiContextEnabled}
+            label="Let AI drafts use the form answers."
+            hint="Sends answers like event type and date to the AI provider. Name, email and phone are never included."
           />
-          <span>
-            Let AI drafts use the form answers.
-            <span className="block text-slate-400">
-              Sends answers like event type and date to the AI provider. Name, email and phone are
-              never included.
-            </span>
-          </span>
-        </label>
+        </div>
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-3 flex items-center gap-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} />
           {error}
         </p>
       ) : null}
 
-      <button
+      <Button
         type="submit"
+        variant="primary"
         disabled={saving || !isComplete}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+        loading={saving}
+        className={cx('mt-4', TOUCH)}
       >
         {saving ? 'Connecting…' : 'Connect Meta form'}
-      </button>
+      </Button>
     </form>
   );
 };

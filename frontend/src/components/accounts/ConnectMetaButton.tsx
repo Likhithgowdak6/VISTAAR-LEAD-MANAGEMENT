@@ -4,6 +4,9 @@ import {
   type EmbeddedSignupConfig,
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Spinner } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { loadFacebookSdk, parseSignupEvent, type FacebookSdk, type SignupAssets } from '../../lib/meta-embedded-signup';
 import { errorMessage, type WhatsAppAccount } from '../types';
 
@@ -92,22 +95,32 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
     } catch { fail('Meta login could not open. Allow popups and try again.'); }
   };
 
-  return <section className="mb-4 space-y-3 rounded-xl border border-slate-200 p-3" aria-label="Connect with Meta">
-    <p className="text-sm text-slate-600">Connect your business WhatsApp through Meta without copying API credentials.</p>
-    {available === false ? <p className="text-sm text-amber-700">Connect with Meta is awaiting platform setup. Contact your platform administrator.</p> : <>
-      <label className="block text-xs text-slate-600" htmlFor="meta-signup-pin">WhatsApp two-step verification PIN</label>
-      <input id="meta-signup-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6}
-        value={pin} disabled={busy} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-        className="w-full rounded-lg border border-slate-300 px-3 py-2" />
-      <p className="text-xs text-slate-500">Choose six digits for your new number, or enter its existing PIN. Keep it safe; this is not the SMS code.</p>
-      <button type="button" disabled={!ready || busy || !/^\d{6}$/.test(pin)} onClick={launch}
-        className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+  return <section className="space-y-3" aria-label="Connect with Meta">
+    <div className="flex items-start gap-3">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-card bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line" aria-hidden="true">
+        <Icon name="facebook" size={16} />
+      </span>
+      <p className="text-dense text-fg-muted">Connect your business WhatsApp through Meta without copying API credentials.</p>
+    </div>
+    {available === false ? <p className="flex items-start gap-1.5 rounded-card bg-caution-soft px-3 py-2 text-dense text-caution">
+      <Icon name="clock" size={14} className="mt-0.5 shrink-0" />
+      <span>Connect with Meta is awaiting platform setup. Contact your platform administrator.</span>
+    </p> : <>
+      <Field label="WhatsApp two-step verification PIN" htmlFor="meta-signup-pin"
+        hint="Choose six digits for your new number, or enter its existing PIN. Keep it safe; this is not the SMS code.">
+        <Input id="meta-signup-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6}
+          value={pin} disabled={busy} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+          className={`tnum tracking-[0.3em] ${TOUCH}`} />
+      </Field>
+      <Button variant="primary" disabled={!ready || busy || !/^\d{6}$/.test(pin)} onClick={launch}
+        className={`w-full ${TOUCH}`}>
+        {busy || (!ready && !error) ? <Spinner /> : null}
         {busy ? 'Connecting with Meta…' : ready ? 'Connect with Meta' : 'Preparing Meta login…'}
-      </button>
+      </Button>
     </>}
-    {error ? <><p role="alert" className="text-xs text-red-600">{error}</p>
-      <button type="button" onClick={() => { cleanup.current?.(); setReady(null); setError(null); setGeneration((value) => value + 1); }}
-        className="text-sm text-blue-600">Prepare a new connection</button></> : null}
+    {error ? <><p role="alert" className="text-meta text-negative">{error}</p>
+      <Button size="sm" variant="ghost" icon="refresh" onClick={() => { cleanup.current?.(); setReady(null); setError(null); setGeneration((value) => value + 1); }}
+        className={TOUCH}>Prepare a new connection</Button></> : null}
   </section>;
 };
 export default ConnectMetaButton;

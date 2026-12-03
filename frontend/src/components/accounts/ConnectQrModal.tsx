@@ -2,9 +2,12 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import { connectAccount, getAccount, getAccountQr, resetAccount } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
-import Spinner from '../Spinner';
-import { type AuthValue, errorMessage, type WhatsAppAccount } from '../types';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Spinner } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
+import { AdminOverlay, OVERLAY_BODY, OVERLAY_FOOTER, OverlayHeader } from '../../crm/workspace-admin/overlay';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import { type AuthValue, errorMessage, type WhatsAppAccount } from '../types';
 
 const POLL_MS = 2000;
 const SLOW_HINT_MS = 15000;
@@ -114,12 +117,21 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
     await initiate(phone.trim());
   };
 
+  const statusLine = (value: string | null) => (
+    <p className="text-meta text-fg-subtle">
+      Status: <span className="font-code">{value ?? 'starting'}</span>
+    </p>
+  );
+
   const renderBody = () => {
     if (status === 'active') {
       return (
-        <div className="py-8 text-center">
-          <p className="text-lg font-semibold text-green-600">Connected ✓</p>
-          <p className="mt-1 text-sm text-slate-500">This number is now live.</p>
+        <div className="flex flex-col items-center py-8 text-center">
+          <span className="mb-3 grid h-10 w-10 place-items-center rounded-full bg-positive-soft text-positive" aria-hidden="true">
+            <Icon name="check" size={20} />
+          </span>
+          <p className="text-heading font-semibold text-fg">Connected</p>
+          <p className="mt-1 text-dense text-fg-muted">This number is now live.</p>
         </div>
       );
     }
@@ -127,58 +139,66 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
     if (mode === 'phone') {
       if (!phoneSubmitted) {
         return (
-          <form onSubmit={submitPhone} className="space-y-2 py-2">
-            <label htmlFor="pair-phone" className="block text-sm font-medium text-slate-700">
-              WhatsApp number
-            </label>
-            <input
-              id="pair-phone"
-              type="tel"
-              placeholder="919876543210"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-            />
-            <p className="text-xs text-slate-500">
-              Full international format: country code + number, digits only, no leading zero (e.g.
-              India <span className="font-mono">91</span> + your 10-digit number). It must be the
-              exact WhatsApp number on the phone you're linking.
-            </p>
-            <button
+          <form onSubmit={submitPhone} className="space-y-3">
+            <Field
+              label="WhatsApp number"
+              htmlFor="pair-phone"
+              hint={
+                <>
+                  Full international format: country code + number, digits only, no leading zero (e.g.
+                  India <span className="font-code">91</span> + your 10-digit number). It must be the
+                  exact WhatsApp number on the phone you&apos;re linking.
+                </>
+              }
+            >
+              <Input
+                id="pair-phone"
+                type="tel"
+                placeholder="919876543210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className={`tnum ${TOUCH}`}
+              />
+            </Field>
+            <Button
               type="submit"
+              variant="primary"
               disabled={phone.trim() === ''}
-              className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+              className={`w-full ${TOUCH}`}
             >
               Get code
-            </button>
+            </Button>
           </form>
         );
       }
 
       if (pairingCode) {
         return (
-          <div className="py-2 text-center">
-            <p className="text-sm text-slate-600">
-              Code for <span className="font-mono font-semibold">{phone}</span>
+          <div className="text-center">
+            <p className="text-dense text-fg-muted">
+              Code for <span className="font-code font-medium text-fg">{phone}</span>
             </p>
-            <p className="my-3 select-all font-mono text-2xl font-bold tracking-widest text-slate-900">
+            <p className="my-3 select-all rounded-card border border-line bg-surface-sunken px-3 py-3 font-code text-display font-semibold tracking-[0.2em] text-fg">
               {pairingCode}
             </p>
-            <p className="text-xs text-slate-500">
-              On <strong>that exact</strong> WhatsApp number: Settings → Linked devices → Link a
+            <p className="text-meta text-fg-muted">
+              On <strong className="font-semibold text-fg">that exact</strong> WhatsApp number: Settings → Linked devices → Link a
               device → <em>Link with phone number instead</em> → enter the code above. If it says
               &ldquo;check the phone number&rdquo;, the number above doesn&rsquo;t match this
               phone&rsquo;s WhatsApp — go back and fix it.
             </p>
-            <p className="mt-2 text-xs text-slate-400">status: {status}</p>
+            <div className="mt-2">{statusLine(status)}</div>
           </div>
         );
       }
 
       return (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <Spinner label="Requesting code…" />
-          <p className="text-xs text-slate-400">status: {status ?? 'starting'}</p>
+        <div className="flex flex-col items-center gap-2 py-8 text-dense text-fg-muted">
+          <span className="inline-flex items-center gap-2" role="status">
+            <Spinner />
+            Requesting code…
+          </span>
+          {statusLine(status)}
         </div>
       );
     }
@@ -186,24 +206,34 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
     if (qrDataUrl) {
       return (
         <div className="text-center">
-          <img src={qrDataUrl} alt="WhatsApp QR code" className="mx-auto h-64 w-64" />
-          <p className="mt-3 text-sm text-slate-600">
-            Scan with the <strong>disposable</strong> WhatsApp number — never a personal or client
+          {/* The QR image carries its own light quiet zone, which scanners need in either theme. */}
+          <img src={qrDataUrl} alt="WhatsApp QR code" className="mx-auto h-64 w-64 rounded-card border border-line" />
+          <p className="mt-3 text-dense text-fg-muted">
+            Scan with the <strong className="font-semibold text-fg">disposable</strong> WhatsApp number — never a personal or client
             number.
           </p>
-          <p className="mt-1 text-xs text-slate-400">Waiting for the scan… status: {status}</p>
+          <p className="mt-1 inline-flex items-center gap-1.5 text-meta text-fg-subtle">
+            <Spinner size={12} />
+            Waiting for the scan… Status: <span className="font-code">{status}</span>
+          </p>
         </div>
       );
     }
 
     return (
-      <div className="flex flex-col items-center gap-2 py-8">
-        <Spinner label="Generating QR…" />
-        <p className="text-xs text-slate-400">status: {status ?? 'starting'}</p>
+      <div className="flex flex-col items-center gap-2 py-8 text-dense text-fg-muted">
+        <span className="inline-flex items-center gap-2" role="status">
+          <Spinner />
+          Generating QR…
+        </span>
+        {statusLine(status)}
         {slow ? (
-          <p className="mt-2 max-w-xs text-center text-xs text-amber-600">
-            Still waiting for a QR. Check the backend terminal for a WhatsApp/Baileys error, and
-            confirm the backend was restarted with WHATSAPP_ENABLED=true.
+          <p className="mt-2 flex max-w-xs items-start gap-1.5 text-left text-meta text-caution">
+            <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
+            <span>
+              Still waiting for a QR. Check the backend terminal for a WhatsApp/Baileys error, and
+              confirm the backend was restarted with WHATSAPP_ENABLED=true.
+            </span>
           </p>
         ) : null}
       </div>
@@ -211,59 +241,41 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-label={`Connect ${account.name}`}
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
-    >
-      <div data-mobile-sheet className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900">Connect {account.name}</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
-            ×
-          </button>
-        </div>
+    <AdminOverlay label={`Connect ${account.name}`} width="lg:max-w-sm">
+      {/* The footer keeps the one button named "Close"; the corner control gets a distinct name so
+          the two never collide for screen readers or tests. */}
+      <OverlayHeader title={`Connect ${account.name}`} onClose={onClose} closeLabel="Close dialog" />
 
+      <div className={OVERLAY_BODY}>
         {renderBody()}
 
         {status !== 'active' ? (
-          <div className="mt-3 text-center">
+          <div className="mt-4 text-center">
             {mode === 'qr' ? (
-              <button
-                type="button"
-                onClick={switchToPhone}
-                className="text-xs font-medium text-blue-600 hover:text-blue-700"
-              >
+              <Button size="sm" variant="ghost" icon="phone" onClick={switchToPhone} className={TOUCH}>
                 Link with phone number instead
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                onClick={switchToQr}
-                className="text-xs font-medium text-blue-600 hover:text-blue-700"
-              >
+              <Button size="sm" variant="ghost" icon="grid" onClick={switchToQr} className={TOUCH}>
                 Use QR code instead
-              </button>
+              </Button>
             )}
           </div>
         ) : null}
 
         {error ? (
-          <p role="alert" className="mt-2 text-center text-xs text-red-600">
+          <p role="alert" className="mt-2 text-center text-meta text-negative">
             {error}
           </p>
         ) : null}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Close
-        </button>
       </div>
-    </div>
+
+      <div className={OVERLAY_FOOTER}>
+        <Button variant="secondary" onClick={onClose} className={TOUCH}>
+          Close
+        </Button>
+      </div>
+    </AdminOverlay>
   );
 };
 

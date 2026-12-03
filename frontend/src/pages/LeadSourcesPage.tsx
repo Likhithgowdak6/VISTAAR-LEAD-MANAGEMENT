@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { listAccounts, listLeadSources } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import EmptyState from '../components/EmptyState';
 import AddMetaLeadSourceForm from '../components/lead-sources/AddMetaLeadSourceForm';
 import LeadSourceRow from '../components/lead-sources/LeadSourceRow';
 import MetaConnectWizard from '../components/lead-sources/meta/MetaConnectWizard';
-import Spinner from '../components/Spinner';
+import { cx } from '../crm/ui/cx';
+import { Button, EmptyState, ErrorState, Section, Skeleton } from '../crm/ui/primitives';
+import { MetaMark, Notice, TOUCH } from '../crm/lead-sources/ui';
 import {
   clearMetaConnectReturn,
   readMetaConnectReturn,
@@ -74,99 +75,110 @@ const LeadSourcesPage = () => {
     clearMetaConnectReturn();
   }, []);
 
+  const openWizard = () => {
+    setWizardAtConnect(false);
+    setWizardOpen(true);
+  };
+
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white">Lead sources</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+    <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="min-w-0">
+        <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
+          Lead sources
+          {!loading && !error ? (
+            <span className="tnum text-dense font-normal text-fg-subtle">{leadSources.length}</span>
+          ) : null}
+        </h1>
+        <p className="mt-0.5 max-w-2xl text-dense text-fg-muted">
           Where your Facebook lead ads reach the CRM. New leads arrive in the inbox as unassigned,
           ready to be picked up — nothing is messaged automatically.
         </p>
-      </div>
+      </header>
 
-      {accounts.length === 0 && !loading ? (
-        <p className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-800 dark:text-amber-200">
-          Add a WhatsApp number on the Accounts page first — imported leads need a number to open
-          against.
-        </p>
-      ) : (
-        <div className="space-y-3">
-          <div className="rounded-2xl border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 p-4 sm:p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-blue-100">Connect Facebook leads</h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-blue-300/80">
+      <div className="mt-5 space-y-5">
+        {accounts.length === 0 && !loading ? (
+          <Notice tone="caution">
+            Add a WhatsApp number on the Accounts page first — imported leads need a number to
+            open against.
+          </Notice>
+        ) : (
+          <section
+            aria-label="Add a lead source"
+            className="rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]"
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3.5">
+              <MetaMark size={36} />
+              <div className="min-w-0 flex-1 basis-56">
+                <h2 className="text-dense font-semibold text-fg">Connect Facebook leads</h2>
+                <p className="mt-0.5 text-meta text-fg-muted">
                   Sign in with Facebook and pick your lead form. Nothing to copy or paste.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setWizardAtConnect(false);
-                  setWizardOpen(true);
-                }}
-                className="shrink-0 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 active:scale-95 transition-all"
-              >
+              <Button variant="primary" onClick={openWizard} className={cx('max-sm:w-full', TOUCH)}>
                 Connect Facebook
-              </button>
+              </Button>
             </div>
-          </div>
 
-          <div>
-            <button
-              type="button"
-              aria-expanded={tokenFallbackOpen}
-              onClick={() => setTokenFallbackOpen((open) => !open)}
-              className="text-xs font-medium text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline"
-            >
-              {tokenFallbackOpen ? 'Hide' : 'Use a Page access token instead'}
-            </button>
-            {/* Named for when you need it, not for what it is: nobody goes looking for "the
-                manual path", they go looking for why Facebook sign-in did not work. */}
-            {tokenFallbackOpen ? (
-              <div className="mt-2 space-y-2">
-                <p className="text-xs text-slate-500">
-                  For a Page the signed-in Facebook account has no role on, or while the Meta app
-                  is still unpublished.
-                </p>
-                <AddMetaLeadSourceForm accounts={accounts} onCreated={load} />
-              </div>
-            ) : null}
-          </div>
-        </div>
-      )}
+            <div className="border-t border-line px-4 py-2.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={tokenFallbackOpen}
+                iconRight={tokenFallbackOpen ? 'chevronUp' : 'chevronDown'}
+                onClick={() => setTokenFallbackOpen((open) => !open)}
+                className={cx('-ml-2', TOUCH)}
+              >
+                {tokenFallbackOpen ? 'Hide' : 'Use a Page access token instead'}
+              </Button>
+              {/* Named for when you need it, not for what it is: nobody goes looking for "the
+                  manual path", they go looking for why Facebook sign-in did not work. */}
+              {tokenFallbackOpen ? (
+                <div className="anim-fade pb-2 pt-1">
+                  <p className="mb-4 max-w-xl text-meta text-fg-muted">
+                    For a Page the signed-in Facebook account has no role on, or while the Meta app
+                    is still unpublished.
+                  </p>
+                  <AddMetaLeadSourceForm accounts={accounts} onCreated={load} />
+                </div>
+              ) : null}
+            </div>
+          </section>
+        )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading lead sources…" />
-          </div>
-        ) : null}
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
-        {!loading && leadSources.length === 0 ? (
-          <EmptyState
-            title="No lead sources yet"
-            description="Connect Facebook and pick the lead form your ads point at."
-          />
-        ) : null}
-        <ul>
-          {leadSources.map((leadSource) => (
-            <LeadSourceRow
-              key={leadSource.id}
-              leadSource={leadSource}
-              accounts={accounts}
-              onChanged={load}
-              onReconnectMeta={() => {
-                setWizardAtConnect(true);
-                setWizardOpen(true);
-              }}
-            />
-          ))}
-        </ul>
+        <Section title="Connected sources">
+          {loading ? <SourceListSkeleton /> : null}
+          {error ? (
+            <div className="p-4">
+              <ErrorState message={error} onRetry={() => void load()} />
+            </div>
+          ) : null}
+          {!loading && !error && leadSources.length === 0 ? (
+            <div className="px-4">
+              <EmptyState
+                compact
+                icon="plug"
+                title="No lead sources yet"
+                body="Connect Facebook and pick the lead form your ads point at."
+              />
+            </div>
+          ) : null}
+          {leadSources.length > 0 ? (
+            <ul className="divide-y divide-line">
+              {leadSources.map((leadSource) => (
+                <LeadSourceRow
+                  key={leadSource.id}
+                  leadSource={leadSource}
+                  accounts={accounts}
+                  onChanged={load}
+                  onReconnectMeta={() => {
+                    setWizardAtConnect(true);
+                    setWizardOpen(true);
+                  }}
+                />
+              ))}
+            </ul>
+          ) : null}
+        </Section>
       </div>
 
       {wizardOpen ? (
@@ -181,5 +193,22 @@ const LeadSourcesPage = () => {
     </div>
   );
 };
+
+/** Rows shaped like a lead source: a tile, a name with its status, two lines of detail. */
+const SourceListSkeleton = () => (
+  <div role="status" className="divide-y divide-line">
+    <span className="sr-only">Loading lead sources…</span>
+    {[0, 1].map((row) => (
+      <div key={row} className="flex items-start gap-3 px-4 py-3.5">
+        <Skeleton className="h-8 w-8 rounded-[8px]" />
+        <div className="grid flex-1 gap-2">
+          <Skeleton className="h-3.5 w-1/3 rounded" />
+          <Skeleton className="h-3 w-3/5 rounded" />
+          <Skeleton className="h-3 w-2/5 rounded" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
 
 export default LeadSourcesPage;

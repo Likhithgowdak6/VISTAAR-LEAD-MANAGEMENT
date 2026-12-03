@@ -1,5 +1,7 @@
-import { type ReactNode } from 'react';
-
+import { CheckOption, Notice, SummaryList, SummaryRow, TOUCH } from '../../../crm/lead-sources/ui';
+import { cx } from '../../../crm/ui/cx';
+import { Icon } from '../../../crm/ui/icons';
+import { Button } from '../../../crm/ui/primitives';
 import {
   type FieldChoice,
   type MetaActivationResult,
@@ -13,7 +15,7 @@ import {
   type User,
   type WhatsAppAccount,
 } from './meta-wizard-types';
-import { prettyFactKey, secondaryButtonClass } from './meta-wizard-ui';
+import { prettyFactKey } from './meta-wizard-ui';
 
 type Props = {
   connection: MetaConnection | null;
@@ -34,13 +36,6 @@ type Props = {
   retrying: boolean;
   onRetrySubscription: () => void;
 };
-
-const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex items-start justify-between gap-4 border-b border-slate-100 py-2 last:border-b-0">
-    <span className="shrink-0 text-xs text-slate-500">{label}</span>
-    <span className="min-w-0 text-right text-xs font-medium text-slate-800">{children}</span>
-  </div>
-);
 
 /**
  * Step 6. Everything that is about to happen, on one screen, before it happens.
@@ -88,131 +83,146 @@ const MetaReviewStep = ({
     const { leadSource, webhookSubscribed, webhookError } = result;
 
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div
-          className={`rounded-xl border p-4 ${
-            webhookSubscribed ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'
-          }`}
+          className={cx(
+            'rounded-card p-4',
+            webhookSubscribed ? 'bg-positive-soft' : 'bg-caution-soft',
+          )}
         >
-          <p
-            className={`text-sm font-semibold ${
-              webhookSubscribed ? 'text-emerald-800' : 'text-amber-900'
-            }`}
-          >
-            {webhookSubscribed
-              ? `${leadSource.name} is live.`
-              : `${leadSource.name} was created, but isn’t live yet.`}
-          </p>
-          <p
-            className={`mt-1 text-xs ${webhookSubscribed ? 'text-emerald-700' : 'text-amber-800'}`}
-          >
-            {webhookSubscribed
-              ? 'New leads from this form arrive in your inbox within seconds.'
-              : 'Your settings and mapping are saved. Facebook refused the instant-delivery subscription, so the source is paused. Retry below.'}
-          </p>
+          <div className="flex items-start gap-3">
+            <Icon
+              name={webhookSubscribed ? 'checkCircle' : 'alert'}
+              size={20}
+              className={cx('mt-0.5 shrink-0', webhookSubscribed ? 'text-positive' : 'text-caution')}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-body font-semibold text-fg">
+                {webhookSubscribed
+                  ? `${leadSource.name} is live.`
+                  : `${leadSource.name} was created, but isn’t live yet.`}
+              </p>
+              <p className="mt-0.5 text-dense text-fg-muted">
+                {webhookSubscribed
+                  ? 'New leads from this form arrive in your inbox within seconds.'
+                  : 'Your settings and mapping are saved. Facebook refused the instant-delivery subscription, so the source is paused. Retry below.'}
+              </p>
 
-          {webhookError ? (
-            <p className="mt-2 rounded-lg bg-white/70 px-2 py-1.5 text-xs text-amber-900">
-              {webhookError}
-            </p>
-          ) : null}
+              {webhookError ? (
+                <p className="mt-2 rounded-ctl bg-surface px-2.5 py-1.5 text-dense text-fg ring-1 ring-inset ring-line">
+                  {webhookError}
+                </p>
+              ) : null}
 
-          {!webhookSubscribed ? (
-            <button
-              type="button"
-              onClick={onRetrySubscription}
-              disabled={retrying}
-              className={`${secondaryButtonClass} mt-3`}
-            >
-              {retrying ? 'Retrying…' : 'Retry connection'}
-            </button>
-          ) : null}
+              {!webhookSubscribed ? (
+                <Button
+                  icon="refresh"
+                  onClick={onRetrySubscription}
+                  disabled={retrying}
+                  loading={retrying}
+                  className={cx('mt-3', TOUCH)}
+                >
+                  {retrying ? 'Retrying…' : 'Retry connection'}
+                </Button>
+              ) : null}
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white px-3">
-          <Row label="Status">{leadSource.status === 'active' ? 'Active' : 'Paused'}</Row>
-          <Row label="Page">{leadSource.meta.pageName ?? leadSource.meta.pageId ?? '—'}</Row>
-          <Row label="Form">{leadSource.meta.formName ?? leadSource.meta.formId ?? '—'}</Row>
-          <Row label="Instant delivery">{webhookSubscribed ? 'On' : 'Off'}</Row>
-        </div>
+        <SummaryList>
+          <SummaryRow label="Status">{leadSource.status === 'active' ? 'Active' : 'Paused'}</SummaryRow>
+          <SummaryRow label="Page">{leadSource.meta.pageName ?? leadSource.meta.pageId ?? '—'}</SummaryRow>
+          <SummaryRow label="Form">{leadSource.meta.formName ?? leadSource.meta.formId ?? '—'}</SummaryRow>
+          <SummaryRow label="Instant delivery">{webhookSubscribed ? 'On' : 'Off'}</SummaryRow>
+        </SummaryList>
 
         {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+          <Notice role="alert" tone="negative">
             {error}
-          </p>
+          </Notice>
         ) : null}
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-slate-200 bg-white px-3">
-        <Row label="Facebook account">{connection?.metaUserName ?? '—'}</Row>
-        <Row label="Page">{page?.name ?? page?.id ?? '—'}</Row>
-        <Row label="Lead form">{form?.name ?? form?.id ?? '—'}</Row>
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-body font-semibold text-fg">Review and activate</h3>
+        <p className="mt-0.5 text-dense text-fg-muted">
+          Nothing is created until you press Activate.
+        </p>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white px-3">
-        <Row label="Name">{settings.name.trim() || '—'}</Row>
-        <Row label="Replies from">{accountName ?? '—'}</Row>
-        <Row label="Country code">+{settings.defaultCountryCode}</Row>
-        <Row label="Starting stage">{stageLabel}</Row>
-        <Row label="Assign to">{assigneeName}</Row>
-        <Row label="Tags">{tagNames.length > 0 ? tagNames.join(', ') : 'None'}</Row>
-        <Row label="Backfill old leads">{settings.importExisting ? 'Yes' : 'No'}</Row>
-        <Row label="AI reads answers">{settings.aiContextEnabled ? 'On' : 'Off'}</Row>
-        <Row label="AI messages first">
-          <span className={settings.autoGreetEnabled ? 'text-amber-700' : undefined}>
-            {settings.autoGreetEnabled ? 'On' : 'Off'}
-          </span>
-        </Row>
-      </div>
+      <section className="grid gap-1.5" aria-label="Facebook">
+        <h4 className="text-meta font-medium text-fg-muted">Facebook</h4>
+        <SummaryList>
+          <SummaryRow label="Facebook account">{connection?.metaUserName ?? '—'}</SummaryRow>
+          <SummaryRow label="Page">{page?.name ?? page?.id ?? '—'}</SummaryRow>
+          <SummaryRow label="Lead form">{form?.name ?? form?.id ?? '—'}</SummaryRow>
+        </SummaryList>
+      </section>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <p className="text-xs font-medium text-slate-700">
+      <section className="grid gap-1.5" aria-label="New leads">
+        <h4 className="text-meta font-medium text-fg-muted">New leads</h4>
+        <SummaryList>
+          <SummaryRow label="Name">{settings.name.trim() || '—'}</SummaryRow>
+          <SummaryRow label="Replies from">{accountName ?? '—'}</SummaryRow>
+          <SummaryRow label="Country code">
+            <span className="tnum">+{settings.defaultCountryCode}</span>
+          </SummaryRow>
+          <SummaryRow label="Starting stage">{stageLabel}</SummaryRow>
+          <SummaryRow label="Assign to">{assigneeName}</SummaryRow>
+          <SummaryRow label="Tags">{tagNames.length > 0 ? tagNames.join(', ') : 'None'}</SummaryRow>
+          <SummaryRow label="Backfill old leads">{settings.importExisting ? 'Yes' : 'No'}</SummaryRow>
+          <SummaryRow label="AI reads answers">{settings.aiContextEnabled ? 'On' : 'Off'}</SummaryRow>
+          <SummaryRow label="AI messages first">
+            <span className={settings.autoGreetEnabled ? 'text-caution' : undefined}>
+              {settings.autoGreetEnabled ? 'On' : 'Off'}
+            </span>
+          </SummaryRow>
+        </SummaryList>
+      </section>
+
+      <section className="grid gap-1.5" aria-label="Field mapping">
+        <h4 className="tnum text-meta font-medium text-fg-muted">
           Field mapping — {mapped.length} mapped
           {extra.length > 0 ? `, ${extra.length} kept as extra detail` : ''}
           {ignored.length > 0 ? `, ${ignored.length} ignored` : ''}
-        </p>
-        <ul className="mt-2 space-y-1">
-          {mapped.map((field) => (
-            <li key={field.key} className="flex items-center justify-between gap-3 text-xs">
-              <span className="truncate text-slate-600">{field.label}</span>
-              <span className="shrink-0 font-medium text-slate-800">
-                {prettyFactKey(choices[field.key]?.factKey ?? '')}
-              </span>
-            </li>
-          ))}
-          {ignored.map((field) => (
-            <li key={field.key} className="flex items-center justify-between gap-3 text-xs">
-              <span className="truncate text-slate-400 line-through">{field.label}</span>
-              <span className="shrink-0 text-slate-400">Ignored</span>
-            </li>
-          ))}
-        </ul>
+        </h4>
+        {mapped.length > 0 || ignored.length > 0 ? (
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
+            {mapped.map((field) => (
+              <li key={field.key} className="flex items-center justify-between gap-3 px-3 py-2 text-dense">
+                <span className="truncate text-fg-muted">{field.label}</span>
+                <span className="shrink-0 font-medium text-fg">
+                  {prettyFactKey(choices[field.key]?.factKey ?? '')}
+                </span>
+              </li>
+            ))}
+            {ignored.map((field) => (
+              <li key={field.key} className="flex items-center justify-between gap-3 px-3 py-2 text-dense">
+                <span className="truncate text-fg-subtle line-through">{field.label}</span>
+                <span className="shrink-0 text-fg-subtle">Ignored</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <div className="border-t border-line pt-4">
+        <CheckOption
+          checked={subscribeWebhook}
+          onChange={onSubscribeWebhookChange}
+          label="Deliver leads instantly."
+          hint="On by default. Turned off, leads still arrive — on the ten-minute check instead of in seconds."
+        />
       </div>
 
-      <label className="flex items-start gap-2 text-xs text-slate-600">
-        <input
-          type="checkbox"
-          checked={subscribeWebhook}
-          onChange={(event) => onSubscribeWebhookChange(event.target.checked)}
-          className="mt-0.5"
-        />
-        <span>
-          Deliver leads instantly.
-          <span className="block text-slate-400">
-            On by default. Turned off, leads still arrive — on the ten-minute check instead of in
-            seconds.
-          </span>
-        </span>
-      </label>
-
       {error ? (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+        <Notice role="alert" tone="negative">
           {error}
-        </p>
+        </Notice>
       ) : null}
     </div>
   );

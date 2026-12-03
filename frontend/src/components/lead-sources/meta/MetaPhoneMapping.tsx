@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { listConnectedMetaFormFields, updateLeadSource } from '../../../api/endpoints';
 import { useAuth } from '../../../auth/AuthContext';
-import Spinner from '../../Spinner';
+import { LoadingLine, TOUCH } from '../../../crm/lead-sources/ui';
+import { Icon } from '../../../crm/ui/icons';
+import { Button, Select } from '../../../crm/ui/primitives';
 import { errorMessage, type AuthValue } from '../../types';
 import { type LeadSource } from './meta-wizard-types';
-import { primaryButtonClass } from './meta-wizard-ui';
 
 interface Props {
   leadSource: LeadSource;
@@ -107,27 +108,27 @@ const MetaPhoneMapping = ({ leadSource, onChanged }: Props) => {
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 p-3">
-      <h4 className="text-sm font-semibold text-slate-900">Phone number question</h4>
-      <p className="mt-1 text-xs text-slate-500">
+    <section aria-labelledby={`phone-mapping-${leadSource.id}`}>
+      <h3 id={`phone-mapping-${leadSource.id}`} className="text-dense font-semibold text-fg">
+        Phone number question
+      </h3>
+      <p className="mt-0.5 text-meta text-fg-muted">
         Leads with no phone number cannot be messaged on WhatsApp, so they are skipped. If this
         form asks for a number in its own words, point this at that question.
       </p>
 
       {loading ? (
-        <div className="mt-2">
-          <Spinner label="Reading the form’s questions…" />
-        </div>
+        <LoadingLine label="Reading the form’s questions…" className="mt-3" />
       ) : (
-        <>
-          <select
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <Select
             aria-label="Phone number question"
             value={selected}
             onChange={(event) => {
               setSelected(event.target.value);
               setSaved(false);
             }}
-            className="mt-2 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+            className="min-w-0 flex-1"
           >
             <option value={AUTOMATIC}>Detect automatically (recommended)</option>
             {fields.map((field) => (
@@ -135,27 +136,30 @@ const MetaPhoneMapping = ({ leadSource, onChanged }: Props) => {
                 {field.label}
               </option>
             ))}
-          </select>
+          </Select>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void handleSave()}
             disabled={saving}
-            className={`${primaryButtonClass} mt-2`}
+            loading={saving}
+            className={TOUCH}
           >
             {saving ? 'Saving…' : 'Save'}
-          </button>
-        </>
+          </Button>
+        </div>
       )}
 
       {saved ? (
-        <p role="status" className="mt-2 text-xs text-green-700">
+        <p role="status" className="mt-2 flex items-start gap-1.5 text-meta text-positive">
+          <Icon name="checkCircle" size={13} className="mt-0.5 shrink-0" />
           Saved. It applies to leads imported from now on — leads already skipped are not re-read.
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-2 flex items-center gap-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} />
           {error}
         </p>
       ) : null}

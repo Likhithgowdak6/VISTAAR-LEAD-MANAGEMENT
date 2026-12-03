@@ -14,6 +14,10 @@ import { type FormEvent, useState } from 'react';
 
 import { connectCloudAccount } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Textarea } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
+import { AdminOverlay, OVERLAY_BODY, OVERLAY_FOOTER, OverlayHeader } from '../../crm/workspace-admin/overlay';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { type AuthValue, errorMessage, type WhatsAppAccount } from '../types';
 import ConnectMetaButton from './ConnectMetaButton';
@@ -86,20 +90,23 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
   const renderBody = () => {
     if (connected) {
       return (
-        <div className="py-6 text-center">
-          <p className="text-lg font-semibold text-green-600">Connected ✓</p>
+        <div className="flex flex-col items-center py-6 text-center">
+          <span className="mb-3 grid h-10 w-10 place-items-center rounded-full bg-positive-soft text-positive" aria-hidden="true">
+            <Icon name="check" size={20} />
+          </span>
+          <p className="text-heading font-semibold text-fg">Connected</p>
           {/* The confirmation that matters: which number this actually is. */}
           {connected.cloud?.verifiedName ? (
-            <p className="mt-2 text-sm font-medium text-slate-900">
+            <p className="mt-2 text-body font-medium text-fg">
               {connected.cloud.verifiedName}
             </p>
           ) : null}
           {connected.cloud?.displayPhoneNumber ? (
-            <p className="font-mono text-sm text-slate-600">
+            <p className="tnum font-code text-dense text-fg-muted">
               {connected.cloud.displayPhoneNumber}
             </p>
           ) : null}
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-meta text-fg-muted">
             Check that this is the number you intended to connect. Add a payment method in WhatsApp Manager if Meta requests one.
           </p>
         </div>
@@ -107,125 +114,124 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
     }
 
     return (
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div>
-          <label
-            htmlFor="cloud-phone-number-id"
-            className="mb-1 block text-xs font-medium text-slate-600"
-          >
-            Phone number ID
-          </label>
-          <input
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Field
+          label="Phone number ID"
+          htmlFor="cloud-phone-number-id"
+          hint="Meta dashboard → WhatsApp → API Setup. It is the long number under your test or live number, not the phone number itself."
+        >
+          <Input
             id="cloud-phone-number-id"
             inputMode="numeric"
             autoComplete="off"
             placeholder="109876543210987"
             value={form.phoneNumberId}
             onChange={(event) => update('phoneNumberId')(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            aria-invalid={form.phoneNumberId.trim() !== '' && !isMetaId(form.phoneNumberId) ? true : undefined}
+            className={`font-code ${TOUCH}`}
           />
-          <p className="mt-1 text-xs text-slate-500">
-            Meta dashboard → WhatsApp → API Setup. It is the long number under your test or live
-            number, not the phone number itself.
-          </p>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor="cloud-waba-id" className="mb-1 block text-xs font-medium text-slate-600">
-            WhatsApp Business Account ID
-          </label>
-          <input
+        <Field
+          label="WhatsApp Business Account ID"
+          htmlFor="cloud-waba-id"
+          hint="On the same screen. This is what lets the app list your message templates."
+        >
+          <Input
             id="cloud-waba-id"
             inputMode="numeric"
             autoComplete="off"
             placeholder="102233445566778"
             value={form.wabaId}
             onChange={(event) => update('wabaId')(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            className={`font-code ${TOUCH}`}
           />
-          <p className="mt-1 text-xs text-slate-500">
-            On the same screen. This is what lets the app list your message templates.
-          </p>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor="cloud-token" className="mb-1 block text-xs font-medium text-slate-600">
-            Access token
-          </label>
-          <textarea
+        <Field
+          label="Access token"
+          htmlFor="cloud-token"
+          hint={
+            <>
+              <span className="block">
+                Use a <strong className="font-semibold text-fg-muted">permanent</strong> System User token. The temporary one on the API Setup
+                screen expires in 24 hours and messages will stop without warning.
+              </span>
+              <span className="mt-1 block">
+                It is encrypted before it is stored and is never shown again — only its last four
+                characters.
+              </span>
+            </>
+          }
+        >
+          <Textarea
             id="cloud-token"
             rows={3}
             autoComplete="off"
             spellCheck={false}
             value={form.accessToken}
             onChange={(event) => update('accessToken')(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+            className="font-code text-meta"
           />
-          <p className="mt-1 text-xs text-slate-500">
-            Use a <strong>permanent</strong> System User token. The temporary one on the API Setup
-            screen expires in 24 hours and messages will stop without warning.
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            It is encrypted before it is stored and is never shown again — only its last four
-            characters.
-          </p>
-        </div>
+        </Field>
 
         {form.phoneNumberId.trim() !== '' && !isMetaId(form.phoneNumberId) ? (
-          <p className="text-xs text-amber-700">
-            A phone number ID is digits only. Check for a stray space or line break in the paste.
+          <p className="flex items-start gap-1.5 text-meta text-caution">
+            <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
+            <span>A phone number ID is digits only. Check for a stray space or line break in the paste.</span>
           </p>
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-xs text-red-600">
+          <p role="alert" className="text-meta text-negative">
             {error}
           </p>
         ) : null}
 
-        <button
+        <Button
           type="submit"
+          variant="primary"
           disabled={!canSubmit}
-          className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+          loading={saving}
+          className={`w-full ${TOUCH}`}
         >
           {saving ? 'Checking with Meta…' : 'Connect'}
-        </button>
+        </Button>
       </form>
     );
   };
 
   return (
-    <div
-      role="dialog"
-      aria-label={`Connect ${account.name} to the WhatsApp Cloud API`}
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
-    >
-      <div data-mobile-sheet className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900">Connect {account.name}</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
-            ×
-          </button>
-        </div>
+    <AdminOverlay label={`Connect ${account.name} to the WhatsApp Cloud API`} width="lg:max-w-md">
+      <OverlayHeader
+        title={`Connect ${account.name}`}
+        description={connected ? undefined : 'Official WhatsApp API'}
+        onClose={onClose}
+      />
 
+      <div className={OVERLAY_BODY}>
         {!connected ? <ConnectMetaButton accountId={account.id} onConnected={(result) => {
           setForm(EMPTY);
           setConnected(result);
           onConnected?.();
         }} /> : null}
-        {!connected ? <details><summary className="mb-3 cursor-pointer text-sm text-slate-600">Connect manually with API credentials</summary>
-          {renderBody()}</details> : renderBody()}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          {connected ? 'Done' : 'Cancel'}
-        </button>
+        {!connected ? (
+          <details className="group mt-4 border-t border-line pt-3">
+            <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-ctl text-dense font-medium text-fg-muted hover:text-fg max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
+              <Icon name="chevronRight" size={14} className="transition-transform duration-150 group-open:rotate-90" />
+              Connect manually with API credentials
+            </summary>
+            <div className="pt-3">{renderBody()}</div>
+          </details>
+        ) : renderBody()}
       </div>
-    </div>
+
+      <div className={OVERLAY_FOOTER}>
+        <Button variant="secondary" onClick={onClose} className={TOUCH}>
+          {connected ? 'Done' : 'Cancel'}
+        </Button>
+      </div>
+    </AdminOverlay>
   );
 };
 

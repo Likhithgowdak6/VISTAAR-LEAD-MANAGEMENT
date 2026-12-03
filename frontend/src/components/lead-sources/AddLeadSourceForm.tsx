@@ -2,6 +2,10 @@ import { type FormEvent, useState } from 'react';
 
 import { createLeadSource } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { CheckOption, SourceTile, TOUCH } from '../../crm/lead-sources/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Select } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage, type WhatsAppAccount } from '../types';
 
 /**
@@ -74,128 +78,104 @@ const AddLeadSourceForm = ({ accounts, onCreated }: Props) => {
     <form
       onSubmit={handleSubmit}
       aria-label="Connect a lead sheet"
-      className="rounded-xl border border-slate-200 bg-white p-4"
+      className="rounded-panel border border-line bg-surface p-4 shadow-[var(--shadow-1)]"
     >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Connect a sheet</h3>
+      <div className="flex items-center gap-2.5">
+        <SourceTile icon="sheet" size={28} />
+        <h3 className="text-dense font-semibold text-fg">Connect a sheet</h3>
+      </div>
 
-      <div className="space-y-3">
-        <div>
-          <label htmlFor="lead-source-name" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
+      <div className="mt-4 grid gap-4">
+        <Field label="Name" htmlFor="lead-source-name">
+          <Input
             id="lead-source-name"
             required
             placeholder="Meta wedding leads"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor="lead-source-url" className="mb-1 block text-xs font-medium text-slate-600">
-            Google Sheet link
-          </label>
-          <input
+        <Field
+          label="Google Sheet link"
+          htmlFor="lead-source-url"
+          hint={
+            <>
+              Share the sheet as “anyone with the link can view”, then paste the link. Include the
+              tab’s <code className="font-code text-fg-muted">#gid=</code> if the leads are not on
+              the first tab.
+            </>
+          }
+        >
+          <Input
             id="lead-source-url"
             required
             type="url"
             placeholder="https://docs.google.com/spreadsheets/d/…"
             value={sheetUrl}
             onChange={(event) => setSheetUrl(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
           />
-          <p className="mt-1 text-[11px] text-slate-400">
-            Share the sheet as “anyone with the link can view”, then paste the link. Include the
-            tab’s <code>#gid=</code> if the leads are not on the first tab.
-          </p>
-        </div>
+        </Field>
 
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <label
-              htmlFor="lead-source-account"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              WhatsApp number for new leads
-            </label>
-            <select
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="WhatsApp number for new leads" htmlFor="lead-source-account">
+            <Select
               id="lead-source-account"
               value={selectedAccountId}
               onChange={(event) => setWhatsappAccountId(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
 
-          <div className="w-32">
-            <label
-              htmlFor="lead-source-country"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Country code
-            </label>
-            <input
+          <Field label="Country code" htmlFor="lead-source-country">
+            <Input
               id="lead-source-country"
               required
+              inputMode="numeric"
               value={defaultCountryCode}
               onChange={(event) => setDefaultCountryCode(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="tnum"
             />
-          </div>
+          </Field>
         </div>
 
-        <label className="flex items-start gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
+        <div className="grid gap-3">
+          <CheckOption
             checked={importExisting}
-            onChange={(event) => setImportExisting(event.target.checked)}
-            className="mt-0.5"
+            onChange={setImportExisting}
+            label="Import every row already in the sheet."
+            hint="Off by default — otherwise only leads submitted from now on are imported."
           />
-          <span>
-            Import every row already in the sheet.
-            <span className="block text-slate-400">
-              Off by default — otherwise only leads submitted from now on are imported.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex items-start gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
+          <CheckOption
             checked={aiContextEnabled}
-            onChange={(event) => setAiContextEnabled(event.target.checked)}
-            className="mt-0.5"
+            onChange={setAiContextEnabled}
+            label="Let AI drafts use the form answers."
+            hint="Sends answers like event type and date to the AI provider. Name, email and phone are never included."
           />
-          <span>
-            Let AI drafts use the form answers.
-            <span className="block text-slate-400">
-              Sends answers like event type and date to the AI provider. Name, email and phone are
-              never included.
-            </span>
-          </span>
-        </label>
+        </div>
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-3 flex items-center gap-1 text-meta text-negative">
+          <Icon name="alertCircle" size={13} />
           {error}
         </p>
       ) : null}
 
-      <button
+      <Button
         type="submit"
+        variant="primary"
         disabled={saving || !isComplete}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+        loading={saving}
+        className={cx('mt-4', TOUCH)}
       >
         {saving ? 'Connecting…' : 'Connect sheet'}
-      </button>
+      </Button>
     </form>
   );
 };

@@ -1,7 +1,11 @@
 import { useState } from 'react';
 
-import { type WhatsAppAccount } from '../types';
+import { Icon } from '../../crm/ui/icons';
+import { Button } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
+import { AdminOverlay, OVERLAY_BODY, OVERLAY_FOOTER } from '../../crm/workspace-admin/overlay';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import { type WhatsAppAccount } from '../types';
 
 type Props = {
   account: WhatsAppAccount;
@@ -31,66 +35,63 @@ const RemoveAccountDialog = ({ account, busy, onCancel, onConfirm }: Props) => {
   useMobileBackLayer({ active: true, onBack: onCancel });
 
   return (
-    <div
-      role="dialog"
-      aria-label={`Remove ${account.name}`}
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
-    >
-      <div data-mobile-sheet className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-        <h3 className="text-base font-semibold text-slate-900">Remove {account.name}?</h3>
+    <AdminOverlay label={`Remove ${account.name}`} width="lg:max-w-md">
+      <div className="flex items-start gap-3 px-5 pb-1 pt-5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative-soft text-negative" aria-hidden="true">
+          <Icon name="trash" size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-heading font-semibold text-fg">Remove {account.name}?</h3>
+        </div>
+      </div>
 
-        <p className="mt-2 text-sm text-slate-600">
+      <div className={OVERLAY_BODY}>
+        <p className="text-dense text-fg-muted">
           This disconnects the number now. If it has no conversations, messages or lead sources it
-          is <strong>deleted permanently</strong>, together with its stored WhatsApp login — that
+          is <strong className="font-semibold text-fg">deleted permanently</strong>, together with its stored WhatsApp login — that
           cannot be undone.
         </p>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-dense text-fg-muted">
           If it still has history, it is hidden from this list instead and its threads stay in the
           inbox.
         </p>
 
-        <label className="mt-4 flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
+        <label className="mt-4 flex cursor-pointer gap-2.5 rounded-card border border-[color-mix(in_oklch,var(--negative)_30%,transparent)] bg-negative-soft p-3">
           <input
             type="checkbox"
             checked={purgeHistory}
             disabled={busy}
             onChange={(event) => setPurgeHistory(event.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-negative"
           />
-          <span className="text-sm text-red-900">
-            <strong className="font-semibold">Delete its history too.</strong> Every conversation,
+          <span className="text-dense text-fg">
+            <strong className="font-semibold text-negative">Delete its history too.</strong> Every conversation,
             message, note, follow-up and lead source belonging to this number is erased, leaving no
             trace and freeing its brand key. There is no undo and no backup.
           </span>
         </label>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => onConfirm(purgeHistory)}
-            disabled={busy}
-            className="rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-          >
-            {busy
-              ? purgeHistory
-                ? 'Deleting…'
-                : 'Removing…'
-              : purgeHistory
-                ? 'Delete everything'
-                : 'Remove number'}
-          </button>
-        </div>
       </div>
-    </div>
+
+      <div className={OVERLAY_FOOTER}>
+        <Button variant="secondary" onClick={onCancel} disabled={busy} className={TOUCH}>
+          Cancel
+        </Button>
+        <Button
+          variant="danger"
+          onClick={() => onConfirm(purgeHistory)}
+          disabled={busy}
+          className={TOUCH}
+        >
+          {busy
+            ? purgeHistory
+              ? 'Deleting…'
+              : 'Removing…'
+            : purgeHistory
+              ? 'Delete everything'
+              : 'Remove number'}
+        </Button>
+      </div>
+    </AdminOverlay>
   );
 };
 

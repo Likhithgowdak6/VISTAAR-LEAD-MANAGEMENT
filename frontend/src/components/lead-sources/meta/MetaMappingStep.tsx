@@ -1,10 +1,12 @@
-import Spinner from '../../Spinner';
+import { LoadingLine } from '../../../crm/lead-sources/ui';
+import { Icon } from '../../../crm/ui/icons';
+import { ErrorState, Select } from '../../../crm/ui/primitives';
 import {
   type FieldChoice,
   type MetaFieldKey,
   type MetaFormField,
 } from './meta-wizard-types';
-import { inputClass, prettyFactKey, secondaryButtonClass } from './meta-wizard-ui';
+import { prettyFactKey } from './meta-wizard-ui';
 
 type Props = {
   loading: boolean;
@@ -63,24 +65,11 @@ const MetaMappingStep = ({
   onRetry,
 }: Props) => {
   if (loading) {
-    return (
-      <div className="p-6">
-        <Spinner label="Reading the form’s questions…" />
-      </div>
-    );
+    return <LoadingLine label="Reading the form’s questions…" className="py-6" />;
   }
 
   if (error) {
-    return (
-      <div className="space-y-3">
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-          {error}
-        </p>
-        <button type="button" onClick={onRetry} className={secondaryButtonClass}>
-          Try again
-        </button>
-      </div>
-    );
+    return <ErrorState message={error} onRetry={onRetry} />;
   }
 
   const contactKeys = new Set(fieldKeys.filter((entry) => entry.isContact).map((entry) => entry.key));
@@ -104,12 +93,15 @@ const MetaMappingStep = ({
   );
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-slate-500">
-        Vistaar has read the form and filled these in. Change anything it got wrong.
-      </p>
+    <div className="space-y-4">
+      <div>
+        <h3 className="text-body font-semibold text-fg">Check the questions</h3>
+        <p className="mt-0.5 text-dense text-fg-muted">
+          Vistaar has read the form and filled these in. Change anything it got wrong.
+        </p>
+      </div>
 
-      <ul className="max-h-[22rem] space-y-2 overflow-y-auto pr-1">
+      <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {questionFields.map((field) => {
           const choice = choices[field.key];
           const value = selectValueFor(choice);
@@ -117,61 +109,68 @@ const MetaMappingStep = ({
           const selectId = `meta-map-${field.key}`;
 
           return (
-            <li key={field.key} className="rounded-xl border border-slate-200 bg-white p-3">
-              <label htmlFor={selectId} className="block text-sm font-medium text-slate-800">
-                {field.label}
-              </label>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-400">{field.key}</p>
+            <li key={field.key} className="grid gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_14rem] sm:items-start sm:gap-4">
+              <div className="min-w-0">
+                <label htmlFor={selectId} className="block text-dense font-medium text-fg">
+                  {field.label}
+                </label>
+                <p className="mt-0.5 truncate font-code text-caption text-fg-subtle">{field.key}</p>
+              </div>
 
-              <select
-                id={selectId}
-                value={value}
-                onChange={(event) => onChange(field.key, choiceFromValue(event.target.value))}
-                className={`${inputClass} mt-2`}
-              >
-                {factOptions.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {prettyFactKey(option.key)}
-                  </option>
-                ))}
-                <option value={EXTRA}>Keep as extra detail</option>
-                <option value={IGNORE}>Ignore this answer</option>
-              </select>
+              <div className="min-w-0">
+                <Select
+                  id={selectId}
+                  value={value}
+                  onChange={(event) => onChange(field.key, choiceFromValue(event.target.value))}
+                >
+                  {factOptions.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {prettyFactKey(option.key)}
+                    </option>
+                  ))}
+                  <option value={EXTRA}>Keep as extra detail</option>
+                  <option value={IGNORE}>Ignore this answer</option>
+                </Select>
 
-              {field.suggestedFactKey && choice?.factKey !== field.suggestedFactKey ? (
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Vistaar suggested {prettyFactKey(field.suggestedFactKey)}.
-                </p>
-              ) : null}
+                {field.suggestedFactKey && choice?.factKey !== field.suggestedFactKey ? (
+                  <p className="mt-1 text-meta text-fg-subtle">
+                    Vistaar suggested {prettyFactKey(field.suggestedFactKey)}.
+                  </p>
+                ) : null}
 
-              {isDuplicate ? (
-                <p className="mt-1 text-[11px] text-amber-700">
-                  Another question is already using this. Only the first answer is stored under it
-                  — the rest are kept as extra detail.
-                </p>
-              ) : null}
+                {isDuplicate ? (
+                  <p className="mt-1 flex items-start gap-1 text-meta text-caution">
+                    <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
+                    Another question is already using this. Only the first answer is stored under it
+                    — the rest are kept as extra detail.
+                  </p>
+                ) : null}
 
-              {choice?.mode === 'ignore' ? (
-                <p className="mt-1 text-[11px] text-slate-500">
-                  This answer won&apos;t be saved at all.
-                </p>
-              ) : null}
+                {choice?.mode === 'ignore' ? (
+                  <p className="mt-1 text-meta text-fg-muted">
+                    This answer won&apos;t be saved at all.
+                  </p>
+                ) : null}
+              </div>
             </li>
           );
         })}
       </ul>
 
       {contactFields.length > 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs font-medium text-slate-700">Saved to the contact record</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+        <div className="rounded-card bg-surface-sunken px-3 py-3 ring-1 ring-inset ring-line">
+          <p className="flex items-center gap-1.5 text-dense font-medium text-fg">
+            <Icon name="lock" size={14} className="text-fg-subtle" />
+            Saved to the contact record
+          </p>
+          <p className="mt-0.5 text-meta text-fg-muted">
             Read from Meta&apos;s own fields, and never sent to the AI.
           </p>
-          <ul className="mt-2 space-y-1">
+          <ul className="mt-2 divide-y divide-line">
             {contactFields.map((field) => (
-              <li key={field.key} className="flex items-center justify-between gap-3 text-xs">
-                <span className="truncate text-slate-700">{field.label}</span>
-                <span className="shrink-0 font-mono text-[11px] text-slate-500">
+              <li key={field.key} className="flex items-center justify-between gap-3 py-1.5 text-dense">
+                <span className="truncate text-fg">{field.label}</span>
+                <span className="shrink-0 font-code text-meta text-fg-muted">
                   {field.suggestedFactKey}
                 </span>
               </li>

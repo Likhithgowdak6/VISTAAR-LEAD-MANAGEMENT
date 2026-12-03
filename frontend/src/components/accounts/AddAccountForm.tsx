@@ -2,6 +2,10 @@ import { type ChangeEvent, type FormEvent, useState } from 'react';
 
 import { createAccount } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Section } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { type AuthValue, errorMessage } from '../types';
 
 const toBrandKey = (value: string): string =>
@@ -95,98 +99,97 @@ const AddAccountForm = ({ onCreated, cloudAvailable = false }: Props) => {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      aria-label="Add WhatsApp number"
-      className="rounded-xl border border-slate-200 bg-white p-4"
+    <Section
+      title="Add a WhatsApp number"
+      description="Add the number first, then connect it from the list."
     >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Add a WhatsApp number</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="acct-name" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
-            id="acct-name"
-            required
-            value={form.name}
-            onChange={updateName}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="acct-brand" className="mb-1 block text-xs font-medium text-slate-600">
-            Brand key
-          </label>
-          <input
-            id="acct-brand"
-            required
-            value={form.brandKey}
-            onChange={(event) => {
-              setBrandKeyTouched(true);
-              setForm((current) => ({ ...current, brandKey: event.target.value }));
-            }}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {cloudAvailable ? (
-        <fieldset className="mt-4">
-          <legend className="mb-2 text-xs font-medium text-slate-600">How it connects</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {PROVIDER_CHOICES.map((choice) => {
-              const selected = provider === choice.value;
-
-              return (
-                <label
-                  key={choice.value}
-                  className={`cursor-pointer rounded-lg border p-3 text-left transition ${
-                    selected
-                      ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <span className="flex items-start gap-2">
-                    <input
-                      type="radio"
-                      name="acct-provider"
-                      value={choice.value}
-                      checked={selected}
-                      onChange={() => setProvider(choice.value)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-slate-900">
-                        {choice.title}
-                      </span>
-                      <span className="mt-1 block text-xs text-slate-600">{choice.summary}</span>
-                      {/* Stated up front rather than in a tooltip: both of these change how the
-                          number behaves every day, and finding out later is expensive. */}
-                      <span className="mt-1 block text-xs text-amber-700">{choice.caveat}</span>
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
+      <form onSubmit={handleSubmit} aria-label="Add WhatsApp number">
+        <div className="space-y-4 px-4 py-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name" htmlFor="acct-name">
+              <Input
+                id="acct-name"
+                required
+                value={form.name}
+                onChange={updateName}
+                className={TOUCH}
+              />
+            </Field>
+            <Field label="Brand key" htmlFor="acct-brand" hint="Filled in from the name until you edit it.">
+              <Input
+                id="acct-brand"
+                required
+                value={form.brandKey}
+                onChange={(event) => {
+                  setBrandKeyTouched(true);
+                  setForm((current) => ({ ...current, brandKey: event.target.value }));
+                }}
+                className={`font-code ${TOUCH}`}
+              />
+            </Field>
           </div>
-        </fieldset>
-      ) : null}
 
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+          {cloudAvailable ? (
+            <fieldset>
+              <legend className="mb-1.5 text-meta font-medium text-fg-muted">How it connects</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {PROVIDER_CHOICES.map((choice) => {
+                  const selected = provider === choice.value;
 
-      <button
-        type="submit"
-        disabled={saving || form.name.trim() === ''}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-      >
-        {saving ? 'Adding…' : 'Add number'}
-      </button>
-    </form>
+                  return (
+                    <label
+                      key={choice.value}
+                      className={cx(
+                        'flex cursor-pointer items-start gap-2.5 rounded-card border p-3 text-left transition-[border-color,background-color,box-shadow] duration-150',
+                        selected
+                          ? 'border-brand bg-brand-soft/40 shadow-[0_0_0_1px_var(--brand)]'
+                          : 'border-line-strong bg-surface hover:border-fg-subtle',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="acct-provider"
+                        value={choice.value}
+                        checked={selected}
+                        onChange={() => setProvider(choice.value)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-brand-solid"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-dense font-medium text-fg">{choice.title}</span>
+                        <span className="mt-0.5 block text-meta text-fg-muted">{choice.summary}</span>
+                        {/* Stated up front rather than in a tooltip: both of these change how the
+                            number behaves every day, and finding out later is expensive. */}
+                        <span className="mt-1.5 flex items-start gap-1.5 text-meta text-caution">
+                          <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
+                          <span>{choice.caveat}</span>
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-4 py-3">
+          {error ? (
+            <p role="alert" className="mr-auto text-meta text-negative">
+              {error}
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            icon="plus"
+            disabled={saving || form.name.trim() === ''}
+            className={TOUCH}
+          >
+            {saving ? 'Adding…' : 'Add number'}
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 };
 
