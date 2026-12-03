@@ -275,7 +275,7 @@ const WhatsAppTemplateDialog = ({ accountId, onClose, onSend }: Props) => {
       className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-md')}>
+      <div className={cx(PANEL, 'lg:max-w-112')}>
         <DialogHeader
           title="Send a template"
           onClose={onClose}

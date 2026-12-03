@@ -131,7 +131,7 @@ const BillingSettingsPanel = () => {
 
   if (loading) {
     return (
-      <div className="max-w-3xl overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+      <div className="max-w-192 overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
         <SkeletonRows rows={4} label="Loading billing settings…" />
       </div>
     );
@@ -140,7 +140,7 @@ const BillingSettingsPanel = () => {
   const webhookUrl = connection?.webhookUrl ?? null;
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-192 space-y-4">
       <Section title="Your billing details" description="Printed on every invoice you issue.">
         <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field label="Business name" htmlFor="bp-company">

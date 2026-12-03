@@ -4,12 +4,19 @@
  */
 import {
   type ButtonHTMLAttributes, type CSSProperties, forwardRef, type InputHTMLAttributes, type ReactNode,
-  type SelectHTMLAttributes, type TextareaHTMLAttributes, useEffect, useId, useRef, useState,
+  type SelectHTMLAttributes, type TextareaHTMLAttributes, useEffect, useId, useLayoutEffect, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cx, hueFor, initials } from './cx';
 import { Icon, type IconName } from './icons';
+
+/**
+ * A pixel length that keeps pace with the desktop "medium" scale (`--icon-scale`, tokens.css):
+ * exactly `px` on phones and tablets, 6.25% more from 1024px and 12.5% more from 1440px - the
+ * same steps as Tailwind's `--spacing`. Used for the numeric widths callers pass to overlays.
+ */
+const scaledPx = (px: number) => `calc(${px}px * var(--icon-scale, 1))`;
 
 // ---------------------------------------------------------------------------------------------
 // Buttons
@@ -72,7 +79,7 @@ export const IconButton = forwardRef<HTMLButtonElement, Omit<ButtonProps, 'child
 export function Spinner({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cx('shrink-0', className)}
-      style={{ animation: 'crm-spin 0.8s linear infinite' }}>
+      style={{ width: scaledPx(size), height: scaledPx(size), animation: 'crm-spin 0.8s linear infinite' }}>
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
       <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
@@ -135,7 +142,7 @@ export function Switch({ checked, onChange, label, disabled, size = 'md' }: {
       className={cx('relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50',
         w, checked ? 'bg-brand-solid' : 'bg-line-strong')}>
       <span className={cx('rounded-full bg-white shadow-[0_1px_2px_oklch(0_0_0/0.25)] transition-transform duration-200 ease-crm', knob)}
-        style={{ transform: checked ? `translateX(${size === 'sm' ? 12 : 16}px)` : 'none' }} />
+        style={{ transform: checked ? `translateX(calc(var(--spacing) * ${size === 'sm' ? 3 : 4}))` : 'none' }} />
     </button>
   );
 }
@@ -218,7 +225,9 @@ export function StageMark({ name, index, total, color }: { name: string; index: 
 export function Avatar({ name, size = 24, src, className, ring = false }: { name?: string | null; size?: number; src?: string | null; className?: string; ring?: boolean }) {
   const hue = hueFor(name ?? '?');
   const style: CSSProperties = {
-    width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.4)),
+    // Scaled with icons (`--icon-scale`, tokens.css) so avatars keep pace with the desktop type scale.
+    width: `calc(${size}px * var(--icon-scale, 1))`, height: `calc(${size}px * var(--icon-scale, 1))`,
+    fontSize: `calc(${Math.max(9, Math.round(size * 0.4))}px * var(--icon-scale, 1))`,
     background: `oklch(0.9 0.05 ${hue})`, color: `oklch(0.38 0.09 ${hue})`,
   };
   return (
@@ -230,7 +239,7 @@ export function Avatar({ name, size = 24, src, className, ring = false }: { name
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-line-strong bg-surface px-1 font-ui text-[10.5px] font-medium text-fg-subtle shadow-[0_1px_0_var(--line)]">{children}</kbd>;
+  return <kbd className="inline-grid h-4.5 min-w-4.5 place-items-center rounded-[4px] border border-line-strong bg-surface px-1 font-ui text-[10.5px] font-medium text-fg-subtle shadow-[0_1px_0_var(--line)] lg:text-caption">{children}</kbd>;
 }
 
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
@@ -308,6 +317,37 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
   useDismiss(open, close, [triggerRef, menuRef]);
   const groups = sections ?? [{ items: items ?? [] }];
 
+  // The menu lives in a top-level layer, placed from its trigger, so no `overflow: hidden` parent
+  // (the side rail, a rounded card, a scrolling table) can clip it. It opens below the trigger, or
+  // above when there is more room there (the account menu at the foot of the rail), and is kept
+  // inside the window either way.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const measure = () => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      const gap = 6;
+      const edge = 8;
+      const { offsetWidth: w, offsetHeight: h } = menu;
+      const below = window.innerHeight - trigger.bottom - gap - edge;
+      const above = trigger.top - gap - edge;
+      const up = h > below && above > below;
+      const top = up ? Math.max(edge, trigger.top - gap - h) : Math.min(trigger.bottom + gap, Math.max(edge, window.innerHeight - edge - h));
+      const preferred = align === 'end' ? trigger.right - w : trigger.left;
+      const left = Math.min(Math.max(edge, preferred), Math.max(edge, window.innerWidth - edge - w));
+      // Written straight to the element: position is presentation only, and this runs before paint.
+      menu.style.top = `${top}px`;
+      menu.style.left = `${left}px`;
+      menu.style.setProperty('--origin', `${up ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}`);
+      menu.style.visibility = 'visible';
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
+  }, [open, align]);
+
   useEffect(() => {
     if (open) requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled), [role=menuitemcheckbox]:not(:disabled)')?.focus());
   }, [open]);
@@ -323,11 +363,11 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
   return (
     <span className="relative inline-flex">
       {trigger({ open, toggle: () => setOpen((v) => !v), ref: triggerRef, 'aria-expanded': open, 'aria-haspopup': 'menu' })}
-      {open ? (
+      {open ? createPortal(
         <div ref={menuRef} role="menu" aria-label={label} onKeyDown={onKeyDown}
-          className={cx('anim-pop absolute top-full z-[40] mt-1.5 overflow-hidden rounded-card border border-line bg-surface-raised p-1 shadow-[var(--shadow-3)]',
-            align === 'end' ? 'right-0' : 'left-0')}
-          style={{ width, '--origin': align === 'end' ? 'top right' : 'top left' } as CSSProperties}>
+          className="crm anim-pop fixed z-[75] overflow-hidden rounded-card border border-line bg-surface-raised p-1 text-fg shadow-[var(--shadow-3)]"
+          // Hidden until the layout effect above has placed it, so it never flashes at 0,0.
+          style={{ width: scaledPx(width), maxWidth: 'calc(100vw - 16px)', top: 0, left: 0, visibility: 'hidden' } as CSSProperties}>
           {groups.map((group, g) => (
             <div key={g} className={cx(g > 0 && 'mt-1 border-t border-line pt-1')}>
               {group.title ? <p className="px-2 pb-1 pt-1.5 text-caption font-medium text-fg-subtle">{group.title}</p> : null}
@@ -349,7 +389,8 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
               ))}
             </div>
           ))}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </span>
   );
@@ -395,8 +436,8 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     <div className="crm fixed inset-0 z-[60] grid place-items-center bg-transparent p-4" role="presentation">
       <div className="anim-fade absolute inset-0 bg-overlay" onClick={onClose} aria-hidden="true" />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className="anim-pop relative flex max-h-[min(90dvh,760px)] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
-        style={{ maxWidth: width }}>
+        className="anim-pop relative flex max-h-[min(90dvh,calc(var(--spacing)*190))] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
+        style={{ maxWidth: scaledPx(width) }}>
         <header className="flex items-start gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-heading font-semibold text-fg">{title}</h2>
@@ -432,7 +473,7 @@ export function Sheet({ open, onClose, label, children, width = 560, modal = tru
       {modal ? <div className="anim-fade absolute inset-0 bg-overlay" onClick={onClose} aria-hidden="true" /> : null}
       <div ref={ref} role="dialog" aria-modal={modal} aria-label={label} data-sheet
         className="anim-sheet-right absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-surface shadow-[var(--shadow-3)]"
-        style={{ maxWidth: width }}>
+        style={{ maxWidth: scaledPx(width) }}>
         {children}
       </div>
     </div>,
@@ -468,7 +509,7 @@ export function EmptyState({ icon = 'inbox', title, body, actions, compact = fal
   icon?: IconName; title: string; body?: ReactNode; actions?: ReactNode; compact?: boolean;
 }) {
   return (
-    <div className={cx('mx-auto flex max-w-sm flex-col items-center text-center', compact ? 'py-8' : 'py-16')}>
+    <div className={cx('mx-auto flex max-w-96 flex-col items-center text-center', compact ? 'py-8' : 'py-16')}>
       <span className="relative mb-4 grid h-12 w-12 place-items-center rounded-[14px] bg-surface text-fg-muted shadow-[var(--shadow-2),inset_0_0_0_1px_var(--line)]">
         <Icon name={icon} size={20} />
       </span>

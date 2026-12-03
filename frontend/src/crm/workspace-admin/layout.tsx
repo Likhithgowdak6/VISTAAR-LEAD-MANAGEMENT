@@ -21,7 +21,7 @@ export function AdminPage({ title, count, description, actions, tabs, children, 
   width?: 'narrow' | 'wide';
 }) {
   return (
-    <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8', width === 'wide' ? 'max-w-5xl' : 'max-w-3xl')}>
+    <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8', width === 'wide' ? 'max-w-5xl xl:max-w-6xl' : 'max-w-3xl xl:max-w-4xl')}>
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">

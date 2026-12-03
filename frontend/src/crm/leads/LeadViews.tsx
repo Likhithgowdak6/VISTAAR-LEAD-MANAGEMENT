@@ -81,18 +81,21 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
     <table className="w-full table-fixed border-separate border-spacing-0 text-left" aria-label="Lead directory">
       <colgroup>
         <col />
-        <col className="w-[148px]" />
-        <col className="w-[124px]" />
-        <col className="hidden w-[164px] @min-[1080px]:table-column" />
-        <col className="hidden w-[136px] @min-[860px]:table-column" />
-        <col className="w-[116px]" />
+        {/* Spacing units, not px: the chips in these cells grow with the desktop type scale. */}
+        <col className="w-37" />
+        {/* Intent folds away in a narrow container (a lead docked beside the table on a laptop) so the
+            Lead column keeps room for names. */}
+        <col className="hidden w-31 @min-[600px]:table-column" />
+        <col className="hidden w-41 @min-[1080px]:table-column" />
+        <col className="hidden w-34 @min-[860px]:table-column" />
+        <col className="w-29" />
       </colgroup>
       <thead className="sticky top-0 z-[2] bg-surface">
         <tr className="text-caption font-medium text-fg-subtle">
           {['Lead', 'Stage', 'Intent', 'Event', 'AI', 'Activity'].map((label, index) => (
             <th key={label} scope="col"
               className={cx('h-8 border-b border-line px-3 font-medium first:pl-5 last:pr-5',
-                index === 3 && 'hidden @min-[1080px]:table-cell', index === 4 && 'hidden @min-[860px]:table-cell', index === 5 && 'text-right')}>
+                index === 2 && 'hidden @min-[600px]:table-cell', index === 3 && 'hidden @min-[1080px]:table-cell', index === 4 && 'hidden @min-[860px]:table-cell', index === 5 && 'text-right')}>
               {label}
             </th>
           ))}
@@ -124,7 +127,7 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
               <td className="px-3 py-2.5">
                 <StageMark name={stage.label} index={stage.index} total={stage.total} color={stage.color} />
               </td>
-              <td className="px-3 py-2.5"><ScoreChip lead={lead} /></td>
+              <td className="hidden px-3 py-2.5 @min-[600px]:table-cell"><ScoreChip lead={lead} /></td>
               <td className="hidden px-3 py-2.5 @min-[1080px]:table-cell"><EventChip value={lead.eventDate} now={now} /></td>
               <td className="hidden px-3 py-2.5 @min-[860px]:table-cell"><AiChip lead={lead} /></td>
               <td className="py-2.5 pl-3 pr-5 text-right"><Activity lead={lead} now={now} /></td>
@@ -245,8 +248,8 @@ function Lane({ stage, leads, stages, moveTargets, saving, accepts, onOpen, onMo
   return (
     <section aria-label={stage.label} onDragOver={onDragOver} onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); setOver(false); if (accepts) onDropLead(event.dataTransfer.getData(DRAG_TYPE), stage.key); }}
-      className={cx('flex w-[288px] shrink-0 flex-col rounded-panel transition-[background-color,box-shadow] duration-150',
-        over ? 'bg-brand-soft shadow-[inset_0_0_0_1.5px_var(--brand)]' : 'bg-surface-sunken', muted && 'w-[248px]')}>
+      className={cx('flex w-72 shrink-0 flex-col rounded-panel transition-[background-color,box-shadow] duration-150',
+        over ? 'bg-brand-soft shadow-[inset_0_0_0_1.5px_var(--brand)]' : 'bg-surface-sunken', muted && 'w-62')}>
       <header className="flex h-10 shrink-0 items-center gap-2 px-3">
         <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: muted ? 'var(--fg-subtle)' : meta.color }} aria-hidden="true" />
         <h2 className="min-w-0 flex-1 truncate text-dense font-semibold text-fg">{stage.label}</h2>
@@ -260,7 +263,7 @@ function Lane({ stage, leads, stages, moveTargets, saving, accepts, onOpen, onMo
           ))}
         </ul>
       ) : (
-        <p className={cx('mx-2 mb-2 grid min-h-[72px] place-items-center rounded-card border border-dashed text-meta text-fg-subtle',
+        <p className={cx('mx-2 mb-2 grid min-h-18 place-items-center rounded-card border border-dashed text-meta text-fg-subtle',
           over ? 'border-brand' : 'border-line-strong')}>
           {accepts ? 'Drop a lead here' : 'No leads on this page'}
         </p>

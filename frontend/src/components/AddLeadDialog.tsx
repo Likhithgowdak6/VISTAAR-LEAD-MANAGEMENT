@@ -136,7 +136,7 @@ const AddLeadDialog = ({ onClose, onCreated }: Props) => {
       className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-md')}>
+      <div className={cx(PANEL, 'lg:max-w-112')}>
         <div className="flex items-start gap-3 border-b border-line px-5 pb-4 pt-5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true">
             <Icon name="userPlus" size={16} />

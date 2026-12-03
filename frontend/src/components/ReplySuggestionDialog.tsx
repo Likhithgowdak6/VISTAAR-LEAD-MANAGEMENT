@@ -52,7 +52,7 @@ const ReplySuggestionDialog = ({ conversationId, onClose, onUse }: Props) => {
     <div data-mobile-sheet-backdrop className={cx(OVERLAY_ROOT, 'z-[60]')} onClick={onClose}>
       <div className={SCRIM} aria-hidden="true" />
       <div role="dialog" aria-modal="true" aria-label="Suggest reply" onClick={(event) => event.stopPropagation()}
-        className={cx(PANEL, 'lg:max-w-lg')}>
+        className={cx(PANEL, 'lg:max-w-128')}>
         <DialogHeader
           title="Suggest reply"
           description="Draft a reply using this conversation and your business knowledge. Review it before using it."

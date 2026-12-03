@@ -72,7 +72,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-9 items-center gap-3 py-1">
-      <dt className="w-[104px] shrink-0 text-meta text-fg-subtle">{label}</dt>
+      <dt className="w-26 shrink-0 text-meta text-fg-subtle">{label}</dt>
       <dd className="min-w-0 flex-1 text-dense text-fg">{children}</dd>
     </div>
   );

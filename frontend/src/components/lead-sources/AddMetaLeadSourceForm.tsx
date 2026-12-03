@@ -152,7 +152,7 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} aria-label="Connect a Meta lead form" className="max-w-2xl">
+    <form onSubmit={handleSubmit} aria-label="Connect a Meta lead form" className="max-w-168">
       <h3 className="text-dense font-semibold text-fg">Connect Meta Lead Ads</h3>
 
       <div className="mt-3 grid gap-4">
@@ -247,7 +247,7 @@ const AddMetaLeadSourceForm = ({ accounts, onCreated }: Props) => {
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_calc(var(--spacing)*32)]">
           <Field label="WhatsApp number for new leads" htmlFor="meta-source-account">
             <Select
               id="meta-source-account"

@@ -243,7 +243,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
   const firstLoad = loadingSummary && overview === null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col 2xl:max-w-[1560px] gap-4 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0">
           <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Analytics</h1>
@@ -387,7 +387,7 @@ const AnalyticsLoading = () => (
   <div aria-busy="true" className="flex flex-col gap-4">
     <p role="status" className="sr-only">Loading analytics…</p>
     <div className="overflow-hidden rounded-panel border border-line bg-line" aria-hidden="true">
-      <div className="grid grid-cols-2 gap-px md:grid-cols-4 2xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-px md:grid-cols-4 min-[114rem]:grid-cols-8">
         {Array.from({ length: 8 }, (_, cell) => (
           <div key={cell} className="bg-surface px-3.5 py-3">
             <Skeleton className="h-3 w-20" />

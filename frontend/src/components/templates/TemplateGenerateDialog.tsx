@@ -135,7 +135,7 @@ const TemplateGenerateDialog = ({ onClose, onSaved, initialDetails = '' }: Props
         aria-modal="true"
         aria-label="Write a price template"
         onClick={(event) => event.stopPropagation()}
-        className={cx(PANEL, 'lg:max-w-2xl')}
+        className={cx(PANEL, 'lg:max-w-168')}
       >
         <DialogHeader
           title="Write a price template"

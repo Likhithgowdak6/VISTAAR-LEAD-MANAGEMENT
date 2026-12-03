@@ -133,7 +133,7 @@
     gap: 0.3rem;
     font-size: var(--fs-2xs);
     font-weight: 500;
-    height: 1.25rem;
+    height: calc(var(--spacing) * 5); /* 20px on phones, with the desktop scale above that */
     padding: 0 0.4rem;
     border-radius: 5px;
     background: var(--surface-sunken);

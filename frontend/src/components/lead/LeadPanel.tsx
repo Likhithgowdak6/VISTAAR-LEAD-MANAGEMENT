@@ -73,11 +73,13 @@ const LeadPanel = ({
     bumpActivity();
   };
 
-  // Full width below xl, where it replaces the thread rather than sitting beside it.
+  // Full width below xl, where it replaces the thread rather than sitting beside it. Above it,
+  // 380px that grows with the desktop scale (95 spacing units) only while the viewport has room
+  // for it - capped at 28vw like the inbox list - so the thread is not squeezed to pay for it.
   return (
     <aside
       aria-label="Lead details"
-      className="flex h-full w-full shrink-0 flex-col bg-canvas xl:w-[380px] xl:border-l xl:border-line xl:bg-surface"
+      className="flex h-full w-full shrink-0 flex-col bg-canvas xl:w-[clamp(380px,calc(var(--spacing)*95),28vw)] xl:border-l xl:border-line xl:bg-surface"
     >
       {/* xl:hidden, because above xl the thread is still on screen with its own Hide details
           button and a second back control would be noise. Outside the scroll area, so a long

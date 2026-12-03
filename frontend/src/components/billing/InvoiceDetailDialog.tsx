@@ -145,7 +145,7 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
       className={cx(OVERLAY_ROOT, 'z-50')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-3xl')}>
+      <div className={cx(PANEL, 'lg:max-w-192')}>
         <DialogHeader title={invoice?.invoiceNumber ?? 'Draft invoice'} titleClassName="tnum" onClose={onClose}>
           {invoice ? (
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -274,7 +274,7 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
                 </table>
               </div>
 
-              <div className="ml-auto w-full sm:max-w-xs">
+              <div className="ml-auto w-full sm:max-w-80">
                 {row('Taxable', formatRupees(invoice.taxable))}
                 {invoice.discountPaise > 0 ? row('Discount', `− ${formatRupees(invoice.discount)}`) : null}
                 {/* The GST split, shown the way it was charged rather than as one tax figure. */}
@@ -304,7 +304,7 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
               invoice.promiseDate ||
               invoice.paymentFollowUp?.state ? (
                 <DialogSection title="Payment chase">
-                  <div className="sm:max-w-sm">
+                  <div className="sm:max-w-96">
                     {row('Reminders sent', String(invoice.remindersSentCount))}
                     {invoice.lastReminderAt ? row('Last reminder', formatDate(invoice.lastReminderAt)) : null}
                     {invoice.promiseDate ? row('Client promised', formatDate(invoice.promiseDate)) : null}

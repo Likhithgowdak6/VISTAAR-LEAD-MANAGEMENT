@@ -31,15 +31,17 @@ export function SectionHeader({ title, meta, actions, className }: {
 export function PropRow({ label, htmlFor, children, hint, error }: {
   label: string; htmlFor?: string; children: ReactNode; hint?: ReactNode; error?: string | null;
 }) {
-  const labelClass = 'w-[104px] shrink-0 text-meta text-fg-subtle';
+  // Spacing units rather than px, so the label column grows with the desktop type scale.
+  const labelClass = 'w-26 shrink-0 text-meta text-fg-subtle';
   return (
     <div className="py-1">
       <div className="flex min-h-9 items-center gap-3">
         {htmlFor ? <label htmlFor={htmlFor} className={labelClass}>{label}</label> : <span className={labelClass}>{label}</span>}
-        <div className="min-w-0 flex-1 sm:max-w-[320px]">{children}</div>
+        <div className="min-w-0 flex-1 sm:max-w-80">{children}</div>
       </div>
       {hint || error ? (
-        <div className="pl-[116px]">
+        // The label's w-26 plus the row's gap-3, so hint and error start under the control.
+        <div className="pl-29">
           {hint ? <p className="mt-1 text-meta text-fg-subtle">{hint}</p> : null}
           {error ? <InlineError>{error}</InlineError> : null}
         </div>

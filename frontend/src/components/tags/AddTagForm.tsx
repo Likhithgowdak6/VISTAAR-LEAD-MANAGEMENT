@@ -60,7 +60,7 @@ const AddTagForm = ({ onCreated }: Props) => {
       className="border-b border-line bg-surface-sunken/40 px-4 py-3"
     >
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[12rem] flex-1">
+        <div className="min-w-48 flex-1">
           <Field label="Name" htmlFor="tag-name">
             <Input
               id="tag-name"
@@ -76,7 +76,7 @@ const AddTagForm = ({ onCreated }: Props) => {
       </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div className="min-w-[12rem] flex-1">
+        <div className="min-w-48 flex-1">
           <Field label="Description" htmlFor="tag-description" optional>
             <Input
               id="tag-description"

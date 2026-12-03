@@ -74,7 +74,7 @@ const LoginPage = () => {
         <BrandMark />
 
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="anim-rise w-full max-w-[360px]">
+          <div className="anim-rise w-full max-w-90">
             <h1 className="text-display font-semibold tracking-[-0.025em] text-fg [text-wrap:balance]">
               {creating ? 'Create workspace' : 'Sign in'}
             </h1>
@@ -186,7 +186,7 @@ const BrandMark = () => (
   <div className="flex items-center gap-2.5">
     <span className="grid h-8 w-8 place-items-center rounded-[9px] text-white shadow-[var(--shadow-1)]"
       style={{ background: 'linear-gradient(150deg, oklch(0.6 0.19 262), oklch(0.47 0.21 270))' }} aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 6l7 13 7-13" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="5" r="1.7" fill="currentColor" /></svg>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="h-4 w-4"><path d="M5 6l7 13 7-13" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="5" r="1.7" fill="currentColor" /></svg>
     </span>
     <span className="text-body font-semibold tracking-[-0.01em] text-fg">Vistaar CRM</span>
   </div>
@@ -200,7 +200,7 @@ const BrandMark = () => (
 const AuthShowcase = () => (
   <aside aria-hidden="true" className="relative hidden min-w-0 items-center justify-center overflow-hidden bg-canvas px-10 lg:flex">
     <div className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(var(--line)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-    <div className="relative w-full max-w-[440px]">
+    <div className="relative w-full max-w-110">
       <div className="rounded-panel border border-line bg-surface p-4 shadow-[var(--shadow-3)]">
         <div className="flex items-center gap-2.5 border-b border-line pb-3">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-sunken text-fg-muted">

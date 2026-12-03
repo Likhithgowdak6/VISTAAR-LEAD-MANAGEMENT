@@ -56,7 +56,7 @@ const BillingPage = ({ defaultTab = 'invoices' }: Props) => {
 
   if (available.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl px-4 xl:max-w-4xl py-5 sm:px-6 sm:py-6 lg:px-8">
         <EmptyState icon="lock" title="Billing is not available"
           body="You do not have access to billing in this workspace." />
       </div>
@@ -70,7 +70,7 @@ const BillingPage = ({ defaultTab = 'invoices' }: Props) => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl px-4 xl:max-w-7xl py-5 sm:px-6 sm:py-6 lg:px-8">
       <header className="min-w-0">
         <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Billing</h1>
         <p className="mt-0.5 max-w-2xl text-dense text-fg-muted">

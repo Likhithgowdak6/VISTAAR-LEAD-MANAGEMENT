@@ -150,7 +150,7 @@ function ReminderItem({ row, timeZone, onOpen }: { row: ReminderRow; timeZone: s
     : due.toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone });
   const body = (
     <>
-      <span className={cx('w-[68px] shrink-0 pt-px text-meta font-medium tnum', row.overdue ? 'text-negative' : 'text-fg-muted')}>
+      <span className={cx('w-17 shrink-0 pt-px text-meta font-medium tnum', row.overdue ? 'text-negative' : 'text-fg-muted')}>
         {row.overdue ? 'Overdue' : when}
       </span>
       <span className="min-w-0 flex-1">
@@ -215,7 +215,7 @@ function Sparkline({ values, color = 'var(--brand)' }: { values: number[]; color
   const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 2 - (value / max) * (height - 4)).toFixed(1)}`);
   const area = `0,${height} ${points.join(' ')} ${width},${height}`;
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" className="overflow-visible">
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" className="overflow-visible lg:h-auto lg:min-w-0">
       <polygon points={area} fill={color} opacity={0.1} />
       <polyline points={points.join(' ')} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
       {values.length ? <circle cx={(values.length - 1) * step} cy={points[points.length - 1].split(',')[1]} r={2.2} fill={color} /> : null}
@@ -301,7 +301,7 @@ export function Overview({ name, showReminders, onNavigate, onOpenConversation }
 
   return (
     <div className="crm h-full overflow-y-auto bg-canvas">
-      <div className="mx-auto w-full max-w-[1200px] px-4 pb-12 pt-5 sm:px-5 sm:pt-7 md:px-8">
+      <div className="mx-auto w-full max-w-[1200px] px-4 2xl:max-w-[1360px] pb-12 pt-5 sm:px-5 sm:pt-7 md:px-8">
         <header className="anim-rise flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-6">
           <div className="min-w-0 flex-1">
             <p className="text-meta text-fg-subtle">{today}</p>

@@ -53,7 +53,7 @@ const ConfirmDialog = ({
       className={cx(OVERLAY_ROOT, 'z-[70]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-sm')}>
+      <div className={cx(PANEL, 'lg:max-w-96')}>
         <div className="flex items-start gap-3 px-5 pb-4 pt-5">
           {tone === 'danger' ? (
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative-soft text-negative">

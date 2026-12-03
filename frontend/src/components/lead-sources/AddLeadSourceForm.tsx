@@ -117,7 +117,7 @@ const AddLeadSourceForm = ({ accounts, onCreated }: Props) => {
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_calc(var(--spacing)*32)]">
           <Field label="WhatsApp number for new leads" htmlFor="lead-source-account">
             <Select
               id="lead-source-account"

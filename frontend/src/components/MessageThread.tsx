@@ -57,7 +57,7 @@ const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = fals
     <div className={cx('group/msg flex', isOutbound ? 'justify-end' : 'justify-start', continued ? 'mt-0.5' : 'mt-3')}>
       <div
         className={cx(
-          'relative max-w-[min(82%,36rem)] px-3 py-2 text-body anim-rise',
+          'relative max-w-[min(82%,calc(var(--spacing)*144))] px-3 py-2 text-body anim-rise',
           isPerson && 'bg-brand-solid text-fg-on-solid',
           isAi && 'bg-ai-soft text-fg ring-1 ring-inset ring-[color-mix(in_oklch,var(--ai)_22%,transparent)]',
           !isOutbound && 'bg-surface text-fg shadow-[var(--shadow-1)] ring-1 ring-inset ring-line',
@@ -173,7 +173,7 @@ const MessageThread = ({
   starPendingId = null,
 }: Props) => (
   <div className="crm flex flex-1 flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-2 sm:px-5 lg:px-8">
-    <div className="mx-auto flex w-full max-w-3xl flex-col">
+    <div className="mx-auto flex w-full max-w-3xl flex-col xl:max-w-4xl">
       {hasMore ? (
         <div className="flex justify-center py-2">
           <button

@@ -29,10 +29,12 @@ type Props = {
  * in twelve men who cannot reliably separate the red from the green.
  */
 const ToggleSwitch = ({ checked, onChange, label, disabled = false, size = 'md', tone = 'brand' }: Props) => {
-  // A capsule track a little under twice as wide as it is tall.
+  // A capsule track a little under twice as wide as it is tall. The knob's travel is on the same
+  // spacing scale as the track (18px / 22px on phones), so it still lands flush when the desktop
+  // scale grows the track.
   const track = size === 'sm' ? 'h-5 w-9' : 'h-6 w-11';
   const knob = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
-  const travel = size === 'sm' ? 'translate-x-[18px]' : 'translate-x-[22px]';
+  const travel = size === 'sm' ? 'translate-x-4.5' : 'translate-x-5.5';
   const on = tone === 'ai' ? 'bg-ai' : 'bg-brand-solid';
 
   return (
@@ -64,7 +66,7 @@ const ToggleSwitch = ({ checked, onChange, label, disabled = false, size = 'md',
         className={cx(
           'inline-block rounded-full bg-fg-on-solid shadow-[0_1px_2px_oklch(0_0_0/0.25),0_1px_1px_oklch(0_0_0/0.08)] transition-transform duration-200 ease-crm',
           knob,
-          checked ? travel : 'translate-x-[2px]',
+          checked ? travel : 'translate-x-0.5',
         )}
       />
     </button>

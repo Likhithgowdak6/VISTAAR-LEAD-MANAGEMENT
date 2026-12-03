@@ -17,11 +17,14 @@ import { createPortal } from 'react-dom';
 import { cx } from '../ui/cx';
 import { IconButton } from '../ui/primitives';
 
-export function AdminOverlay({ label, children, width = 'max-w-md' }: {
+export function AdminOverlay({ label, children, width = 'max-w-112' }: {
   /** The dialog's accessible name. */
   label: string;
   children: ReactNode;
-  /** Desktop width; on phones the panel is a full-width sheet. */
+  /**
+   * Desktop width; on phones the panel is a full-width sheet. Use a spacing width (`max-w-112`,
+   * not `max-w-md`) so the panel grows with the desktop type scale instead of squeezing it.
+   */
   width?: string;
 }) {
   return createPortal(
@@ -29,7 +32,7 @@ export function AdminOverlay({ label, children, width = 'max-w-md' }: {
       className="crm fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4">
       <div className="anim-fade absolute inset-0 bg-overlay" aria-hidden="true" />
       <div className={cx(
-        'anim-pop relative flex max-h-[min(90dvh,760px)] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)]',
+        'anim-pop relative flex max-h-[min(90dvh,calc(var(--spacing)*190))] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)]',
         'max-lg:max-h-[calc(100dvh-2rem)] max-lg:max-w-none max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0',
         width,
       )}>

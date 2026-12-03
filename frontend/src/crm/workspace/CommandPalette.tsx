@@ -163,7 +163,7 @@ export function CommandPalette({
     <div className="crm fixed inset-0 z-[60] bg-transparent" role="presentation">
       <div className="anim-fade absolute inset-0 bg-overlay" onClick={() => onDismiss()} aria-hidden="true" />
       <div role="dialog" aria-modal="true" aria-label="Search and commands"
-        className="anim-pop absolute left-1/2 top-[12vh] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
+        className="anim-pop absolute left-1/2 top-[12vh] w-[min(calc(var(--spacing)*160),calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
         style={{ '--origin': 'top center' } as React.CSSProperties}>
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           {searching ? <Spinner size={16} className="text-fg-subtle" /> : <Icon name="search" size={17} className="text-fg-subtle" />}
@@ -173,7 +173,7 @@ export function CommandPalette({
             className="h-12 min-w-0 flex-1 bg-transparent text-body text-fg shadow-none outline-none placeholder:text-fg-subtle focus:shadow-none" />
           <Kbd>Esc</Kbd>
         </div>
-        <div ref={list} id="palette-list" role="listbox" aria-label="Results" className="max-h-[min(60vh,440px)] overflow-y-auto p-1.5">
+        <div ref={list} id="palette-list" role="listbox" aria-label="Results" className="max-h-[min(60vh,calc(var(--spacing)*110))] overflow-y-auto p-1.5">
           {leads?.failed && leads.term === term ? (
             <p className="px-3 py-2 text-meta text-negative">Lead search is unavailable right now. Pages and actions still work.</p>
           ) : null}
@@ -194,7 +194,7 @@ export function CommandPalette({
                   className={cx('flex h-10 w-full items-center gap-3 rounded-card px-2.5 text-left transition-colors duration-75',
                     index === active ? 'bg-surface-hover' : '')}>
                   {item.avatar ? <Avatar name={item.avatar} size={22} /> : item.icon ? (
-                    <span className="grid h-[22px] w-[22px] place-items-center rounded-[6px] text-fg-muted ring-1 ring-inset ring-line"><Icon name={item.icon} size={14} /></span>
+                    <span className="grid h-5.5 w-5.5 place-items-center rounded-[6px] text-fg-muted ring-1 ring-inset ring-line"><Icon name={item.icon} size={14} /></span>
                   ) : null}
                   <span className="min-w-0 flex-1 truncate text-dense text-fg-muted">
                     <span className="text-fg"><Highlight text={item.label} term={term} /></span>

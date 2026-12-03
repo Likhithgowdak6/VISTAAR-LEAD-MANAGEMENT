@@ -57,7 +57,7 @@ const MessageTemplatesDialog = ({ conversationId, aiCategory, aiFacts, onClose }
         aria-label="Message templates"
         // Clicking the backdrop dismisses; clicks inside the panel must not.
         onClick={(event) => event.stopPropagation()}
-        className={cx(PANEL, 'lg:max-w-lg')}
+        className={cx(PANEL, 'lg:max-w-128')}
       >
         <DialogHeader title="Message templates" onClose={onClose} />
 

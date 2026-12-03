@@ -79,7 +79,7 @@ const renderTable = (lines: string[], blockIndex: number) => {
        score, which is harder to read than the markdown it replaced. Sizing to content keeps
        related values adjacent; the wrapper still scrolls when a wide table needs it. */
     <div key={blockIndex} className="-mx-1 overflow-x-auto px-1">
-      <table className="tnum w-auto min-w-[16rem] max-w-full border-collapse overflow-hidden rounded-card bg-surface text-left text-dense ring-1 ring-inset ring-line">
+      <table className="tnum w-auto min-w-64 max-w-full border-collapse overflow-hidden rounded-card bg-surface text-left text-dense ring-1 ring-inset ring-line">
         <thead>
           <tr className="bg-surface-sunken">
             {cells(header).map((cell, index) => (

@@ -63,7 +63,7 @@ const MetaSettingsStep = ({ settings, accounts, stages, tags, users, onChange }:
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_calc(var(--spacing)*32)]">
           <Field label="WhatsApp number for new leads" htmlFor="meta-wizard-account">
             <Select
               id="meta-wizard-account"

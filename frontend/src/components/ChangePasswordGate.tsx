@@ -79,7 +79,7 @@ const ChangePasswordGate = () => {
       <form
         onSubmit={handleSubmit}
         aria-label="Change your password"
-        className="anim-rise w-full max-w-sm rounded-panel border border-line bg-surface p-6 shadow-[var(--shadow-2)] sm:p-7"
+        className="anim-rise w-full max-w-96 rounded-panel border border-line bg-surface p-6 shadow-[var(--shadow-2)] sm:p-7"
       >
         <span className="mb-4 grid h-10 w-10 place-items-center rounded-card bg-brand-soft text-brand-fg">
           <Icon name="lock" size={18} />

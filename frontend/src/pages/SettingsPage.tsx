@@ -236,7 +236,7 @@ const SettingsPage = ({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:max-w-5xl">
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:max-w-5xl 2xl:max-w-6xl">
       <header className="min-w-0">
         <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Settings</h1>
         <p className="mt-1 text-dense text-fg-muted">
@@ -244,10 +244,10 @@ const SettingsPage = ({
         </p>
       </header>
 
-      <div className="mt-6 xl:grid xl:grid-cols-[11rem_minmax(0,1fr)] xl:gap-10">
+      <div className="mt-6 xl:grid xl:grid-cols-[calc(var(--spacing)*44)_minmax(0,1fr)] xl:gap-10">
         <SectionIndex entries={index} />
 
-        <div className="grid min-w-0 max-w-3xl gap-5">
+        <div className="grid min-w-0 max-w-192 gap-5">
           {canManage ? (
             <div id="settings-workspace" className="grid scroll-mt-6 gap-5">
               <WorkspaceSettings onNavigate={onNavigate} />
@@ -260,7 +260,7 @@ const SettingsPage = ({
               <SettingsSkeleton label="Loading settings…" rows={1} />
             ) : (
               <form onSubmit={handleSubmit} aria-label="Owner WhatsApp settings">
-                <div className={cx('grid gap-x-8 gap-y-2.5 py-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]', PAD)}>
+                <div className={cx('grid gap-x-8 gap-y-2.5 py-4 md:grid-cols-[minmax(0,calc(var(--spacing)*56))_minmax(0,1fr)]', PAD)}>
                   <div className="min-w-0">
                     <label htmlFor="owner-whatsapp-number" className="text-dense font-medium text-fg">
                       Owner WhatsApp number
@@ -283,7 +283,7 @@ const SettingsPage = ({
                         setSaved(false);
                       }}
                       aria-invalid={error ? true : undefined}
-                      className={cx('tnum max-w-sm', TOUCH)}
+                      className={cx('tnum max-w-96', TOUCH)}
                     />
                     <p className="mt-2 text-meta text-fg-muted">
                       A second phone, separate from the one the agent is connected as, keeps the two roles

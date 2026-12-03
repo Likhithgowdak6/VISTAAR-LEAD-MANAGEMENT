@@ -22,6 +22,22 @@ All new code lives under `frontend/src/crm/`.
 | Primitives | `crm/ui/primitives.tsx` | Button, IconButton, Input, Textarea, Select, Field, Switch, Checkbox, Pill, Avatar, Skeleton, Segmented, Menu, Dialog, Sheet, Tooltip, EmptyState, ErrorState and Section. |
 | Icons | `crm/ui/icons.tsx` | One stroke icon set. No emoji are used as icons. |
 
+**Desktop "medium" scale.** Everything scales from the tokens in `tokens.css`, so screens grow
+together without per-screen changes:
+
+| Width | Text, small to large (px) | Spacing unit | Icons and avatars | Rail |
+| --- | --- | --- | --- | --- |
+| Phones, below 1024px | 11 / 12 / 13 / 14 / 16 / 20 / 26 | 4px | 1× | — |
+| 1024px and up | 12 / 13 / 14 / 15 / 17 / 22 / 28 | 4.25px | ×1.0625 | 244px |
+| 1440px and up | same as 1024px | 4.5px | ×1.125 | 256px |
+
+The spacing unit drives every Tailwind height, padding and gap. Icons and avatars scale through
+`--icon-scale`. Page containers widen one step at `xl`.
+
+When adding a new fixed size, use spacing units (`w-96`, `calc(var(--spacing)*N)`) rather than px so
+it grows with the scale. Dropdown menus render in a top-level layer placed from their trigger, so
+clipped containers can't cut them off, and they open upward when there is no room below.
+
 The theme is Light, Dark or System. It is stored in `localStorage['vistaar-theme']` and applied as
 `html[data-crm-theme]`. Choose it from the account menu, the top-bar toggle or the phone app bar.
 

@@ -239,7 +239,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, activeLeadId, refreshKey = 0 }: P
               {!firstLoad ? <span className="tnum text-dense font-normal text-fg-subtle">{conversations.length}{hasNextPage ? '+' : ''}</span> : null}
             </h1>
           ) : null}
-          <div className={cx('min-w-0', mobile ? 'flex-1' : 'ml-4 w-[min(320px,32vw)]')}>
+          <div className={cx('min-w-0', mobile ? 'flex-1' : 'ml-4 w-[min(calc(var(--spacing)*80),32vw)]')}>
             <Input icon="search" type="search" value={search} onChange={(event) => setSearch(event.target.value)}
               placeholder="Search leads by name" aria-label="Search leads by name" />
           </div>
@@ -356,7 +356,7 @@ function LoadingRows({ mobile }: { mobile: boolean }) {
     <div className="divide-y divide-line" role="status" aria-label="Loading leads">
       {Array.from({ length: mobile ? 7 : 9 }, (_, index) => (
         <div key={index} className="flex items-center gap-3 px-5 py-3" style={{ opacity: 1 - index * 0.09 }}>
-          <Skeleton className="h-[30px] w-[30px] rounded-full" />
+          <Skeleton className="h-7.5 w-7.5 rounded-full" />
           <div className="flex-1 space-y-1.5">
             <Skeleton className="h-3 rounded" style={{ width: `${28 + ((index * 17) % 30)}%` }} />
             <Skeleton className="h-2.5 rounded" style={{ width: `${45 + ((index * 23) % 35)}%` }} />

@@ -272,7 +272,7 @@ const TasksPage = ({ onOpenTask }: Props) => {
   const firstLoad = loading && items.length === 0;
 
   return (
-    <div className="relative mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div className="relative mx-auto w-full max-w-5xl px-4 xl:max-w-6xl py-5 sm:px-6 sm:py-6 lg:px-8">
       <header className="flex min-h-8 items-center gap-3">
         <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
           Tasks
@@ -474,7 +474,7 @@ function LoadingRows() {
       <div className="divide-y divide-line">
         {Array.from({ length: 6 }, (_, index) => (
           <div key={index} className="flex h-12 items-center gap-3 px-4" style={{ opacity: 1 - index * 0.12 }}>
-            <Skeleton className="h-[18px] w-[18px] rounded-full" />
+            <Skeleton className="h-4.5 w-4.5 rounded-full" />
             <Skeleton className="h-3 rounded" style={{ width: `${30 + ((index * 17) % 28)}%` }} />
             <Skeleton className="ml-auto hidden h-3 w-24 rounded md:block" />
             <Skeleton className="h-3 w-16 rounded" />

@@ -82,7 +82,7 @@ export function SettingRow({ label, htmlFor, labelId, hint, children, className 
   label: ReactNode; htmlFor?: string; labelId?: string; hint?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <div className={cx('grid gap-x-8 gap-y-2.5 py-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]', PAD, className)}>
+    <div className={cx('grid gap-x-8 gap-y-2.5 py-4 md:grid-cols-[minmax(0,calc(var(--spacing)*56))_minmax(0,1fr)]', PAD, className)}>
       <div className="min-w-0">
         {htmlFor
           ? <label htmlFor={htmlFor} id={labelId} className="text-dense font-medium text-fg">{label}</label>
@@ -156,7 +156,7 @@ export function SettingsSkeleton({ label, rows = 2 }: { label: string; rows?: nu
     <div role="status" className="divide-y divide-line">
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className={cx('grid gap-3 py-4 md:grid-cols-[14rem_1fr]', PAD)} style={{ opacity: 1 - index * 0.15 }}>
+        <div key={index} className={cx('grid gap-3 py-4 md:grid-cols-[calc(var(--spacing)*56)_1fr]', PAD)} style={{ opacity: 1 - index * 0.15 }}>
           <div className="space-y-1.5">
             <Skeleton className="h-3 w-28 rounded" />
             <Skeleton className="h-2.5 w-40 rounded" />

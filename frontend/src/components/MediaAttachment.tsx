@@ -120,7 +120,7 @@ const MediaBody = ({ message }: Props) => {
         {describe(message)}
         {/* The browser's own player: it already handles scrubbing, speed and the keyboard, and
             a hand-rolled one on top of the same <audio> element would do all of it worse. */}
-        <audio src={state.url} controls preload="metadata" className="w-full max-w-[16rem]" />
+        <audio src={state.url} controls preload="metadata" className="w-full max-w-64" />
       </div>
     );
   }

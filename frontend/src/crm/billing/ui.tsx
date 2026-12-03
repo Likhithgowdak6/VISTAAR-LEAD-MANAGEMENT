@@ -26,7 +26,10 @@ export const OVERLAY_ROOT =
 /** The dimmed layer behind the panel. Decorative: give it `aria-hidden`. */
 export const SCRIM = 'anim-fade absolute inset-0 bg-overlay';
 
-/** The panel. Add a desktop width such as `max-w-2xl`; below `lg` it is a full-width sheet. */
+/**
+ * The panel. Add a desktop width in spacing units such as `lg:max-w-168` (672px on the base
+ * scale), so it grows with the desktop scale in tokens.css; below `lg` it is a full-width sheet.
+ */
 export const PANEL =
   'anim-pop relative flex max-h-[calc(100dvh-3rem)] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)] max-lg:max-h-[calc(100dvh-2rem)] max-lg:rounded-b-none max-lg:rounded-t-sheet max-lg:border-x-0 max-lg:border-b-0';
 

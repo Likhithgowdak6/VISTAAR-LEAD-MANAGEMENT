@@ -659,7 +659,7 @@ const AppShell = () => {
                     activeLeadId={selectedLeadId} refreshKey={leadsRefreshKey} />
                 </div>
                 {leadDetails && wideLeadDock ? (
-                  <aside aria-label="Lead details" className="crm anim-sheet-right flex w-[440px] shrink-0 flex-col border-l border-line bg-surface">
+                  <aside aria-label="Lead details" className="crm anim-sheet-right flex w-[min(calc(var(--spacing)*110),37.5vw)] shrink-0 flex-col border-l border-line bg-surface">
                     {leadDetails}
                   </aside>
                 ) : null}

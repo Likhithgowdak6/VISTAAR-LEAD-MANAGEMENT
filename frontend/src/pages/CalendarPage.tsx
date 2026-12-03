@@ -33,7 +33,7 @@ const CalendarPage: React.FC = () => {
   const canViewBookings = venueAllowed && hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
     && hasPermission(permissions, PERMISSIONS.INVOICES_READ);
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto w-full max-w-4xl px-4 xl:max-w-5xl py-5 sm:px-6 sm:py-6 lg:px-8">
       {/* Page title & overview */}
       <header>
         <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Calendar &amp; schedule</h1>

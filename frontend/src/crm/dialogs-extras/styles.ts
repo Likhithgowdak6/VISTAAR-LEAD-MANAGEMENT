@@ -17,9 +17,13 @@ export const OVERLAY_ROOT =
 /** The dimmed layer behind the panel. Decorative: give it `aria-hidden`. */
 export const SCRIM = 'anim-fade absolute inset-0 bg-overlay';
 
-/** The panel. Add a desktop width such as `lg:max-w-md`; on phones it is a full-width sheet. */
+/**
+ * The panel. Add a desktop width on the spacing scale such as `lg:max-w-112` (448px), not the
+ * container scale (`lg:max-w-md`), so the panel grows with the desktop "medium" type scale; on
+ * phones it is a full-width sheet.
+ */
 export const PANEL =
-  'anim-pop relative flex max-h-[min(90dvh,760px)] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)] max-lg:max-h-[calc(100dvh-2rem)] max-lg:rounded-b-none max-lg:rounded-t-sheet max-lg:border-x-0 max-lg:border-b-0';
+  'anim-pop relative flex max-h-[min(90dvh,calc(var(--spacing)*190))] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)] max-lg:max-h-[calc(100dvh-2rem)] max-lg:rounded-b-none max-lg:rounded-t-sheet max-lg:border-x-0 max-lg:border-b-0';
 
 export const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4';
 

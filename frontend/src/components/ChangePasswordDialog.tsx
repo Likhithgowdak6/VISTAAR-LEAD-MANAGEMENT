@@ -102,7 +102,7 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
         className={cx(OVERLAY_ROOT, 'z-[60]')}
       >
         <div className={SCRIM} aria-hidden="true" />
-        <div className={cx(PANEL, 'lg:max-w-sm')}>
+        <div className={cx(PANEL, 'lg:max-w-96')}>
           <div className="px-5 pb-4 pt-5">
             <span className="mb-3 grid h-9 w-9 place-items-center rounded-full bg-positive-soft text-positive">
               <Icon name="checkCircle" size={18} />
@@ -131,7 +131,7 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
       className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <form onSubmit={handleSubmit} className={cx(PANEL, 'lg:max-w-sm')}>
+      <form onSubmit={handleSubmit} className={cx(PANEL, 'lg:max-w-96')}>
         <header className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-4">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line">
             <Icon name="key" size={15} />

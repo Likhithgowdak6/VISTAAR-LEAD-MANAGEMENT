@@ -45,19 +45,19 @@
   --font-code: var(--type-code);
 
   --text-caption: var(--fs-2xs);
-  --text-caption--line-height: 1rem;
+  --text-caption--line-height: var(--lh-2xs);
   --text-meta: var(--fs-xs);
-  --text-meta--line-height: 1.125rem;
+  --text-meta--line-height: var(--lh-xs);
   --text-dense: var(--fs-sm);
-  --text-dense--line-height: 1.25rem;
+  --text-dense--line-height: var(--lh-sm);
   --text-body: var(--fs-md);
-  --text-body--line-height: 1.375rem;
+  --text-body--line-height: var(--lh-md);
   --text-heading: var(--fs-lg);
-  --text-heading--line-height: 1.5rem;
+  --text-heading--line-height: var(--lh-lg);
   --text-title: var(--fs-xl);
-  --text-title--line-height: 1.75rem;
+  --text-title--line-height: var(--lh-xl);
   --text-display: var(--fs-2xl);
-  --text-display--line-height: 2.125rem;
+  --text-display--line-height: var(--lh-2xl);
 
   --radius-ctl: var(--r-sm);
   --radius-card: var(--r-md);

@@ -48,7 +48,7 @@ const StarredMessagesDialog = ({ onUse, onChanged, onClose }: Props) => {
         aria-modal="true"
         aria-label="Starred messages"
         onClick={(event) => event.stopPropagation()}
-        className={cx(PANEL, 'lg:max-w-lg')}
+        className={cx(PANEL, 'lg:max-w-128')}
       >
         <DialogHeader
           title="Starred messages"

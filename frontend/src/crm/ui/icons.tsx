@@ -127,12 +127,15 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 16, label, strokeWidth = 1.75, className, ...rest }: {
+export function Icon({ name, size = 16, label, strokeWidth = 1.75, className, style, ...rest }: {
   name: IconName; size?: number; label?: string; strokeWidth?: number; className?: string;
 } & Omit<SVGProps<SVGSVGElement>, 'name'>) {
+  // `--icon-scale` (tokens.css) grows icons with the desktop type scale; 1 everywhere else.
+  const scaled = `calc(${size}px * var(--icon-scale, 1))`;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth}
       strokeLinecap="round" strokeLinejoin="round" className={className} focusable="false"
+      style={{ width: scaled, height: scaled, ...style }}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} {...rest}>
       {ICONS[name]}
     </svg>

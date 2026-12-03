@@ -92,7 +92,7 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
           ) : (
             <span
               className={cx(
-                'grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] transition-colors duration-150 group-hover/check:border-positive group-hover/check:bg-positive-soft',
+                'grid h-4.5 w-4.5 place-items-center rounded-full border-[1.5px] transition-colors duration-150 group-hover/check:border-positive group-hover/check:bg-positive-soft',
                 late ? 'border-negative/70' : 'border-line-strong',
               )}
             >
@@ -109,7 +109,7 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
         <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center sm:h-8 sm:w-8">
           <span
             className={cx(
-              'grid h-[18px] w-[18px] place-items-center rounded-full',
+              'grid h-4.5 w-4.5 place-items-center rounded-full',
               task.status === 'completed'
                 ? 'bg-positive text-fg-on-solid'
                 : 'border-[1.5px] border-line-strong text-fg-subtle',

@@ -15,13 +15,19 @@ export const TOUCH = 'max-sm:h-10 max-sm:px-3.5';
 /** Meta's own blue. A brand mark keeps its official colour in both themes. */
 const META_BLUE = '#0866FF';
 
+/**
+ * A tile's edge, scaled with `--icon-scale` (tokens.css) like `Avatar`, so the tile keeps pace
+ * with the icon inside it and the text beside it on the desktop scale. Exactly `size` px on phones.
+ */
+const tileEdge = (size: number) => `calc(${size}px * var(--icon-scale, 1))`;
+
 /** The Facebook mark on its brand tile, for anything that is a Meta connection. */
 export function MetaMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cx('grid shrink-0 place-items-center rounded-[8px]', className)}
-      style={{ width: size, height: size, background: META_BLUE, color: '#fff' }}
+      style={{ width: tileEdge(size), height: tileEdge(size), background: META_BLUE, color: '#fff' }}
     >
       <Icon name="facebook" size={Math.round(size * 0.55)} strokeWidth={2} />
     </span>
@@ -34,7 +40,7 @@ export function SourceTile({ icon, size = 32 }: { icon: IconName; size?: number 
     <span
       aria-hidden="true"
       className="grid shrink-0 place-items-center rounded-[8px] bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line"
-      style={{ width: size, height: size }}
+      style={{ width: tileEdge(size), height: tileEdge(size) }}
     >
       <Icon name={icon} size={Math.round(size * 0.5)} />
     </span>
@@ -200,9 +206,10 @@ export function OverlayDialog({ label, width = 560, children }: { label: string;
         // The phone sheet rule pads the sheet itself; the header, body and footer pad their own
         // content, so that side padding is taken back here rather than doubled. The width is a
         // variable rather than an inline max-width so the same rule can still widen the sheet to
-        // the full screen below `lg`.
-        className="anim-pop relative flex max-h-[min(92dvh,820px)] w-full max-w-(--overlay-width) flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)] outline-none max-lg:px-0!"
-        style={{ '--overlay-width': `${width}px` } as CSSProperties}
+        // the full screen below `lg`. `width` is in phone pixels and is expressed in `--spacing`
+        // units, so the panel grows with the desktop scale (tokens.css) along with its contents.
+        className="anim-pop relative flex max-h-[min(92dvh,calc(var(--spacing)*205))] w-full max-w-(--overlay-width) flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)] outline-none max-lg:px-0!"
+        style={{ '--overlay-width': `calc(var(--spacing, 0.25rem) * ${width / 4})` } as CSSProperties}
       >
         {children}
       </div>

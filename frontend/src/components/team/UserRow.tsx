@@ -81,7 +81,7 @@ const UserRow = ({ user, currentUserId, onChanged }: Props) => {
   };
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-hover lg:grid lg:min-h-14 lg:grid-cols-[minmax(0,1fr)_7rem_minmax(0,auto)] lg:items-center lg:gap-4 lg:py-2">
+    <li className="flex flex-col gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-hover lg:grid lg:min-h-14 lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*36)_minmax(0,auto)] lg:items-center lg:gap-4 lg:py-2">
       <div className="flex min-w-0 items-center gap-3">
         <Avatar name={user.name} size={28} className={disabled ? 'opacity-60' : undefined} />
         <div className="min-w-0">

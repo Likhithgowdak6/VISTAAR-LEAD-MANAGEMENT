@@ -204,7 +204,7 @@ const RecurringFormDialog = ({ template, onClose, onSaved }: Props) => {
       className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-xl')}>
+      <div className={cx(PANEL, 'lg:max-w-144')}>
         <DialogHeader
           title={editing ? `Edit ${template?.name ?? 'schedule'}` : 'New recurring invoice'}
           onClose={onClose}

@@ -109,7 +109,7 @@ const MetaMappingStep = ({
           const selectId = `meta-map-${field.key}`;
 
           return (
-            <li key={field.key} className="grid gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_14rem] sm:items-start sm:gap-4">
+            <li key={field.key} className="grid gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*56)] sm:items-start sm:gap-4">
               <div className="min-w-0">
                 <label htmlFor={selectId} className="block text-dense font-medium text-fg">
                   {field.label}

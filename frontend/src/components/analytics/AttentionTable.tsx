@@ -35,7 +35,7 @@ type Props = {
   onOpenConversation?: (conversationId: string) => void;
 };
 
-const COLUMNS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.6fr)]';
+const COLUMNS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.45fr)]';
 
 /** A phone-only field label. Hidden from `md` up, where the header row says the same thing. */
 const FieldLabel = ({ children }: { children: React.ReactNode }) => (

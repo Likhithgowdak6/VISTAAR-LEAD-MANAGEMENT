@@ -52,7 +52,7 @@ const TeamPage = ({ embedded = false }: TeamPageProps) => {
         {users.length > 0 ? (
           <div
             aria-hidden="true"
-            className="hidden h-8 items-center gap-4 border-b border-line bg-surface-sunken/50 px-4 text-meta font-medium text-fg-subtle lg:grid lg:grid-cols-[minmax(0,1fr)_7rem_minmax(0,auto)]"
+            className="hidden h-8 items-center gap-4 border-b border-line bg-surface-sunken/50 px-4 text-meta font-medium text-fg-subtle lg:grid lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*36)_minmax(0,auto)]"
           >
             <span>Member</span>
             <span>Status</span>

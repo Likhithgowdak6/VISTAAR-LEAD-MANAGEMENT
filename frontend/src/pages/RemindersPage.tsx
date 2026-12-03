@@ -201,7 +201,7 @@ const RemindersPage = ({
   const rows = grouped[bucket];
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto w-full max-w-3xl px-4 xl:max-w-4xl py-5 sm:px-6 sm:py-6 lg:px-8">
       <header>
         <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Reminders</h1>
         <p className="mt-1 max-w-2xl text-dense text-fg-muted">
@@ -229,7 +229,7 @@ const RemindersPage = ({
         <Section title="New reminder">
           <form
             onSubmit={submitNew}
-            className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto] sm:items-end"
+            className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,calc(var(--spacing)*55))_auto] sm:items-end"
             aria-label="Create a reminder"
           >
             <Field label="What" htmlFor="reminder-title">

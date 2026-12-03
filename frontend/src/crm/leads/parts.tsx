@@ -8,6 +8,9 @@ import { Icon } from '../ui/icons';
 import { Avatar, Pill, Tooltip } from '../ui/primitives';
 import { AI_STATUS, eventDay, isWaiting, scoreOf, since } from './model';
 
+/** A pixel length that grows with `--icon-scale`, like the avatar it sits on. */
+const px = (value: number) => `calc(${value}px * var(--icon-scale, 1))`;
+
 /** The lead's avatar with the channel it writes on, badged in the corner. */
 export function LeadAvatar({ lead, size = 28 }: { lead: Pick<Conversation, 'displayName' | 'channel'>; size?: number }) {
   const instagram = lead.channel === 'instagram';
@@ -18,7 +21,7 @@ export function LeadAvatar({ lead, size = 28 }: { lead: Pick<Conversation, 'disp
         instagram ? 'bg-ig text-surface' : 'bg-wa text-surface')}
         // Sits on the avatar's lower-right rim, outside the initials: a third of the circle,
         // pushed a quarter of its own width past the edge.
-        style={{ width: Math.max(12, Math.round(size * 0.38)), height: Math.max(12, Math.round(size * 0.38)), right: -Math.round(size * 0.1), bottom: -Math.round(size * 0.1) }}
+        style={{ width: px(Math.max(12, Math.round(size * 0.38))), height: px(Math.max(12, Math.round(size * 0.38))), right: px(-Math.round(size * 0.1)), bottom: px(-Math.round(size * 0.1)) }}
         title={instagram ? 'Instagram' : 'WhatsApp'}>
         <Icon name={instagram ? 'instagram' : 'whatsapp'} size={Math.max(8, Math.round(size * 0.26))} strokeWidth={2.2} />
       </span>
@@ -105,7 +108,7 @@ export function TagList({ ids, tags, max = 2 }: { ids: readonly string[]; tags: 
 export function UnreadBadge({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <span className="tnum inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-solid px-1 text-[10.5px] font-semibold text-fg-on-solid"
+    <span className="tnum inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-brand-solid px-1 text-[10.5px] font-semibold lg:text-caption text-fg-on-solid"
       aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>
   );
 }

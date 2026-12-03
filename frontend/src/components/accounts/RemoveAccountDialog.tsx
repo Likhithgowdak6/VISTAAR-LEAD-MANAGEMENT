@@ -35,7 +35,7 @@ const RemoveAccountDialog = ({ account, busy, onCancel, onConfirm }: Props) => {
   useMobileBackLayer({ active: true, onBack: onCancel });
 
   return (
-    <AdminOverlay label={`Remove ${account.name}`} width="lg:max-w-md">
+    <AdminOverlay label={`Remove ${account.name}`} width="lg:max-w-112">
       <div className="flex items-start gap-3 px-5 pb-1 pt-5">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative-soft text-negative" aria-hidden="true">
           <Icon name="trash" size={16} />

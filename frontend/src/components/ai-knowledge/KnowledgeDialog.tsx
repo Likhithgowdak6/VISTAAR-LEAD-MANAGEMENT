@@ -298,7 +298,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
                   id="knowledge-review-category"
                   value={category}
                   onChange={(event) => setCategory(event.target.value as AiKnowledgeCategory)}
-                  className="w-full max-w-xs [&_select]:capitalize max-sm:[&_select]:h-10"
+                  className="w-full max-w-80 [&_select]:capitalize max-sm:[&_select]:h-10"
                 >
                   {AI_KNOWLEDGE_CATEGORIES.map((option) => (
                     <option key={option} value={option}>

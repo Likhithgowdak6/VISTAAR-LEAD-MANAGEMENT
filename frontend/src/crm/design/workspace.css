@@ -1,6 +1,10 @@
 /*
  * The workspace frame (crm/workspace/WorkspaceChrome.tsx). Colours come from tokens.css; this file
  * only lays out the frame; screens style themselves with the token utilities.
+ *
+ * The rail and top-bar insets, the inbox list width and the chip heights are multiples of
+ * Tailwind's --spacing (4px on phones and tablets), so they step up with the desktop scale in
+ * tokens.css rather than staying put while the text inside them grows.
  */
 .crm-shell {
   display: grid;
@@ -18,7 +22,7 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--sidebar);
-  padding: 4px 6px 0;
+  padding: calc(var(--spacing) * 1) calc(var(--spacing) * 1.5) 0;
 }
 .crm-workspace-body { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .crm-shell .crm-workspace-body {
@@ -32,8 +36,8 @@
   height: var(--topbar-h);
   flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px 0 16px;
+  gap: calc(var(--spacing) * 3);
+  padding: 0 calc(var(--spacing) * 3) 0 calc(var(--spacing) * 4);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
@@ -47,12 +51,12 @@
 
 
 @media (min-width: 1024px) {
-  .crm-inbox-list { width: clamp(300px, 28vw, 384px); border-inline-end: 1px solid var(--line); }
+  .crm-inbox-list { width: clamp(calc(var(--spacing) * 75), calc(28vw * var(--icon-scale, 1)), calc(var(--spacing) * 96)); border-inline-end: 1px solid var(--line); }
 }
 
 /* ---- Compact filter selects (inbox and lists): a native <select> dressed as a chip --------- */
 .crm .crm-chip-select {
-  height: 28px;
+  height: calc(var(--spacing) * 7);
   min-width: 0;
   max-width: 100%;
   width: auto;
@@ -84,7 +88,7 @@
 
 .crm .crm-chip-toggle {
   display: inline-flex;
-  height: 28px;
+  height: calc(var(--spacing) * 7);
   align-items: center;
   gap: 6px;
   border: 1px solid var(--line);
@@ -106,7 +110,7 @@
 
 .crm .crm-active-chip {
   display: inline-flex;
-  height: 22px;
+  height: calc(var(--spacing) * 5.5);
   align-items: center;
   gap: 4px;
   border-radius: 5px;
@@ -118,8 +122,8 @@
 }
 .crm .crm-active-chip > button {
   display: grid;
-  width: 16px;
-  height: 16px;
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
   place-items: center;
   border-radius: 4px;
   opacity: 0.7;

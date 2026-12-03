@@ -279,7 +279,7 @@ const InvoiceFormDialog = ({ invoice, contactId, venueLead, onClose, onSaved }: 
       className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
       <div className={SCRIM} aria-hidden="true" />
-      <div className={cx(PANEL, 'lg:max-w-3xl')}>
+      <div className={cx(PANEL, 'lg:max-w-192')}>
         <DialogHeader
           title={editing ? `Edit ${invoice?.invoiceNumber ?? 'draft'}` : 'New invoice'}
           onClose={onClose}

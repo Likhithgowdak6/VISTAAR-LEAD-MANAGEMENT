@@ -154,12 +154,15 @@ const KpiGrid = ({ overview, onDrillDown }: Props) => {
   ];
 
   // One strip, hairlines between the figures: eight numbers to scan, not eight cards to read.
+  // Eight across only from 114rem/1824px (the page's 1560px cap plus the full nav; a rem breakpoint
+  // so Tailwind sorts it after md: - a px one is emitted first and loses). Any narrower, the
+  // desktop type scale leaves a tile too tight for labels like "Awaiting AI reply".
   return (
     <section
       aria-label="Key figures"
       className="overflow-hidden rounded-panel border border-line bg-line shadow-[var(--shadow-1)]"
     >
-      <div className="grid grid-cols-2 gap-px md:grid-cols-4 2xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-px md:grid-cols-4 min-[114rem]:grid-cols-8">
         {cards.map((card) => (
           <KpiCard key={card.label} {...card} />
         ))}

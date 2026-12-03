@@ -295,7 +295,7 @@ const AssistantPage = () => {
 
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-line bg-surface px-4 py-4 sm:px-6 lg:px-8">
-          <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
+          <div className="mx-auto flex w-full max-w-3xl items-start gap-3 xl:max-w-4xl">
             <div className="min-w-0 flex-1">
               <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Assistant</h1>
               <p className="mt-0.5 text-dense text-fg-muted">
@@ -323,7 +323,7 @@ const AssistantPage = () => {
             chat whose turns start at the far left and end at the far right stops reading as a
             conversation. */}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 xl:max-w-4xl px-4 py-6 sm:px-6">
             {turns.length === 0 && !busy ? (
               <div className="anim-fade pt-2 sm:pt-6">
                 <span
@@ -403,7 +403,7 @@ const AssistantPage = () => {
         </div>
 
         <div className="shrink-0 px-4 pb-4 pt-1 sm:px-6">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-3xl xl:max-w-4xl">
             <AssistantComposer
               value={question}
               onChange={setQuestion}

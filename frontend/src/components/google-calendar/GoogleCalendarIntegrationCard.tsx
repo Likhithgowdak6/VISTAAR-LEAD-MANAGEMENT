@@ -281,7 +281,7 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
               className="max-sm:h-10 max-sm:w-full"
             >
               {connecting ? null : (
-                <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-surface">
+                <span className="grid h-4.5 w-4.5 place-items-center rounded-full bg-surface">
                   <GoogleLogo className="h-3 w-3" />
                 </span>
               )}

@@ -202,7 +202,7 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
   };
 
   return (
-    <AdminOverlay label={`Connect ${account.name} to the WhatsApp Cloud API`} width="lg:max-w-md">
+    <AdminOverlay label={`Connect ${account.name} to the WhatsApp Cloud API`} width="lg:max-w-112">
       <OverlayHeader
         title={`Connect ${account.name}`}
         description={connected ? undefined : 'Official WhatsApp API'}

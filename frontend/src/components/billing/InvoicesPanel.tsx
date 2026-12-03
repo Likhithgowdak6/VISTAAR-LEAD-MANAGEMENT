@@ -25,7 +25,9 @@ const STATUS_FILTERS: { value: InvoiceStatus | 'all'; label: string }[] = [
 const PAGE_SIZE = 50;
 
 /** Number, client, status, due date, amount - the header and every row share these columns. */
-const ROW_GRID = 'md:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_minmax(0,12rem)_6.5rem_8.5rem] md:gap-x-4';
+/** From lg the client column is guaranteed a minimum, so the capped number and status tracks give way
+ * first on a narrow desktop instead of the client name disappearing. */
+const ROW_GRID = 'md:grid-cols-[minmax(0,calc(var(--spacing)*36))_minmax(0,1fr)_minmax(0,calc(var(--spacing)*48))_calc(var(--spacing)*26)_calc(var(--spacing)*34)] lg:grid-cols-[minmax(0,calc(var(--spacing)*36))_minmax(calc(var(--spacing)*28),1fr)_minmax(0,calc(var(--spacing)*48))_calc(var(--spacing)*26)_calc(var(--spacing)*34)] md:gap-x-4';
 
 /**
  * The invoice list.
@@ -130,7 +132,7 @@ const InvoicesPanel = () => {
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search number, client or amount"
           aria-label="Search invoices"
-          className="min-w-0 flex-1 sm:max-w-xs max-sm:[&_input]:h-10"
+          className="min-w-0 flex-1 sm:max-w-80 max-sm:[&_input]:h-10"
         />
 
         <Select

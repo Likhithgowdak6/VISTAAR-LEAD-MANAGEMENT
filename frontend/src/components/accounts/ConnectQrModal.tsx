@@ -228,7 +228,7 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
         </span>
         {statusLine(status)}
         {slow ? (
-          <p className="mt-2 flex max-w-xs items-start gap-1.5 text-left text-meta text-caution">
+          <p className="mt-2 flex max-w-80 items-start gap-1.5 text-left text-meta text-caution">
             <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
             <span>
               Still waiting for a QR. Check the backend terminal for a WhatsApp/Baileys error, and
@@ -241,7 +241,7 @@ const ConnectQrModal = ({ account, onClose, onConnected }: Props) => {
   };
 
   return (
-    <AdminOverlay label={`Connect ${account.name}`} width="lg:max-w-sm">
+    <AdminOverlay label={`Connect ${account.name}`} width="lg:max-w-96">
       {/* The footer keeps the one button named "Close"; the corner control gets a distinct name so
           the two never collide for screen readers or tests. */}
       <OverlayHeader title={`Connect ${account.name}`} onClose={onClose} closeLabel="Close dialog" />
