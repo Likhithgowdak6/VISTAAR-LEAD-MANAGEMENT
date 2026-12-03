@@ -13,6 +13,9 @@
 import { useState } from 'react';
 
 import { type AssistantStep } from '../../api/endpoints';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Pill } from '../../crm/ui/primitives';
 
 const TOOL_LABELS: Record<string, string> = {
   search_leads: 'Searched leads',
@@ -36,60 +39,50 @@ const AssistantSteps = ({ steps, usedHistory }: AssistantStepsProps) => {
   const refused = steps.filter((step) => !step.ok).length;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40">
+    <div>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+        className="-ml-2 inline-flex h-7 max-w-full items-center gap-1.5 rounded-ctl px-2 text-left text-meta font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg max-sm:h-10"
       >
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="m9 5 7 7-7 7" />
-        </svg>
+        <Icon
+          name="chevronRight"
+          size={14}
+          className={cx('shrink-0 transition-transform duration-150', open && 'rotate-90')}
+        />
 
         <span>
           {steps.length} {steps.length === 1 ? 'lookup' : 'lookups'}
         </span>
 
-        {refused > 0 ? (
-          <span className="chip border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-            {refused} refused
-          </span>
-        ) : null}
+        {refused > 0 ? <Pill tone="caution">{refused} refused</Pill> : null}
 
         {usedHistory ? (
-          <span className="chip chip-fill" title="Earlier conversations were searched for context">
+          <Pill tone="neutral" icon="history" title="Earlier conversations were searched for context">
             history
-          </span>
+          </Pill>
         ) : null}
       </button>
 
       {open ? (
-        <ul className="space-y-1.5 border-t border-slate-200 px-3 py-2.5 dark:border-slate-700">
+        <ul className="anim-fade mt-1 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           {steps.map((step, index) => (
-            <li key={index} className="flex items-start gap-2 text-xs">
+            <li key={index} className="flex items-start gap-2.5 px-3 py-2 text-meta">
               <span
                 aria-hidden="true"
-                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
-                  step.ok ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
+                className={cx(
+                  'mt-[0.4rem] h-1.5 w-1.5 shrink-0 rounded-full',
+                  step.ok ? 'bg-positive' : 'bg-caution',
+                )}
               />
 
-              <span className="min-w-0 flex-1">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
-                  {label(step.tool)}
-                </span>
+              <span className="min-w-0 flex-1 break-words">
+                <span className="font-medium text-fg">{label(step.tool)}</span>
 
                 {step.ok ? (
                   step.resultSummary ? (
-                    <span className="text-slate-500 dark:text-slate-400">
+                    <span className="text-fg-muted">
                       {' '}
                       — {step.resultSummary}
                     </span>
@@ -98,7 +91,7 @@ const AssistantSteps = ({ steps, usedHistory }: AssistantStepsProps) => {
                   /* The refusal reason, shown rather than hidden: "you do not have access to
                      this conversation" explains an incomplete answer that would otherwise look
                      like the assistant simply missing something. */
-                  <span className="text-amber-700 dark:text-amber-400"> — {step.error}</span>
+                  <span className="text-caution"> — {step.error}</span>
                 )}
               </span>
             </li>

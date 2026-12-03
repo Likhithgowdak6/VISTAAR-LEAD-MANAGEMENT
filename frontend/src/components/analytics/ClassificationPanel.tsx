@@ -24,7 +24,8 @@ import {
   ENQUIRY_CLASS_LABELS,
   ENQUIRY_CLASS_ORDER,
 } from './AnalyticsFormat';
-import { Card, CountChip, MicroLabel, NotShown } from './AnalyticsPrimitives';
+import { Pill, Section } from '../../crm/ui/primitives';
+import { CountChip, NotShown } from './AnalyticsPrimitives';
 import type { DrillFilters } from './KpiGrid';
 
 type Props = {
@@ -45,63 +46,65 @@ const ClassificationPanel = ({ overview, onDrillDown }: Props) => {
   const anyClassMissing = ENQUIRY_CLASS_ORDER.some((value) => !classCounts.has(value));
 
   return (
-    <div className="grid gap-2 lg:grid-cols-2">
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <MicroLabel>Enquiry classification</MicroLabel>
-          <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted">
-            As of now
-          </span>
-        </div>
-
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Section
+        title="Enquiry classification"
+        description="What each conversation in the range is"
+        actions={<Pill>As of now</Pill>}
+        className="overflow-hidden"
+      >
+        <ul className="divide-y divide-line">
           {ENQUIRY_CLASS_ORDER.map((value) => (
-            <CountChip
-              key={value}
-              label={ENQUIRY_CLASS_LABELS[value]}
-              bucketId={`enquiry-class:${value}`}
-              definition={ENQUIRY_CLASS_DEFINITIONS[value]}
-              value={classCounts.get(value) ?? null}
-              onClick={onDrillDown ? () => onDrillDown({ enquiryClass: value }) : undefined}
-            />
+            <li key={value}>
+              <CountChip
+                label={ENQUIRY_CLASS_LABELS[value]}
+                bucketId={`enquiry-class:${value}`}
+                definition={ENQUIRY_CLASS_DEFINITIONS[value]}
+                value={classCounts.get(value) ?? null}
+                onClick={onDrillDown ? () => onDrillDown({ enquiryClass: value }) : undefined}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
 
         {anyClassMissing ? (
-          <NotShown>
-            A dash means the server did not report that class in this response — it is not a zero.
-          </NotShown>
+          <div className="border-t border-line px-4 py-2.5">
+            <NotShown>
+              A dash means the server did not report that class in this response — it is not a zero.
+            </NotShown>
+          </div>
         ) : null}
-      </Card>
+      </Section>
 
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <MicroLabel>AI response status</MicroLabel>
-          <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted">
-            As of now
-          </span>
-        </div>
-
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <Section
+        title="AI response status"
+        description="Where each conversation's AI reply stands"
+        actions={<Pill>As of now</Pill>}
+        className="overflow-hidden"
+      >
+        <ul className="divide-y divide-line">
           {AI_STATUS_ORDER.map((status) => (
-            <CountChip
-              key={status}
-              label={AI_STATUS_LABELS[status]}
-              bucketId={`ai-status:${status}`}
-              definition={AI_STATUS_DEFINITIONS[status]}
-              value={statusCounts.get(status) ?? null}
-              tone={status === 'awaiting_ai_reply' || status === 'ai_reply_failed' ? 'key' : 'neutral'}
-              onClick={onDrillDown ? () => onDrillDown({ aiStatus: status }) : undefined}
-            />
+            <li key={status}>
+              <CountChip
+                label={AI_STATUS_LABELS[status]}
+                bucketId={`ai-status:${status}`}
+                definition={AI_STATUS_DEFINITIONS[status]}
+                value={statusCounts.get(status) ?? null}
+                tone={status === 'awaiting_ai_reply' || status === 'ai_reply_failed' ? 'key' : 'neutral'}
+                onClick={onDrillDown ? () => onDrillDown({ aiStatus: status }) : undefined}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
 
         {anyStatusMissing ? (
-          <NotShown>
-            A dash means the server did not report that bucket in this response — it is not a zero.
-          </NotShown>
+          <div className="border-t border-line px-4 py-2.5">
+            <NotShown>
+              A dash means the server did not report that bucket in this response — it is not a zero.
+            </NotShown>
+          </div>
         ) : null}
-      </Card>
+      </Section>
     </div>
   );
 };

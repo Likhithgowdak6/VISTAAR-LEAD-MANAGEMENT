@@ -12,6 +12,9 @@
  */
 import type { AttentionRow } from '../../types/analytics';
 
+import { AI_STATUS } from '../../crm/leads/model';
+import { cx } from '../../crm/ui/cx';
+import { Button, EmptyState, Pill, Section, Skeleton } from '../../crm/ui/primitives';
 import {
   AI_STATUS_LABELS,
   DASH,
@@ -19,7 +22,6 @@ import {
   formatStamp,
   formatWaiting,
 } from './AnalyticsFormat';
-import { Card, MicroLabel } from './AnalyticsPrimitives';
 
 type Props = {
   rows: AttentionRow[];
@@ -37,9 +39,7 @@ const COLUMNS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minma
 
 /** A phone-only field label. Hidden from `md` up, where the header row says the same thing. */
 const FieldLabel = ({ children }: { children: React.ReactNode }) => (
-  <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted md:hidden">
-    {children}
-  </span>
+  <span className="block text-caption text-fg-subtle md:hidden">{children}</span>
 );
 
 const AttentionTable = ({
@@ -59,36 +59,34 @@ const AttentionTable = ({
   const hasNext = skip + rows.length < total;
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <MicroLabel>Needs attention</MicroLabel>
-
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted">
+    <Section
+      title="Needs attention"
+      className="overflow-hidden"
+      actions={
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="tnum text-meta text-fg-subtle">
             {total === 0 ? 'None' : `${from}–${to} of ${total.toLocaleString()}`}
           </span>
-          <button
-            type="button"
+          <Button
+            size="sm"
+            icon="download"
             onClick={onExport}
             disabled={exporting}
-            className="min-h-11 rounded-[var(--m-radius-card)] border border-hairline px-3 font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim transition-colors hover:border-key/40 hover:text-key disabled:opacity-60 sm:min-h-0 sm:py-1.5"
+            className="max-sm:h-10"
           >
             {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
+          </Button>
         </div>
-      </div>
-
+      }
+    >
       {/* The header exists only where the columns line up. */}
       <div
-        className={`mt-2 hidden gap-2 border-b border-hairline pb-1 md:grid ${COLUMNS}`}
+        className={`hidden h-9 items-center gap-x-3 border-b border-line bg-surface-sunken px-4 md:grid ${COLUMNS}`}
         aria-hidden="true"
       >
         {['Customer', 'Classification', 'AI status', 'Stage', 'Owner', 'Waiting', 'Reason'].map(
           (heading) => (
-            <span
-              key={heading}
-              className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted"
-            >
+            <span key={heading} className="truncate text-meta font-medium text-fg-muted">
               {heading}
             </span>
           ),
@@ -96,95 +94,127 @@ const AttentionTable = ({
       </div>
 
       {loading ? (
-        <p className="py-6 text-center text-sm text-muted">Loading…</p>
+        <div aria-busy="true">
+          <p className="sr-only">Loading…</p>
+          <ul className="divide-y divide-line" aria-hidden="true">
+            {[0, 1, 2, 3].map((row) => (
+              <li key={row} className={`grid grid-cols-2 gap-x-3 gap-y-2 px-4 py-3 md:items-center ${COLUMNS}`}>
+                <Skeleton className="col-span-2 h-4 w-32 md:col-span-1" />
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-3.5 w-14" />
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-3.5 w-12" />
+                <Skeleton className="col-span-2 h-3.5 w-full md:col-span-1" />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">
-          Nothing is waiting on you in this range.
-        </p>
+        <EmptyState
+          compact
+          icon="checkCircle"
+          title="Nothing is waiting on you in this range."
+        />
       ) : (
-        <ul className="divide-y divide-hairline">
-          {rows.map((row) => (
-            <li key={row.conversationId}>
-              <button
-                type="button"
-                onClick={() => onOpenConversation?.(row.conversationId)}
-                className={`grid w-full gap-x-2 gap-y-1 py-2 text-left transition-colors hover:bg-ink/60 ${COLUMNS} md:items-center`}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-bone">
-                    {row.displayName}
-                  </span>
-                  {/* Only present when the caller holds the reveal permission; absent is not
-                      the same as "no phone number", so nothing is printed when it is null. */}
-                  {row.phone ? (
-                    <span className="block truncate font-mono text-[0.625rem] text-muted">
-                      {row.phone}
+        <ul className="divide-y divide-line">
+          {rows.map((row) => {
+            const waiting = formatWaiting(row.waitingMinutes);
+
+            return (
+              <li key={row.conversationId}>
+                <button
+                  type="button"
+                  onClick={() => onOpenConversation?.(row.conversationId)}
+                  className={`focus-inset grid w-full grid-cols-2 gap-x-3 gap-y-2 px-4 py-3 text-left transition-colors duration-100 hover:bg-surface-hover md:min-h-11 md:items-center md:py-2 ${COLUMNS}`}
+                >
+                  <span className="col-span-2 min-w-0 md:col-span-1">
+                    <span className="block truncate text-dense font-medium text-fg">
+                      {row.displayName}
                     </span>
-                  ) : null}
-                </span>
-
-                <span className="min-w-0 text-xs text-bone-dim">
-                  <FieldLabel>Classification</FieldLabel>{' '}
-                  {ENQUIRY_CLASS_LABELS[row.enquiryClass] ?? row.enquiryClass}
-                </span>
-
-                <span className="min-w-0 text-xs text-bone-dim">
-                  <FieldLabel>AI status</FieldLabel>{' '}
-                  {AI_STATUS_LABELS[row.aiResponseStatus] ?? row.aiResponseStatus}
-                </span>
-
-                <span className="min-w-0 truncate text-xs text-bone-dim">
-                  <FieldLabel>Stage</FieldLabel> {row.stage}
-                </span>
-
-                <span className="min-w-0 truncate text-xs text-bone-dim">
-                  <FieldLabel>Owner</FieldLabel> {row.assignedToName ?? 'Unassigned'}
-                </span>
-
-                <span className="min-w-0 text-xs">
-                  <FieldLabel>Waiting</FieldLabel>{' '}
-                  <span
-                    className={`font-mono tabular-nums ${
-                      formatWaiting(row.waitingMinutes) === DASH ? 'text-muted' : 'text-key'
-                    }`}
-                    data-unknown={formatWaiting(row.waitingMinutes) === DASH ? 'true' : 'false'}
-                    title={`Last inbound ${formatStamp(row.lastInboundAt)}`}
-                  >
-                    {formatWaiting(row.waitingMinutes)}
+                    {/* Only present when the caller holds the reveal permission; absent is not
+                        the same as "no phone number", so nothing is printed when it is null. */}
+                    {row.phone ? (
+                      <span className="tnum block truncate text-caption text-fg-subtle">
+                        {row.phone}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="ml-1 text-muted">({formatStamp(row.lastInboundAt)})</span>
-                </span>
 
-                <span className="min-w-0 text-xs leading-relaxed text-muted">
-                  <FieldLabel>Reason</FieldLabel> {row.reason}
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="min-w-0 text-dense text-fg-muted">
+                    <FieldLabel>Classification</FieldLabel>
+                    <span className="block truncate">
+                      {ENQUIRY_CLASS_LABELS[row.enquiryClass] ?? row.enquiryClass}
+                    </span>
+                  </span>
+
+                  <span className="min-w-0">
+                    <FieldLabel>AI status</FieldLabel>
+                    <Pill tone={AI_STATUS[row.aiResponseStatus]?.tone ?? 'neutral'}>
+                      {AI_STATUS_LABELS[row.aiResponseStatus] ?? row.aiResponseStatus}
+                    </Pill>
+                  </span>
+
+                  <span className="min-w-0 text-dense text-fg-muted">
+                    <FieldLabel>Stage</FieldLabel>
+                    <span className="block truncate">{row.stage}</span>
+                  </span>
+
+                  <span className="min-w-0 text-dense">
+                    <FieldLabel>Owner</FieldLabel>
+                    <span className={cx('block truncate', row.assignedToName ? 'text-fg-muted' : 'text-fg-subtle')}>
+                      {row.assignedToName ?? 'Unassigned'}
+                    </span>
+                  </span>
+
+                  <span className="min-w-0 text-dense">
+                    <FieldLabel>Waiting</FieldLabel>
+                    <span
+                      className={cx('tnum block font-medium', waiting === DASH ? 'text-fg-subtle' : 'text-caution')}
+                      data-unknown={waiting === DASH ? 'true' : 'false'}
+                      title={`Last inbound ${formatStamp(row.lastInboundAt)}`}
+                    >
+                      {waiting}
+                    </span>
+                    <span className="tnum block truncate text-caption text-fg-subtle">
+                      {formatStamp(row.lastInboundAt)}
+                    </span>
+                  </span>
+
+                  <span className="col-span-2 min-w-0 text-dense leading-snug text-fg md:col-span-1">
+                    <FieldLabel>Reason</FieldLabel>
+                    <span className="block">{row.reason}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
       {hasPrevious || hasNext ? (
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-hairline pt-2">
-          <button
-            type="button"
+        <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">
+          <Button
+            size="sm"
+            icon="chevronLeft"
             onClick={() => onPage(Math.max(0, skip - limit))}
             disabled={!hasPrevious || loading}
-            className="min-h-11 rounded-[var(--m-radius-card)] border border-hairline px-3 font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim transition-colors hover:border-key/40 hover:text-key disabled:opacity-40 sm:min-h-0 sm:py-1.5"
+            className="max-sm:h-10"
           >
-            ← Previous
-          </button>
-          <button
-            type="button"
+            Previous
+          </Button>
+          <Button
+            size="sm"
+            iconRight="chevronRight"
             onClick={() => onPage(skip + limit)}
             disabled={!hasNext || loading}
-            className="min-h-11 rounded-[var(--m-radius-card)] border border-hairline px-3 font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim transition-colors hover:border-key/40 hover:text-key disabled:opacity-40 sm:min-h-0 sm:py-1.5"
+            className="max-sm:h-10"
           >
-            Next →
-          </button>
+            Next
+          </Button>
         </div>
       ) : null}
-    </Card>
+    </Section>
   );
 };
 

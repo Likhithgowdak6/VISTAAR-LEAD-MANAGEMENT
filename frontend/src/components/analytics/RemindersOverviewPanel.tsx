@@ -22,6 +22,9 @@
  */
 import type { AnalyticsReminders, DefinedCount, ReminderRow } from '../../types/analytics';
 
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { EmptyState, Pill, Section, Skeleton } from '../../crm/ui/primitives';
 import {
   countValue,
   DASH,
@@ -30,7 +33,7 @@ import {
   REMINDER_SOURCE_LABELS,
   UNTITLED_REMINDER,
 } from './AnalyticsFormat';
-import { Card, DefinitionTip, MicroLabel, NotShown } from './AnalyticsPrimitives';
+import { DefinitionTip, NotShown } from './AnalyticsPrimitives';
 
 type Props = {
   reminders: AnalyticsReminders | null;
@@ -67,35 +70,37 @@ const ReminderFigure = ({
   count,
   basis,
   fallbackDefinition,
+  overRange = false,
 }: {
   label: string;
   count: DefinedCount | undefined;
   /** Which clock this number is on. Printed, not implied. */
   basis: string;
   fallbackDefinition: string;
+  /** Counted over the selected range rather than as of now - drawn in a different tone. */
+  overRange?: boolean;
 }) => {
   const text = formatCount(countValue(count));
 
   return (
     <div
       data-reminder-metric={label}
-      className="grid grid-cols-[1fr_auto] items-start gap-2 rounded-[var(--m-radius-card)] border border-hairline bg-ink px-3 py-2"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 bg-surface px-4 py-3"
     >
       <span className="min-w-0">
-        <span className="block font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-          {label}
-        </span>
+        <span className="block truncate text-meta font-medium text-fg-muted">{label}</span>
         <span
-          className={`block text-2xl font-semibold tabular-nums ${
-            text === DASH ? 'text-muted' : 'text-bone'
-          }`}
+          className={cx(
+            'tnum mt-1 block text-title tracking-[-0.01em]',
+            text === DASH ? 'font-normal text-fg-subtle' : 'font-semibold text-fg',
+          )}
           data-unknown={text === DASH ? 'true' : 'false'}
         >
           {text}
         </span>
-        <span className="mt-0.5 block font-mono text-[0.625rem] uppercase tracking-[0.06em] text-key-soft">
+        <Pill tone={overRange ? 'notice' : 'neutral'} className="mt-1.5">
           {basis}
-        </span>
+        </Pill>
       </span>
 
       <DefinitionTip text={count?.definition ?? fallbackDefinition} label={label} />
@@ -106,44 +111,43 @@ const ReminderFigure = ({
 /** The body of a row, identical whether or not the row turns out to be clickable. */
 const RowBody = ({ row, timeZone }: { row: ReminderRow; timeZone: string | undefined }) => (
   <>
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
       <span
-        className={`truncate text-sm font-medium ${row.title ? 'text-bone' : 'text-muted'}`}
+        className={cx(
+          'min-w-0 truncate text-dense font-medium',
+          row.title ? 'text-fg' : 'italic text-fg-subtle',
+        )}
       >
         {/* Null is a real state on this model. Said plainly rather than filled in from the
             note or the lead's name, which would put words in the owner's mouth. */}
         {row.title ?? UNTITLED_REMINDER}
       </span>
 
-      {row.overdue ? (
-        <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-danger">
-          Overdue
-        </span>
-      ) : null}
+      {row.overdue ? <Pill tone="negative">Overdue</Pill> : null}
     </span>
 
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
-      <span className={row.isPersonal ? 'text-muted' : 'truncate text-bone-dim'}>
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+      <span className={row.isPersonal ? 'text-fg-subtle' : 'truncate text-fg-muted'}>
         {/* A personal reminder gets this label, never a borrowed lead name. A lead row with no
             display name gets the dash - the server did not send one, and inventing one here
             would be the same mistake one layer up. */}
         {row.isPersonal ? 'Personal reminder' : (row.leadName ?? DASH)}
       </span>
 
-      <span className="font-mono tabular-nums text-key">{formatStamp(row.dueAt, timeZone)}</span>
+      <span className="tnum font-medium text-fg">{formatStamp(row.dueAt, timeZone)}</span>
 
-      <span className="text-muted">{REMINDER_SOURCE_LABELS[row.source] ?? row.source}</span>
+      <span className="text-fg-subtle">{REMINDER_SOURCE_LABELS[row.source] ?? row.source}</span>
 
       {/* Absent for a manual reminder, and for an extracted one whose quote was not kept.
           Nothing is printed in that case rather than an empty pair of quote marks. */}
       {row.sourceQuote ? (
-        <span className="min-w-0 basis-full truncate italic text-bone-dim" title={row.sourceQuote}>
+        <span className="min-w-0 basis-full truncate italic text-fg-muted" title={row.sourceQuote}>
           “{row.sourceQuote}”
         </span>
       ) : null}
     </span>
 
-    <span className="truncate text-xs text-muted">
+    <span className="truncate text-meta text-fg-muted md:text-right">
       {/* Unassigned is impossible on this model - assignedTo is required - so a missing name
           means the lookup found no user, which is stated rather than guessed at. */}
       {row.assignedToName ?? 'Assignee not found'}
@@ -152,7 +156,7 @@ const RowBody = ({ row, timeZone }: { row: ReminderRow; timeZone: string | undef
 );
 
 const ROW_LAYOUT =
-  'grid w-full gap-x-3 gap-y-0.5 py-2 text-left md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_minmax(0,0.7fr)] md:items-baseline';
+  'grid w-full gap-x-4 gap-y-1 px-4 py-2.5 text-left md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_minmax(0,0.7fr)] md:items-baseline';
 
 const RemindersOverviewPanel = ({
   reminders,
@@ -185,25 +189,36 @@ const RemindersOverviewPanel = ({
       : null;
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <MicroLabel>Reminders overview</MicroLabel>
-        <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-key-soft">
-          Outstanding now, except where marked
-        </span>
-      </div>
-
+    <Section
+      title="Reminders overview"
+      description="Outstanding now, except where marked"
+      className="overflow-hidden"
+    >
       {loading && !reminders ? (
-        <p className="py-6 text-center text-sm text-muted">Loading…</p>
+        <div aria-busy="true">
+          <p className="sr-only">Loading…</p>
+          <div className="grid grid-cols-2 gap-px bg-line xl:grid-cols-4" aria-hidden="true">
+            {[0, 1, 2, 3].map((tile) => (
+              <div key={tile} className="bg-surface px-4 py-3">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="mt-2.5 h-6 w-10" />
+                <Skeleton className="mt-2 h-4 w-20" />
+              </div>
+            ))}
+          </div>
+        </div>
       ) : !reminders ? (
-        <p data-reminders-error="true" className="py-6 text-center text-sm text-muted">
-          {/* The failure, in the server's own words, where the numbers would have been. Never
-              a zero: "0 pending" would be a confident claim that nothing is owed. */}
-          {error ?? 'Reminder figures were not returned by the server.'}
-        </p>
+        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+          <Icon name="alertCircle" size={18} className={error ? 'text-negative' : 'text-fg-subtle'} />
+          <p data-reminders-error="true" className="max-w-md text-dense text-fg-muted">
+            {/* The failure, in the server's own words, where the numbers would have been. Never
+                a zero: "0 pending" would be a confident claim that nothing is owed. */}
+            {error ?? 'Reminder figures were not returned by the server.'}
+          </p>
+        </div>
       ) : (
         <>
-          <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px border-b border-line bg-line xl:grid-cols-4">
             <ReminderFigure
               label="Pending"
               count={counts?.pending}
@@ -226,27 +241,29 @@ const RemindersOverviewPanel = ({
               label="Completed"
               count={counts?.completed}
               basis="In the range"
+              overRange
               fallbackDefinition="Reminders completed inside the selected range, counted on their completion time."
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2">
-            <MicroLabel>Next up</MicroLabel>
-            <span className="font-mono text-[0.625rem] uppercase tracking-[0.06em] text-muted">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 pb-2 pt-3">
+            <h3 className="text-dense font-semibold text-fg">Next up</h3>
+            <span className="text-meta text-fg-subtle">
               Soonest first{timeZone ? ` · times in ${timeZone}` : ''}
             </span>
           </div>
 
           {rows.length === 0 ? (
-            <div className="py-6 text-center">
-              <p className="text-sm text-muted">Nothing is pending right now.</p>
-              <p className="mt-1 text-[0.6875rem] text-muted">
-                Reminders appear here as soon as one is set — by hand, from something a lead
-                said, or from a message you send yourself on WhatsApp.
-              </p>
+            <div className="border-t border-line">
+              <EmptyState
+                compact
+                icon="alarm"
+                title="Nothing is pending right now."
+                body="Reminders appear here as soon as one is set — by hand, from something a lead said, or from a message you send yourself on WhatsApp."
+              />
             </div>
           ) : (
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-line border-t border-line">
               {rows.map((row) => {
                 // Both conditions, resolved once. `isPersonal` is the server's own judgement
                 // and the null id is the fact behind it; a row that somehow disagreed with
@@ -258,15 +275,19 @@ const RemindersOverviewPanel = ({
                     {opens === null ? (
                       <div className={ROW_LAYOUT} title={whyNotClickable(row)}>
                         <RowBody row={row} timeZone={timeZone} />
-                        <span className="col-span-full font-mono text-[0.625rem] text-muted">
-                          {whyNotClickable(row)}
+                        <span className="col-span-full flex items-center gap-1.5 text-caption text-fg-subtle">
+                          <Icon name="info" size={12} className="shrink-0" />
+                          <span>{whyNotClickable(row)}</span>
                         </span>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => onOpenConversation?.(opens)}
-                        className={`${ROW_LAYOUT} transition-colors hover:bg-ink/60`}
+                        className={cx(
+                          ROW_LAYOUT,
+                          'focus-inset transition-colors duration-100 hover:bg-surface-hover',
+                        )}
                       >
                         <RowBody row={row} timeZone={timeZone} />
                       </button>
@@ -277,14 +298,16 @@ const RemindersOverviewPanel = ({
             </ul>
           )}
 
-          <NotShown>
-            {reminders.definitions.next ??
-              'The nearest pending reminders, soonest first. A preview, not the whole list.'}
-            {asOfText ? ` Outstanding counts taken ${asOfText}.` : ''}
-          </NotShown>
+          <div className="border-t border-line px-4 py-2.5">
+            <NotShown>
+              {reminders.definitions.next ??
+                'The nearest pending reminders, soonest first. A preview, not the whole list.'}
+              {asOfText ? ` Outstanding counts taken ${asOfText}.` : ''}
+            </NotShown>
+          </div>
         </>
       )}
-    </Card>
+    </Section>
   );
 };
 

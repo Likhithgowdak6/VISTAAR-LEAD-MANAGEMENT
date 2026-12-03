@@ -2,6 +2,8 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import { createAiKnowledge, optimizeAiKnowledge } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Dialog, Field, Input, Pill, Select, Textarea } from '../../crm/ui/primitives';
 import { AI_KNOWLEDGE_CATEGORIES, AI_KNOWLEDGE_CATEGORY_HINTS } from '../../lib/ai-knowledge';
 import { type AiKnowledgeCategory } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
@@ -156,193 +158,183 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
     }
   };
 
-  return (
-    <div
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/80 p-4 backdrop-blur-sm sm:items-center"
-      // Clicking the backdrop dismisses; clicks inside the panel must not, hence the stopPropagation.
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Tell the AI what to do"
-        data-mobile-sheet
-        onClick={(event) => event.stopPropagation()}
-        className="surface glow-key w-full max-w-xl rounded-xl p-5"
-      >
-        {phase === 'writing' ? (
-          <>
-            <h2 className="eyebrow">Tell the AI what to do</h2>
-            <p className="mt-2 text-sm text-bone-dim">
-              Write it however you would say it. The agent reads everything saved here before every
-              reply.
-            </p>
+  // The dialog keeps one accessible name across both phases; the phase itself is said in the
+  // description, so a screen reader hears the same dialog moving from writing to review.
+  const reviewFormId = 'knowledge-review-form';
 
-            <label
-              htmlFor="knowledge-note"
-              className="mt-4 mb-1 block text-xs font-medium text-slate-600"
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Tell the AI what to do"
+      width={576}
+      description={
+        phase === 'writing'
+          ? 'Write it however you would say it. The agent reads everything saved here before every reply.'
+          : 'Review before saving. Edit anything here. This is what the agent will read.'
+      }
+      footer={
+        phase === 'writing' ? (
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" onClick={onClose} className="mr-auto max-sm:h-10">
+              Cancel
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleSaveRaw}
+              disabled={busy !== null || note.trim() === ''}
+              className="max-sm:h-10"
             >
-              Your instruction
-            </label>
-            <textarea
+              Use my words
+            </Button>
+            <Button
+              variant="primary"
+              icon="sparkles"
+              loading={busy === 'optimize'}
+              onClick={handleOptimize}
+              disabled={busy !== null || note.trim() === ''}
+              className="max-sm:h-10"
+            >
+              {busy === 'optimize' ? 'Optimizing…' : 'Optimize the prompt'}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              icon="arrowLeft"
+              onClick={() => {
+                setPhase('writing');
+                setError(null);
+              }}
+              disabled={busy !== null}
+              className="mr-auto max-sm:h-10"
+            >
+              Back to my note
+            </Button>
+            <Button
+              type="submit"
+              form={reviewFormId}
+              variant="primary"
+              loading={busy === 'save'}
+              disabled={busy !== null || label.trim() === '' || content.trim() === ''}
+              className="max-sm:h-10"
+            >
+              {busy === 'save' ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        )
+      }
+    >
+      {phase === 'writing' ? (
+        <div className="grid gap-3">
+          <Field label="Your instruction" htmlFor="knowledge-note">
+            <Textarea
               id="knowledge-note"
               ref={noteRef}
+              data-autofocus
               rows={4}
               placeholder={EXAMPLE}
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="resize-y"
             />
+          </Field>
 
-            {error ? (
-              <p role="alert" className="mt-2 text-xs text-red-600">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleOptimize}
-                disabled={busy !== null || note.trim() === ''}
-                className="btn-key rounded-lg px-4 py-2 text-sm disabled:opacity-50"
-              >
-                {busy === 'optimize' ? 'Optimizing…' : '✦ Optimize the prompt'}
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveRaw}
-                disabled={busy !== null || note.trim() === ''}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Use my words
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="ml-auto font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-muted hover:text-bone"
-              >
-                Cancel
-              </button>
-            </div>
-          </>
-        ) : (
-          <form onSubmit={handleSave} aria-label="Review this instruction">
-            <h2 className="eyebrow">Review before saving</h2>
-            <p className="mt-2 text-sm text-bone-dim">
-              Edit anything here. This is what the agent will read.
+          {error ? (
+            <p role="alert" className="flex items-start gap-1.5 text-meta text-negative">
+              <Icon name="alertCircle" size={13} className="mt-px shrink-0" />
+              {error}
             </p>
-
-            {/* What the model changed and what it could not resolve. Shown because the owner is
-                approving a rewrite of his own words and deserves to know what moved. */}
-            {notes ? <p className="chip chip-fill mt-3 inline-block text-xs">{notes}</p> : null}
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label
-                  htmlFor="knowledge-review-label"
-                  className="mb-1 block text-xs font-medium text-slate-600"
-                >
-                  Label
-                </label>
-                <input
-                  id="knowledge-review-label"
-                  required
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="knowledge-review-content"
-                  className="mb-1 block text-xs font-medium text-slate-600"
-                >
-                  Fact or instruction
-                </label>
-                <textarea
-                  id="knowledge-review-content"
-                  required
-                  rows={4}
-                  value={content}
-                  onChange={(event) => setContent(event.target.value)}
-                  className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                {categoryOpen ? (
-                  <>
-                    <label
-                      htmlFor="knowledge-review-category"
-                      className="mb-1 block text-xs font-medium text-slate-600"
-                    >
-                      Category
-                    </label>
-                    <select
-                      id="knowledge-review-category"
-                      value={category}
-                      onChange={(event) => setCategory(event.target.value as AiKnowledgeCategory)}
-                      className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm capitalize text-slate-900 focus:border-blue-500 focus:outline-none"
-                    >
-                      {AI_KNOWLEDGE_CATEGORIES.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-slate-600">Filed under</span>
-                    <span className="chip chip-fill text-xs capitalize">{category}</span>
-                    <button
-                      type="button"
-                      onClick={() => setCategoryOpen(true)}
-                      className="font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-muted transition-colors hover:text-key"
-                    >
-                      Change
-                    </button>
-                  </div>
-                )}
-                <p className="mt-1 text-xs text-slate-500">
-                  {AI_KNOWLEDGE_CATEGORY_HINTS[category]}
-                </p>
-              </div>
+          ) : null}
+        </div>
+      ) : (
+        <form
+          id={reviewFormId}
+          onSubmit={handleSave}
+          aria-label="Review this instruction"
+          className="grid gap-4"
+        >
+          {/* What the model changed and what it could not resolve. Shown because the owner is
+              approving a rewrite of his own words and deserves to know what moved. */}
+          {notes ? (
+            <div className="flex items-start gap-2 rounded-ctl bg-ai-soft px-3 py-2 text-meta text-fg">
+              <Icon name="sparkles" size={13} className="mt-px shrink-0 text-ai" />
+              <p>{notes}</p>
             </div>
+          ) : null}
 
-            {error ? (
-              <p role="alert" className="mt-2 text-xs text-red-600">
-                {error}
-              </p>
-            ) : null}
+          <Field label="Label" htmlFor="knowledge-review-label">
+            <Input
+              id="knowledge-review-label"
+              required
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              className="max-sm:h-10"
+            />
+          </Field>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button
-                type="submit"
-                disabled={busy !== null || label.trim() === '' || content.trim() === ''}
-                className="btn-key rounded-lg px-4 py-2 text-sm disabled:opacity-50"
-              >
-                {busy === 'save' ? 'Saving…' : 'Save'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPhase('writing');
-                  setError(null);
-                }}
-                disabled={busy !== null}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Back to my note
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          <Field label="Fact or instruction" htmlFor="knowledge-review-content">
+            <Textarea
+              id="knowledge-review-content"
+              required
+              rows={4}
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              className="resize-y"
+            />
+          </Field>
+
+          <div className="grid gap-1.5">
+            {categoryOpen ? (
+              <>
+                <label
+                  htmlFor="knowledge-review-category"
+                  className="text-meta font-medium text-fg-muted"
+                >
+                  Category
+                </label>
+                <Select
+                  id="knowledge-review-category"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value as AiKnowledgeCategory)}
+                  className="w-full max-w-xs [&_select]:capitalize max-sm:[&_select]:h-10"
+                >
+                  {AI_KNOWLEDGE_CATEGORIES.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-meta font-medium text-fg-muted">Filed under</span>
+                <Pill tone="neutral" className="capitalize">
+                  {category}
+                </Pill>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setCategoryOpen(true)}
+                  className="max-sm:h-10"
+                >
+                  Change
+                </Button>
+              </div>
+            )}
+            <p className="text-meta text-fg-subtle">{AI_KNOWLEDGE_CATEGORY_HINTS[category]}</p>
+          </div>
+
+          {error ? (
+            <p role="alert" className="flex items-start gap-1.5 text-meta text-negative">
+              <Icon name="alertCircle" size={13} className="mt-px shrink-0" />
+              {error}
+            </p>
+          ) : null}
+        </form>
+      )}
+    </Dialog>
   );
 };
 

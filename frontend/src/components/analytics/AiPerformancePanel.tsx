@@ -13,6 +13,8 @@
  */
 import type { AnalyticsAiPerformance, DefinedCount } from '../../types/analytics';
 
+import { cx } from '../../crm/ui/cx';
+import { Section } from '../../crm/ui/primitives';
 import {
   countValue,
   DASH,
@@ -21,127 +23,120 @@ import {
   formatSeconds,
   formatWorking,
 } from './AnalyticsFormat';
-import { Card, MicroLabel } from './AnalyticsPrimitives';
 
 const Figure = ({ label, count }: { label: string; count: DefinedCount | undefined }) => {
   const text = formatCount(countValue(count));
 
   return (
-    <div
-      className="flex min-h-11 flex-col justify-center rounded-[var(--m-radius-card)] border border-hairline bg-ink px-3 py-2"
-      title={count?.definition}
-    >
-      <span className="font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-        {label}
-      </span>
-      <span
-        className={`text-lg font-semibold tabular-nums ${text === DASH ? 'text-muted' : 'text-bone'}`}
+    <div className="min-w-0" title={count?.definition}>
+      <dt className="truncate text-meta text-fg-muted">{label}</dt>
+      <dd
+        className={cx('tnum mt-0.5 text-heading', text === DASH ? 'text-fg-subtle' : 'font-semibold text-fg')}
         data-unknown={text === DASH ? 'true' : 'false'}
       >
         {text}
-      </span>
+      </dd>
     </div>
   );
 };
 
+/** One of the two stories: a small heading that names the unit, then its figures. */
+const Story = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="flex min-w-0 flex-col px-4 py-3">
+    <h3 className="text-meta font-medium text-fg">{title}</h3>
+    {children}
+  </div>
+);
+
+/** A secondary figure on one line: label left, value right. */
+const Measure = ({
+  label,
+  text,
+  detail,
+  title,
+}: {
+  label: string;
+  text: string;
+  detail?: string;
+  title?: string;
+}) => (
+  <span className="flex items-baseline gap-1.5" title={title}>
+    <span className="text-meta text-fg-muted">{label}</span>
+    <span
+      className={cx('tnum text-dense', text === DASH ? 'text-fg-subtle' : 'font-semibold text-fg')}
+      data-unknown={text === DASH ? 'true' : 'false'}
+    >
+      {text}
+    </span>
+    {detail ? <span className="tnum text-caption text-fg-subtle">{detail}</span> : null}
+  </span>
+);
+
 const AiPerformancePanel = ({ performance }: { performance: AnalyticsAiPerformance | null }) => {
   const first = performance?.firstResponseSeconds;
+  const coverage = formatRate(performance?.coverageRate);
 
   return (
-    <Card>
-      <MicroLabel>AI performance</MicroLabel>
-
-      <div className="mt-2 grid gap-2 lg:grid-cols-2">
+    <Section
+      title="AI performance"
+      description="Conversations and messages are counted apart and do not add up"
+      className="overflow-hidden"
+    >
+      <div className="grid divide-y divide-line lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* ---- Conversation-level ------------------------------------------ */}
-        <section className="rounded-[var(--m-radius-card)] border border-hairline p-2.5">
-          <h3 className="font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim">
-            Counted in conversations
-          </h3>
-
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <Story title="Counted in conversations">
+          <dl className="mt-2.5 grid grid-cols-3 gap-3">
             <Figure label="With AI reply" count={performance?.enquiriesWithAiReply} />
             <Figure label="Awaiting reply" count={performance?.enquiriesAwaitingReply} />
             <Figure label="Paused / owner" count={performance?.pausedOrOwnerHandled} />
-          </div>
+          </dl>
 
           <div
-            className="mt-2 flex items-baseline justify-between gap-2 border-t border-hairline pt-2"
+            className="mt-3 flex items-baseline justify-between gap-2 border-t border-line pt-2.5"
             title={performance?.coverageRate?.definition}
           >
-            <span className="font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-              Coverage
-            </span>
+            <span className="text-meta text-fg-muted">Coverage</span>
             <span className="flex items-baseline gap-2">
-              <span className="font-mono text-[0.6875rem] text-bone-dim">
+              <span className="tnum text-caption text-fg-subtle">
                 {formatWorking(performance?.coverageRate)}
               </span>
               <span
-                className={`text-lg font-semibold tabular-nums ${
-                  formatRate(performance?.coverageRate) === DASH ? 'text-muted' : 'text-key'
-                }`}
-                data-unknown={formatRate(performance?.coverageRate) === DASH ? 'true' : 'false'}
+                className={cx('tnum text-heading', coverage === DASH ? 'text-fg-subtle' : 'font-semibold text-fg')}
+                data-unknown={coverage === DASH ? 'true' : 'false'}
               >
-                {formatRate(performance?.coverageRate)}
+                {coverage}
               </span>
             </span>
           </div>
-        </section>
+        </Story>
 
         {/* ---- Message-level ----------------------------------------------- */}
-        <section className="rounded-[var(--m-radius-card)] border border-hairline p-2.5">
-          <h3 className="font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim">
-            Counted in messages
-          </h3>
-
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <Story title="Counted in messages">
+          <dl className="mt-2.5 grid grid-cols-3 gap-3">
             <Figure label="Delivered" count={performance?.aiMessagesDelivered} />
             <Figure label="Failed" count={performance?.aiMessagesFailed} />
             <Figure label="Pending" count={performance?.aiMessagesPending} />
-          </div>
+          </dl>
 
-          <p className="mt-2 border-t border-hairline pt-2 text-[0.6875rem] leading-relaxed text-muted">
+          <p className="mt-3 border-t border-line pt-2.5 text-meta leading-relaxed text-fg-subtle">
             One conversation can carry many AI messages. These do not add up with the
             conversation counts beside them.
           </p>
-        </section>
+        </Story>
       </div>
 
       {/* ---- First response ------------------------------------------------ */}
       <div
-        className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-[var(--m-radius-card)] border border-hairline bg-ink px-3 py-2"
+        className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-line bg-surface-sunken/60 px-4 py-2.5"
         title={first?.definition}
       >
-        <span className="font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-          First AI response
-        </span>
-        <span className="text-sm text-bone-dim">
-          median{' '}
-          <span
-            className={`font-semibold tabular-nums ${
-              formatSeconds(first?.median) === DASH ? 'text-muted' : 'text-bone'
-            }`}
-            data-unknown={formatSeconds(first?.median) === DASH ? 'true' : 'false'}
-          >
-            {formatSeconds(first?.median)}
-          </span>
-        </span>
-        <span className="text-sm text-bone-dim">
-          mean{' '}
-          <span
-            className={`font-semibold tabular-nums ${
-              formatSeconds(first?.average) === DASH ? 'text-muted' : 'text-bone'
-            }`}
-            data-unknown={formatSeconds(first?.average) === DASH ? 'true' : 'false'}
-          >
-            {formatSeconds(first?.average)}
-          </span>
-        </span>
+        <span className="text-meta font-medium text-fg">First AI response</span>
+        <Measure label="median" text={formatSeconds(first?.median)} />
+        <Measure label="mean" text={formatSeconds(first?.average)} />
         {/* The sample size is not decoration: a median over three threads is an anecdote. */}
-        <span className="font-mono text-[0.6875rem] text-muted">
-          n = {formatCount(first?.sampleSize)}
-        </span>
+        <span className="tnum text-meta text-fg-subtle">n = {formatCount(first?.sampleSize)}</span>
       </div>
-    </Card>
+    </Section>
   );
 };
 

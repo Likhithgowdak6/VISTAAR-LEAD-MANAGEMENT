@@ -10,6 +10,7 @@
  */
 import type { AnalyticsOverview, DefinedCount, DefinedRate } from '../../types/analytics';
 
+import { Icon } from '../../crm/ui/icons';
 import { countValue, formatCount, formatRate, formatWorking } from './AnalyticsFormat';
 import { DefinitionTip, StatValue } from './AnalyticsPrimitives';
 
@@ -40,12 +41,19 @@ const KpiCard = ({
 }) => {
   const inner = (
     <>
-      <span className="block text-[0.8125rem] font-medium leading-snug text-muted">
-        {label}
+      <span className="flex items-center gap-1 text-meta font-medium text-fg-muted">
+        <span className="truncate">{label}</span>
+        {onDrill ? (
+          <Icon
+            name="arrowUpRight"
+            size={12}
+            className="shrink-0 text-fg-subtle transition-colors group-hover/drill:text-brand"
+          />
+        ) : null}
       </span>
-      <StatValue text={value} className="mt-1 block" />
+      <StatValue text={value} className="mt-1" />
       {working ? (
-        <span className="mt-0.5 block font-mono text-[0.6875rem] text-bone-dim">{working}</span>
+        <span className="tnum mt-0.5 block text-caption text-fg-subtle">{working}</span>
       ) : null}
     </>
   );
@@ -53,21 +61,20 @@ const KpiCard = ({
   return (
     <div
       data-metric={label}
-      className="grid min-w-0 grid-cols-[1fr_auto] items-start gap-1 rounded-[var(--m-radius-card)] border border-hairline bg-panel p-3.5"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 bg-surface px-3.5 py-3 transition-colors duration-100 has-[[data-drill]:hover]:bg-surface-hover"
     >
       {onDrill ? (
         <button
           type="button"
+          data-drill
           onClick={onDrill}
-          className="min-h-11 text-left transition-colors hover:text-key"
+          className="group/drill -m-1 min-h-11 min-w-0 rounded-ctl p-1 text-left"
         >
           {inner}
-          <span className="mt-1 block text-[0.8125rem] font-medium text-key">
-            Open in inbox →
-          </span>
+          <span className="sr-only">Open in inbox</span>
         </button>
       ) : (
-        <div className="min-h-11 text-left">{inner}</div>
+        <div className="min-h-11 min-w-0 text-left">{inner}</div>
       )}
 
       <DefinitionTip text={definition} label={label} />
@@ -146,12 +153,18 @@ const KpiGrid = ({ overview, onDrillDown }: Props) => {
     ),
   ];
 
+  // One strip, hairlines between the figures: eight numbers to scan, not eight cards to read.
   return (
-    <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-      {cards.map((card) => (
-        <KpiCard key={card.label} {...card} />
-      ))}
-    </div>
+    <section
+      aria-label="Key figures"
+      className="overflow-hidden rounded-panel border border-line bg-line shadow-[var(--shadow-1)]"
+    >
+      <div className="grid grid-cols-2 gap-px md:grid-cols-4 2xl:grid-cols-8">
+        {cards.map((card) => (
+          <KpiCard key={card.label} {...card} />
+        ))}
+      </div>
+    </section>
   );
 };
 

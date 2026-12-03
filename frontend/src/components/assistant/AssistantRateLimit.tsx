@@ -12,6 +12,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { Icon } from '../../crm/ui/icons';
+
 export interface AssistantRateLimitProps {
   message: string;
   retryAfterSeconds: number;
@@ -31,6 +33,7 @@ const AssistantRateLimit = ({ message, retryAfterSeconds }: AssistantRateLimitPr
   const [remaining, setRemaining] = useState(retryAfterSeconds);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRemaining(retryAfterSeconds);
   }, [retryAfterSeconds]);
 
@@ -49,31 +52,19 @@ const AssistantRateLimit = ({ message, retryAfterSeconds }: AssistantRateLimitPr
   return (
     <div
       role="status"
-      className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+      className="anim-rise flex items-start gap-2.5 rounded-card border border-line bg-caution-soft px-3.5 py-3 text-dense"
     >
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className="mt-0.5 h-4 w-4 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path strokeLinecap="round" d="M12 7v5l3 2" />
-      </svg>
+      <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-caution" />
 
       <div className="min-w-0">
-        <p className="font-medium">{message}</p>
+        <p className="font-medium text-fg">{message}</p>
 
         {remaining > 0 ? (
-          <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300/80">
+          <p className="tnum mt-0.5 text-meta text-fg-muted">
             You can ask again in about {format(remaining)}.
           </p>
         ) : (
-          <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300/80">
-            You can try again now.
-          </p>
+          <p className="mt-0.5 text-meta text-fg-muted">You can try again now.</p>
         )}
       </div>
     </div>

@@ -34,9 +34,10 @@ import {
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useFeatures } from '../lib/features';
+import { Icon } from '../crm/ui/icons';
+import { Button, Skeleton } from '../crm/ui/primitives';
 import AiPerformancePanel from '../components/analytics/AiPerformancePanel';
 import SalesConversionsPanel from '../components/analytics/SalesConversionsPanel';
-import { MicroLabel } from '../components/analytics/AnalyticsPrimitives';
 import AttentionTable from '../components/analytics/AttentionTable';
 import BreakdownsPanel from '../components/analytics/BreakdownsPanel';
 import ClassificationPanel from '../components/analytics/ClassificationPanel';
@@ -44,7 +45,6 @@ import DateRangeControl from '../components/analytics/DateRangeControl';
 import KpiGrid, { type DrillFilters } from '../components/analytics/KpiGrid';
 import RemindersOverviewPanel from '../components/analytics/RemindersOverviewPanel';
 import TrendsChart from '../components/analytics/TrendsChart';
-import Spinner from '../components/Spinner';
 import { type AuthValue } from '../components/types';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import type {
@@ -243,34 +243,48 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
   const firstLoad = loadingSummary && overview === null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6 bg-slate-50/50">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Analytics &amp; Insights</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          What came in, what the AI did about it, and what is still waiting on you. Every number
-          carries its definition — press the ? beside it.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Analytics</h1>
+          <p className="mt-0.5 max-w-xl text-dense text-fg-muted">
+            What came in, what the AI did about it, and what is still waiting on you. Press the ?
+            beside a number for its definition.
+          </p>
+        </div>
 
-      <DateRangeControl
-        preset={preset}
-        fromDate={fromDate}
-        toDate={toDate}
-        resolved={range}
-        onPresetChange={changePreset}
-        onCustomChange={changeCustom}
-      />
+        <DateRangeControl
+          preset={preset}
+          fromDate={fromDate}
+          toDate={toDate}
+          resolved={range}
+          onPresetChange={changePreset}
+          onCustomChange={changeCustom}
+        />
+      </header>
 
+      {/* Kept where it always sat, just under the range. Collapsed until asked for: the report
+          is only fetched once the panel is opened. */}
       {canViewSales && (
-        <details className="rounded-xl border border-hairline bg-panel p-4"
-          onToggle={(event) => setSalesOpen(event.currentTarget.open)}>
-          <summary className="cursor-pointer text-sm font-semibold">Sales conversions</summary>
+        <details
+          className="group overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]"
+          onToggle={(event) => setSalesOpen(event.currentTarget.open)}
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-dense font-semibold text-fg transition-colors duration-100 hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+            <Icon
+              name="chevronRight"
+              size={14}
+              className="shrink-0 text-fg-subtle transition-transform duration-150 group-open:rotate-90"
+            />
+            Sales conversions
+          </summary>
           {salesOpen && customReady && <SalesConversionsPanel query={query} />}
         </details>
       )}
 
       {!customReady ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500 shadow-xs">
+        <p className="flex items-center gap-2 rounded-card border border-line bg-surface px-4 py-2.5 text-dense text-fg-muted">
+          <Icon name="calendar" size={15} className="shrink-0 text-fg-subtle" />
           Pick a start and an end date. The end cannot be before the start.
         </p>
       ) : null}
@@ -278,8 +292,9 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
       {notice ? (
         <p
           role="status"
-          className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-sm font-medium text-blue-800 shadow-xs"
+          className="anim-fade flex items-center gap-2 rounded-card border border-line bg-positive-soft px-4 py-2.5 text-dense font-medium text-fg"
         >
+          <Icon name="checkCircle" size={15} className="shrink-0 text-positive" />
           {notice}
         </p>
       ) : null}
@@ -287,26 +302,26 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--m-radius-card)] border border-danger/40 bg-panel p-3"
+          className="anim-fade flex flex-wrap items-center gap-3 rounded-card border border-line bg-negative-soft px-4 py-2.5"
         >
-          <span className="text-sm text-danger">{error}</span>
-          <button
-            type="button"
+          <Icon name="alertCircle" size={16} className="shrink-0 text-negative" />
+          <span className="min-w-0 flex-1 text-dense text-fg">{error}</span>
+          <Button
+            size="sm"
+            icon="refresh"
+            className="max-sm:h-10"
             onClick={() => {
               setError(null);
               setReloadToken((token) => token + 1);
             }}
-            className="min-h-11 rounded-[var(--m-radius-card)] border border-hairline px-3 font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-bone-dim transition-colors hover:border-key/40 hover:text-key sm:min-h-0 sm:py-1.5"
           >
             Retry
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {firstLoad && customReady ? (
-        <div className="py-10">
-          <Spinner label="Loading analytics…" />
-        </div>
+        <AnalyticsLoading />
       ) : (
         <>
           <KpiGrid overview={overview} onDrillDown={onDrillDown} />
@@ -342,17 +357,19 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
         </>
       )}
 
-      <div className="rounded-[var(--m-radius-card)] border border-hairline bg-panel p-3">
-        <MicroLabel>How to read this</MicroLabel>
-        <ul className="mt-1.5 space-y-1 text-[0.6875rem] leading-relaxed text-muted">
+      <aside aria-labelledby="analytics-how-to-read" className="rounded-panel border border-line px-4 py-3">
+        <h2 id="analytics-how-to-read" className="text-dense font-semibold text-fg">
+          How to read this
+        </h2>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-meta leading-relaxed text-fg-muted marker:text-fg-subtle">
           <li>
-            <span className="text-bone-dim">0</span> means it was counted and the answer was none.{' '}
-            <span className="text-bone-dim">—</span> means there is no number to show, and the
+            <span className="font-medium text-fg">0</span> means it was counted and the answer was none.{' '}
+            <span className="font-medium text-fg">—</span> means there is no number to show, and the
             panel says why.
           </li>
           <li>
             Classification and AI status describe conversations{' '}
-            <span className="text-bone-dim">as they stand now</span>. They are stored in fields
+            <span className="font-medium text-fg">as they stand now</span>. They are stored in fields
             that get overwritten, so they cannot be replayed over a date range.
           </li>
           <li>
@@ -360,9 +377,51 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
             cost-per-lead figures anywhere on this page.
           </li>
         </ul>
-      </div>
+      </aside>
     </div>
   );
 };
+
+/** The first load: the shape of the page that is coming, not a spinner in a void. */
+const AnalyticsLoading = () => (
+  <div aria-busy="true" className="flex flex-col gap-4">
+    <p role="status" className="sr-only">Loading analytics…</p>
+    <div className="overflow-hidden rounded-panel border border-line bg-line" aria-hidden="true">
+      <div className="grid grid-cols-2 gap-px md:grid-cols-4 2xl:grid-cols-8">
+        {Array.from({ length: 8 }, (_, cell) => (
+          <div key={cell} className="bg-surface px-3.5 py-3">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="mt-2.5 h-6 w-12" />
+          </div>
+        ))}
+      </div>
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2" aria-hidden="true">
+      {[3, 6].map((rows) => (
+        <div key={rows} className="overflow-hidden rounded-panel border border-line bg-surface">
+          <div className="flex h-11 items-center border-b border-line px-4">
+            <Skeleton className="h-3.5 w-36" />
+          </div>
+          <div className="divide-y divide-line">
+            {Array.from({ length: rows }, (_, row) => (
+              <div key={row} className="flex h-10 items-center justify-between px-4">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-3 w-8" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className="rounded-panel border border-line bg-surface" aria-hidden="true">
+      <div className="flex h-11 items-center border-b border-line px-4">
+        <Skeleton className="h-3.5 w-20" />
+      </div>
+      <div className="px-4 py-4">
+        <Skeleton className="h-44 w-full" />
+      </div>
+    </div>
+  </div>
+);
 
 export default AnalyticsPage;

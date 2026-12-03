@@ -2,7 +2,7 @@
  * One turn in the assistant conversation.
  *
  * THE TWO SIDES LOOK DELIBERATELY DIFFERENT. The owner's question is a compact right-aligned
- * chip; the assistant's answer is a full-width panel. That asymmetry is not decoration — the
+ * bubble; the assistant's answer is a full-width block beside the AI mark. That asymmetry is not decoration — the
  * answers contain lead names, scores and quoted customer messages, and a transcript where both
  * sides look alike is one where a glance cannot tell what the business said from what the
  * assistant inferred.
@@ -10,6 +10,7 @@
 import { type ReactNode } from 'react';
 
 import { type AssistantStep } from '../../api/endpoints';
+import { Icon } from '../../crm/ui/icons';
 import AssistantSteps from './AssistantSteps';
 
 export interface AssistantMessageProps {
@@ -48,7 +49,7 @@ const inline = (text: string, keyPrefix: string) => {
     }
 
     parts.push(
-      <strong key={`${keyPrefix}-b-${start}`} className="font-semibold text-slate-900 dark:text-slate-50">
+      <strong key={`${keyPrefix}-b-${start}`} className="font-semibold text-fg">
         {match[1]}
       </strong>,
     );
@@ -78,13 +79,13 @@ const renderTable = (lines: string[], blockIndex: number) => {
        score, which is harder to read than the markdown it replaced. Sizing to content keeps
        related values adjacent; the wrapper still scrolls when a wide table needs it. */
     <div key={blockIndex} className="-mx-1 overflow-x-auto px-1">
-      <table className="w-auto min-w-[16rem] max-w-full border-collapse overflow-hidden rounded-lg text-left text-xs ring-1 ring-slate-200 dark:ring-slate-700">
+      <table className="tnum w-auto min-w-[16rem] max-w-full border-collapse overflow-hidden rounded-card bg-surface text-left text-dense ring-1 ring-inset ring-line">
         <thead>
-          <tr className="bg-slate-50 dark:bg-slate-800/60">
+          <tr className="bg-surface-sunken">
             {cells(header).map((cell, index) => (
               <th
                 key={index}
-                className="whitespace-nowrap px-3 py-2 font-semibold tracking-wide text-slate-600 uppercase dark:text-slate-300"
+                className="h-9 whitespace-nowrap px-3 text-meta font-medium text-fg-muted"
               >
                 {inline(cell, `h${index}`)}
               </th>
@@ -95,12 +96,12 @@ const renderTable = (lines: string[], blockIndex: number) => {
           {body.map((line, rowIndex) => (
             <tr
               key={rowIndex}
-              className="border-t border-slate-100 dark:border-slate-800"
+              className="border-t border-line"
             >
               {cells(line).map((cell, cellIndex) => (
                 <td
                   key={cellIndex}
-                  className="px-3 py-2 align-top text-slate-700 dark:text-slate-200"
+                  className="px-3 py-2 align-top text-fg"
                 >
                   {inline(cell, `r${rowIndex}c${cellIndex}`)}
                 </td>
@@ -131,12 +132,12 @@ const renderBody = (content: string) =>
 
       if (isList) {
         return (
-          <ul key={blockIndex} className="ml-1 list-none space-y-1.5">
+          <ul key={blockIndex} className="list-none space-y-1.5">
             {lines.map((line, lineIndex) => (
               <li key={lineIndex} className="flex gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500/70 dark:bg-blue-400/70"
+                  className="mt-[0.6rem] h-1.5 w-1.5 shrink-0 rounded-full bg-fg-subtle"
                 />
                 <span>{inline(line.replace(/^[-*•]\s+/, ''), `l${blockIndex}-${lineIndex}`)}</span>
               </li>
@@ -146,7 +147,7 @@ const renderBody = (content: string) =>
       }
 
       return (
-        <p key={blockIndex} className="whitespace-pre-wrap">
+        <p key={blockIndex} className="whitespace-pre-wrap break-words">
           {inline(block, `p${blockIndex}`)}
         </p>
       );
@@ -164,7 +165,7 @@ const AssistantMessage = ({
       <div className="flex justify-end">
         <div
           data-testid="assistant-question"
-          className="max-w-[46ch] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-[0.9375rem] leading-relaxed font-medium text-white shadow-sm dark:bg-slate-700"
+          className="anim-rise max-w-[min(85%,46ch)] whitespace-pre-wrap break-words rounded-[14px] rounded-br-[5px] bg-brand-solid px-3.5 py-2 text-body leading-[1.55] text-fg-on-solid shadow-[var(--shadow-1)]"
         >
           {content}
         </div>
@@ -173,29 +174,29 @@ const AssistantMessage = ({
   }
 
   return (
-    <div data-testid="assistant-answer" className="flex gap-3">
-      <div
+    <div data-testid="assistant-answer" className="anim-rise flex gap-3">
+      {/* The same ai tint and sparkles mark the inbox puts on an AI reply, so "the AI said this"
+          reads the same everywhere in the CRM. */}
+      <span
         aria-hidden="true"
-        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-[0_2px_10px_-2px_rgba(37,99,235,0.5)]"
+        className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-ai-soft text-ai ring-1 ring-inset ring-[color-mix(in_oklch,var(--ai)_22%,transparent)]"
       >
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m14.7-6.7-1.4 1.4M7.7 16.3l-1.4 1.4m0-11.4 1.4 1.4m8.6 8.6 1.4 1.4" />
-          <circle cx="12" cy="12" r="3.5" />
-        </svg>
-      </div>
+        <Icon name="sparkles" size={15} />
+      </span>
 
       <div className="min-w-0 flex-1 space-y-3">
         {/* `max-w-[68ch]` is a reading measure, not an arbitrary width. Unconstrained, an
             answer on a wide monitor runs to 200 characters a line and the eye loses its place
             returning to the start. Tables sit outside the constraint via their own wrapper. */}
-        <div className="max-w-[68ch] space-y-3.5 text-[0.9375rem] leading-[1.7] text-slate-700 dark:text-slate-200">
+        <div className="max-w-[68ch] space-y-3 text-body leading-[1.65] text-fg">
           {renderBody(content)}
         </div>
 
         {stoppedEarly ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-            This answer stopped at the step limit, so it may be incomplete.
-          </p>
+          <div className="flex items-start gap-2 rounded-ctl bg-caution-soft px-3 py-2 text-meta text-fg">
+            <Icon name="alert" size={14} className="mt-px shrink-0 text-caution" />
+            <span>This answer stopped at the step limit, so it may be incomplete.</span>
+          </div>
         ) : null}
 
         {steps && steps.length > 0 ? (

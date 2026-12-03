@@ -35,6 +35,9 @@ import { useAuth } from '../auth/AuthContext';
 import AssistantComposer from '../components/assistant/AssistantComposer';
 import AssistantMessage from '../components/assistant/AssistantMessage';
 import AssistantRateLimit from '../components/assistant/AssistantRateLimit';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, ErrorState, IconButton, Pill } from '../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 interface Turn {
@@ -98,6 +101,7 @@ const AssistantPage = () => {
     };
 
     load();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadThreads();
 
     return () => {
@@ -242,159 +246,171 @@ const AssistantPage = () => {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl gap-4 p-4 sm:p-6">
-      <aside className="hidden w-60 shrink-0 flex-col gap-2 lg:flex">
-        <button
-          type="button"
-          onClick={startNew}
-          className="btn-key w-full rounded-xl px-3 py-2 text-sm"
-        >
-          New conversation
-        </button>
+    <div className="flex h-full min-h-0 bg-canvas">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+        <div className="p-3">
+          <Button variant="secondary" icon="plus" onClick={startNew} className="w-full">
+            New conversation
+          </Button>
+        </div>
 
-        <nav aria-label="Past conversations" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+        {threads.length > 0 ? (
+          <span className="px-5 pb-1 pt-1 text-caption font-medium text-fg-subtle">
+            Past conversations
+          </span>
+        ) : null}
+
+        <nav aria-label="Past conversations" className="min-h-0 flex-1 space-y-px overflow-y-auto px-2 pb-3">
           {threads.map((thread) => (
             <div
               key={thread.id}
-              className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition ${
+              className={cx(
+                'group flex h-8 items-center gap-1 rounded-ctl pl-2.5 pr-1 text-dense transition-colors duration-150',
                 thread.id === threadId
-                  ? 'bg-blue-50 text-blue-800 dark:bg-blue-500/15 dark:text-blue-200'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
+                  ? 'bg-surface-active text-fg'
+                  : 'text-fg-muted hover:bg-surface-hover hover:text-fg',
+              )}
             >
               <button
                 type="button"
                 onClick={() => openThread(thread.id)}
-                className="min-w-0 flex-1 truncate text-left"
+                aria-current={thread.id === threadId ? 'true' : undefined}
+                className="h-full min-w-0 flex-1 truncate text-left"
                 title={thread.title}
               >
                 {thread.title}
               </button>
 
-              <button
-                type="button"
+              <IconButton
+                icon="trash"
+                size="xs"
+                label={`Delete conversation: ${thread.title}`}
                 onClick={() => removeThread(thread.id)}
-                aria-label={`Delete conversation: ${thread.title}`}
-                className="shrink-0 rounded p-1 text-slate-400 opacity-0 transition group-hover:opacity-100 hover:text-rose-600 focus:opacity-100 dark:hover:text-rose-400"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M10 11v6m4-6v6M7 7l1 12h8l1-12M9 7V5h6v2" />
-                </svg>
-              </button>
+                className="opacity-0 hover:text-negative focus-visible:opacity-100 group-hover:opacity-100"
+              />
             </div>
           ))}
         </nav>
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="mb-4 flex flex-wrap items-center gap-3">
-          <div
-            aria-hidden="true"
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-sky-400 text-white glow-key"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m14.7-6.7-1.4 1.4M7.7 16.3l-1.4 1.4m0-11.4 1.4 1.4m8.6 8.6 1.4 1.4" />
-              <circle cx="12" cy="12" r="3.5" />
-            </svg>
-          </div>
+        <header className="shrink-0 border-b border-line bg-surface px-4 py-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Assistant</h1>
+              <p className="mt-0.5 text-dense text-fg-muted">
+                Ask about your pipeline. It reads your CRM to answer —{' '}
+                {seesEverything
+                  ? 'across the whole organisation.'
+                  : 'limited to the leads assigned to you.'}
+              </p>
+            </div>
 
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">Assistant</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Ask about your pipeline. It reads your CRM to answer —{' '}
-              {seesEverything
-                ? 'across the whole organisation.'
-                : 'limited to the leads assigned to you.'}
-            </p>
+            {capabilities?.readOnly ? (
+              <Pill
+                tone="neutral"
+                icon="lock"
+                className="mt-1"
+                title="The assistant can read your CRM. It cannot send messages or change anything."
+              >
+                Read-only
+              </Pill>
+            ) : null}
           </div>
-
-          {capabilities?.readOnly ? (
-            <span className="chip" title="The assistant can read your CRM. It cannot send messages or change anything.">
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2Zm10-10V7a4 4 0 0 0-8 0v4" />
-              </svg>
-              Read-only
-            </span>
-          ) : null}
         </header>
 
-        {/* `max-w-3xl` on the transcript, while the section itself stays wide. The composer
-            and header span the pane; the conversation does not, because a chat whose turns
-            start at the far left and end at the far right stops reading as a conversation. */}
-        <div className="min-h-0 w-full max-w-3xl flex-1 space-y-6 overflow-y-auto pb-4">
-          {turns.length === 0 && !busy ? (
-            <div className="surface-card p-5">
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                What would you like to know?
-              </p>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                It can search leads, read conversations, explain a lead score and find who has
-                gone quiet.
-              </p>
+        {/* `max-w-3xl` on the transcript and the composer, while the pane itself stays wide. A
+            chat whose turns start at the far left and end at the far right stops reading as a
+            conversation. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
+            {turns.length === 0 && !busy ? (
+              <div className="anim-fade pt-2 sm:pt-6">
+                <span
+                  aria-hidden="true"
+                  className="grid h-9 w-9 place-items-center rounded-[10px] bg-ai-soft text-ai ring-1 ring-inset ring-[color-mix(in_oklch,var(--ai)_22%,transparent)]"
+                >
+                  <Icon name="sparkles" size={18} />
+                </span>
+                <p className="mt-4 text-heading font-semibold text-fg">
+                  What would you like to know?
+                </p>
+                <p className="mt-1 max-w-[60ch] text-dense text-fg-muted">
+                  It can search leads, read conversations, explain a lead score and find who has
+                  gone quiet.
+                </p>
 
-              <div className="mt-4 flex flex-wrap gap-2">
-                {SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => ask(suggestion)}
-                    className="chip chip-key transition hover:brightness-95"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
+                <ul className="mt-5 divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+                  {SUGGESTIONS.map((suggestion) => (
+                    <li key={suggestion}>
+                      <button
+                        type="button"
+                        onClick={() => ask(suggestion)}
+                        className="focus-inset group flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-dense text-fg transition-colors duration-150 hover:bg-surface-hover"
+                      >
+                        <span className="min-w-0 flex-1">{suggestion}</span>
+                        <Icon
+                          name="arrowUpRight"
+                          size={15}
+                          className="shrink-0 text-fg-subtle transition-colors group-hover:text-fg"
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {turns.map((turn, index) => (
-            <AssistantMessage
-              key={index}
-              role={turn.role}
-              content={turn.content}
-              steps={turn.steps}
-              stoppedEarly={turn.stoppedEarly}
-              usedHistory={turn.usedHistory}
-            />
-          ))}
+            {turns.map((turn, index) => (
+              <AssistantMessage
+                key={index}
+                role={turn.role}
+                content={turn.content}
+                steps={turn.steps}
+                stoppedEarly={turn.stoppedEarly}
+                usedHistory={turn.usedHistory}
+              />
+            ))}
 
-          {busy ? (
-            <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
-              <span className="flex gap-1" aria-hidden="true">
-                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.3s]" />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.15s]" />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500" />
-              </span>
-              <span role="status">Looking through your CRM…</span>
-            </div>
-          ) : null}
+            {busy ? (
+              <div className="anim-fade flex items-center gap-3 text-dense text-fg-muted">
+                <span
+                  aria-hidden="true"
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-ai-soft text-ai"
+                >
+                  <Icon name="sparkles" size={15} />
+                </span>
+                <span className="flex gap-1" aria-hidden="true">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ai [animation-delay:-0.3s] motion-reduce:animate-none" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ai [animation-delay:-0.15s] motion-reduce:animate-none" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ai motion-reduce:animate-none" />
+                </span>
+                <span role="status">Looking through your CRM…</span>
+              </div>
+            ) : null}
 
-          {rateLimit ? (
-            <AssistantRateLimit
-              message={rateLimit.message}
-              retryAfterSeconds={rateLimit.retryAfterSeconds}
-            />
-          ) : null}
+            {rateLimit ? (
+              <AssistantRateLimit
+                message={rateLimit.message}
+                retryAfterSeconds={rateLimit.retryAfterSeconds}
+              />
+            ) : null}
 
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
-            >
-              {error}
-            </p>
-          ) : null}
+            {error ? <ErrorState message={error} /> : null}
 
-          <div ref={bottomRef} />
+            <div ref={bottomRef} />
+          </div>
         </div>
 
-        <div className="w-full max-w-3xl">
-          <AssistantComposer
-            value={question}
-            onChange={setQuestion}
-            onSubmit={() => ask(question)}
-            busy={busy}
-          />
+        <div className="shrink-0 px-4 pb-4 pt-1 sm:px-6">
+          <div className="mx-auto w-full max-w-3xl">
+            <AssistantComposer
+              value={question}
+              onChange={setQuestion}
+              onSubmit={() => ask(question)}
+              busy={busy}
+            />
+          </div>
         </div>
       </section>
     </div>

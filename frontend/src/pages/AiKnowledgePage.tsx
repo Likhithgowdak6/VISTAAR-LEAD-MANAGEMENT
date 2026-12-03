@@ -4,9 +4,8 @@ import { listAiKnowledge } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import KnowledgeDialog from '../components/ai-knowledge/KnowledgeDialog';
 import KnowledgeRow from '../components/ai-knowledge/KnowledgeRow';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import { type AiKnowledge } from '../components/types';
+import { Button, EmptyState, ErrorState, Skeleton } from '../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 const AiKnowledgePage = () => {
@@ -37,54 +36,76 @@ const AiKnowledgePage = () => {
   }, [load]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">AI knowledge base</h1>
-          <p className="mt-1 text-sm text-slate-500">
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="flex items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
+            AI knowledge base
+            {!loading ? (
+              <span className="tnum text-dense font-normal text-fg-subtle">{knowledge.length}</span>
+            ) : null}
+          </h1>
+          <p className="mt-1 max-w-[62ch] text-dense text-fg-muted">
             What the agent knows and how it must behave — prices, policies, and things it must
             never promise. It reads all of this before every reply.
           </p>
         </div>
 
         {canManage ? (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            icon="plus"
             onClick={() => setDialogOpen(true)}
-            className="btn-key shrink-0 rounded-lg px-4 py-2 text-sm"
+            className="self-start max-sm:h-10"
           >
             Tell the AI what to do
-          </button>
+          </Button>
         ) : null}
-      </div>
+      </header>
 
       {dialogOpen ? (
         <KnowledgeDialog onClose={() => setDialogOpen(false)} onSaved={load} />
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading knowledge…" />
-          </div>
-        ) : null}
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
-        {!loading && knowledge.length === 0 ? (
-          <EmptyState
-            title="Nothing here yet"
-            description="Until you add something, the agent runs on its seven built-in safety rules alone."
-          />
-        ) : null}
-        <ul>
-          {knowledge.map((item) => (
-            <KnowledgeRow key={item.id} knowledge={item} canManage={canManage} onChanged={load} />
-          ))}
-        </ul>
-      </div>
+      {error ? (
+        <div className="mb-3">
+          <ErrorState message={error} onRetry={load} />
+        </div>
+      ) : null}
+
+      {loading || !error || knowledge.length > 0 ? (
+        <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+          {loading ? (
+            <div role="status" aria-label="Loading knowledge…" className="divide-y divide-line">
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="px-4 py-3.5">
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-3.5 w-40 rounded" />
+                    <Skeleton className="h-4 w-14 rounded" />
+                  </div>
+                  <Skeleton className="mt-2.5 h-3 w-[85%] rounded" />
+                  <Skeleton className="mt-1.5 h-3 w-[60%] rounded" />
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {/* Not shown under a load error: "nothing here yet" would be a claim about entries the
+              page never managed to read. */}
+          {!loading && !error && knowledge.length === 0 ? (
+            <EmptyState
+              icon="book"
+              compact
+              title="Nothing here yet"
+              body="Until you add something, the agent runs on its seven built-in safety rules alone."
+            />
+          ) : null}
+          <ul className="divide-y divide-line">
+            {knowledge.map((item) => (
+              <KnowledgeRow key={item.id} knowledge={item} canManage={canManage} onChanged={load} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 };

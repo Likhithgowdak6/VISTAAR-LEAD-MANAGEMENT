@@ -9,7 +9,8 @@
  */
 import type { AnalyticsRange, DateRangePreset } from '../../types/analytics';
 
-import { MicroLabel } from './AnalyticsPrimitives';
+import { cx } from '../../crm/ui/cx';
+import { Input } from '../../crm/ui/primitives';
 
 const PRESETS: { key: Exclude<DateRangePreset, 'custom'>; label: string }[] = [
   { key: 'today', label: 'Today' },
@@ -28,6 +29,31 @@ type Props = {
   onCustomChange: (from: string, to: string) => void;
 };
 
+/** One preset in the strip. `aria-pressed`, because each is a button that holds a state. */
+const PresetButton = ({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) => (
+  <button
+    type="button"
+    aria-pressed={pressed}
+    onClick={onClick}
+    className={cx(
+      'h-10 flex-1 whitespace-nowrap rounded-[5px] px-2 text-dense font-medium transition-[background-color,color,box-shadow] duration-150 sm:h-7 sm:flex-none sm:px-2.5',
+      pressed
+        ? 'bg-surface text-fg shadow-[var(--shadow-1),0_0_0_1px_var(--line)]'
+        : 'text-fg-muted hover:text-fg',
+    )}
+  >
+    {children}
+  </button>
+);
+
 const DateRangeControl = ({
   preset,
   fromDate,
@@ -36,64 +62,47 @@ const DateRangeControl = ({
   onPresetChange,
   onCustomChange,
 }: Props) => (
-  <div className="rounded-[var(--m-radius-card)] border border-hairline bg-panel p-2.5 sm:p-3">
-    <MicroLabel className="mb-2 block">Range</MicroLabel>
-    <div className="no-scrollbar flex items-center gap-0 overflow-x-auto rounded-full bg-[#7676801f] p-1 dark:bg-[#76768033]">
-
+  <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:items-end">
+    <div
+      role="group"
+      aria-label="Date range"
+      className="flex w-full rounded-[7px] bg-surface-sunken p-0.5 ring-1 ring-inset ring-line sm:inline-flex sm:w-auto"
+    >
       {PRESETS.map((entry) => (
-        <button
+        <PresetButton
           key={entry.key}
-          type="button"
-          aria-pressed={preset === entry.key}
+          pressed={preset === entry.key}
           onClick={() => onPresetChange(entry.key)}
-          className={`h-8 flex-1 shrink-0 whitespace-nowrap rounded-full px-1.5 text-[0.8125rem] font-semibold tracking-[-0.01em] transition-all min-[380px]:px-2 ${
-            preset === entry.key
-              ? 'glass-pill text-bone'
-              : 'text-bone-dim hover:text-bone'
-          }`}
         >
           {entry.label}
-        </button>
+        </PresetButton>
       ))}
 
-      <button
-        type="button"
-        aria-pressed={preset === 'custom'}
-        onClick={() => onPresetChange('custom')}
-        className={`h-8 flex-1 shrink-0 whitespace-nowrap rounded-full px-1.5 text-[0.8125rem] font-semibold tracking-[-0.01em] transition-all min-[380px]:px-2 ${
-          preset === 'custom'
-            ? 'glass-pill text-bone'
-            : 'text-bone-dim hover:text-bone'
-        }`}
-      >
+      <PresetButton pressed={preset === 'custom'} onClick={() => onPresetChange('custom')}>
         Custom
-      </button>
+      </PresetButton>
     </div>
 
     {preset === 'custom' ? (
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1 block font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-            From
-          </span>
-          <input
+      <div className="anim-fade grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+        <label className="grid gap-1">
+          <span className="text-meta font-medium text-fg-muted">From</span>
+          <Input
             type="date"
             value={fromDate}
             max={toDate === '' ? undefined : toDate}
             onChange={(event) => onCustomChange(event.target.value, toDate)}
-            className="min-h-11 w-full rounded-[var(--m-radius-card)] border border-hairline bg-ink px-3 text-sm text-bone"
+            className="tnum max-sm:h-10 sm:w-40"
           />
         </label>
-        <label className="block">
-          <span className="mb-1 block font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-            To
-          </span>
-          <input
+        <label className="grid gap-1">
+          <span className="text-meta font-medium text-fg-muted">To</span>
+          <Input
             type="date"
             value={toDate}
             min={fromDate === '' ? undefined : fromDate}
             onChange={(event) => onCustomChange(fromDate, event.target.value)}
-            className="min-h-11 w-full rounded-[var(--m-radius-card)] border border-hairline bg-ink px-3 text-sm text-bone"
+            className="tnum max-sm:h-10 sm:w-40"
           />
         </label>
       </div>
@@ -102,7 +111,7 @@ const DateRangeControl = ({
     {/* What the SERVER used, not what was clicked. If the two ever disagree, this is the one
         that explains the numbers on screen. */}
     {resolved ? (
-      <p className="mt-2 text-[0.6875rem] text-muted">
+      <p className="tnum text-meta text-fg-subtle sm:text-right">
         Showing {resolved.days} {resolved.days === 1 ? 'day' : 'days'} to{' '}
         {new Date(resolved.to).toLocaleDateString()} · day boundaries in {resolved.timeZone}
       </p>

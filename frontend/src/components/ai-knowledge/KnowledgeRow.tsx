@@ -2,6 +2,9 @@ import { type FormEvent, useState } from 'react';
 
 import { archiveAiKnowledge, deleteAiKnowledge, updateAiKnowledge } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Input, Pill, Select, Textarea } from '../../crm/ui/primitives';
 import { AI_KNOWLEDGE_CATEGORIES, AI_KNOWLEDGE_CATEGORY_HINTS } from '../../lib/ai-knowledge';
 import { type AiKnowledgeCategory } from '../../types';
 import { type AiKnowledge, type AuthValue, errorMessage } from '../types';
@@ -104,85 +107,73 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
 
   if (editing) {
     return (
-      <li className="border-b border-slate-100 px-4 py-3">
-        <form onSubmit={handleSave} aria-label={`Edit ${knowledge.label}`} className="space-y-3">
-          <div>
-            <label
-              htmlFor={`knowledge-label-${knowledge.id}`}
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Label
-            </label>
-            <input
+      <li className="bg-surface-sunken/40 px-4 py-4">
+        <form onSubmit={handleSave} aria-label={`Edit ${knowledge.label}`} className="grid gap-3">
+          <Field label="Label" htmlFor={`knowledge-label-${knowledge.id}`}>
+            <Input
               id={`knowledge-label-${knowledge.id}`}
               required
               value={label}
               onChange={(event) => setLabel(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="max-sm:h-10"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label
-              htmlFor={`knowledge-content-${knowledge.id}`}
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Fact
-            </label>
-            <textarea
+          <Field label="Fact" htmlFor={`knowledge-content-${knowledge.id}`}>
+            <Textarea
               id={`knowledge-content-${knowledge.id}`}
               required
               rows={3}
               value={content}
               onChange={(event) => setContent(event.target.value)}
-              className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="resize-y"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label
-              htmlFor={`knowledge-category-${knowledge.id}`}
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Category
-            </label>
-            <select
+          <Field
+            label="Category"
+            htmlFor={`knowledge-category-${knowledge.id}`}
+            hint={AI_KNOWLEDGE_CATEGORY_HINTS[category]}
+          >
+            <Select
               id={`knowledge-category-${knowledge.id}`}
               value={category}
               onChange={(event) => setCategory(event.target.value as AiKnowledgeCategory)}
-              className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm capitalize text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="w-full max-w-xs [&_select]:capitalize max-sm:[&_select]:h-10"
             >
               {AI_KNOWLEDGE_CATEGORIES.map((option) => (
                 <option key={option} value={option}>
                   {option}
                 </option>
               ))}
-            </select>
-            <p className="mt-1 text-xs text-slate-500">{AI_KNOWLEDGE_CATEGORY_HINTS[category]}</p>
-          </div>
+            </Select>
+          </Field>
 
           {error ? (
-            <p role="alert" className="text-xs text-red-600">
+            <p role="alert" className="flex items-center gap-1 text-meta text-negative">
+              <Icon name="alertCircle" size={13} />
               {error}
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              disabled={busy || label.trim() === '' || content.trim() === ''}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-            >
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="ghost"
               onClick={() => setEditing(false)}
               disabled={busy}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="max-sm:h-10"
             >
               Cancel
-            </button>
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={busy}
+              disabled={busy || label.trim() === '' || content.trim() === ''}
+              className="max-sm:h-10"
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </Button>
           </div>
         </form>
       </li>
@@ -190,57 +181,80 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
   }
 
   return (
-    <li className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate font-semibold text-slate-900">{knowledge.label}</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold capitalize text-slate-500">
-            {knowledge.category}
+    <li
+      className={cx(
+        'group flex flex-col gap-2 px-4 py-3 transition-colors duration-150 hover:bg-surface-hover sm:flex-row sm:items-start sm:gap-4',
+        isArchived && 'text-fg-muted',
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            className={cx(
+              'min-w-0 truncate text-dense font-medium',
+              isArchived ? 'text-fg-muted' : 'text-fg',
+            )}
+          >
+            {knowledge.label}
           </span>
+          <Pill tone="neutral" className="capitalize" title={AI_KNOWLEDGE_CATEGORY_HINTS[knowledge.category]}>
+            {knowledge.category}
+          </Pill>
           {isArchived ? (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
+            <Pill tone="neutral" icon="archive">
               Archived
-            </span>
+            </Pill>
           ) : null}
         </div>
-        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">
+        <p className="mt-1 whitespace-pre-wrap break-words text-dense leading-relaxed text-fg-muted">
           {knowledge.content}
         </p>
-        {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+        {error ? (
+          <p className="mt-1 flex items-center gap-1 text-meta text-negative">
+            <Icon name="alertCircle" size={13} />
+            {error}
+          </p>
+        ) : null}
       </div>
 
       {canManage ? (
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="-ml-2 flex shrink-0 items-center gap-1 sm:ml-0">
           {/* Edit and Archive act on a live fact. Delete stays available on an archived one too -
               clearing out old entries is the main reason to reach for it. */}
           {!isArchived ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="pencil"
                 onClick={startEditing}
                 disabled={busy}
-                className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="max-sm:h-10"
               >
                 Edit
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="archive"
                 onClick={handleArchive}
                 disabled={busy}
-                className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="max-sm:h-10"
               >
                 Archive
-              </button>
+              </Button>
             </>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="trash"
             onClick={handleDelete}
             disabled={busy}
-            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-danger/50 hover:text-danger disabled:opacity-50"
+            className="hover:text-negative max-sm:h-10"
           >
             Delete
-          </button>
+          </Button>
         </div>
       ) : null}
     </li>

@@ -10,6 +10,8 @@
  */
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 
+import { Button } from '../../crm/ui/primitives';
+
 const MAX_HEIGHT_PX = 160;
 
 /** Mirrors the backend's `question` field cap, so the limit is visible before the 400 is. */
@@ -64,7 +66,9 @@ const AssistantComposer = ({
 
   return (
     <form onSubmit={submit} className="relative">
-      <div className="surface flex items-end gap-2 p-2 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/15 dark:focus-within:border-blue-500">
+      {/* ONE FIELD, the same shape as the inbox composer: the words and the send control sit in a
+          single box, so the assistant reads as part of the CRM rather than a bolted-on widget. */}
+      <div className="rounded-[12px] border border-line-strong bg-surface shadow-[var(--shadow-1)] transition-[border-color,box-shadow] duration-150 focus-within:border-brand focus-within:shadow-[0_0_0_3px_var(--brand-soft)]">
         <textarea
           ref={textareaRef}
           rows={1}
@@ -74,28 +78,26 @@ const AssistantComposer = ({
           placeholder={placeholder}
           aria-label="Ask the assistant"
           disabled={busy}
-          className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-60 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="block max-h-40 min-h-11 w-full resize-none !rounded-none !border-0 !bg-transparent px-3 pb-1 pt-2.5 text-body leading-[1.5] text-fg !shadow-none outline-none placeholder:text-fg-subtle disabled:opacity-60"
         />
 
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Send question"
-          className="btn-key flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {busy ? (
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 animate-spin" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path strokeLinecap="round" d="M12 3a9 9 0 1 0 9 9" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5" />
-            </svg>
-          )}
-        </button>
+        <div className="flex items-center justify-end gap-2 px-1.5 pb-1.5">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!canSend}
+            loading={busy}
+            iconRight={busy ? undefined : 'send'}
+            aria-label="Send question"
+            className="max-sm:h-10 max-sm:px-3.5"
+          >
+            Send
+          </Button>
+        </div>
       </div>
 
-      <p className="mt-1.5 px-1 text-[0.6875rem] text-slate-400 dark:text-slate-500">
+      <p className="mt-1.5 px-1 text-meta text-fg-subtle">
         Enter to send · Shift + Enter for a new line · read-only, it cannot message anyone
       </p>
     </form>

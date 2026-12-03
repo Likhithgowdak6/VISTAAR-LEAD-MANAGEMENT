@@ -1,33 +1,29 @@
 /**
  * The small shapes the analytics screen is built from.
  *
- * Everything reads from the console's existing tokens rather than raw Tailwind colours: the
- * micro-label, the card and the chip are the same three shapes the lead panel is built from.
+ * Everything reads from the CRM design tokens rather than raw Tailwind colours, so every shape
+ * here means the same thing in the light and the dark theme.
  *
  * The zero-versus-absence rule these render is defined in AnalyticsFormat; what matters here is
- * that an absent value is also styled differently (`text-muted`, `data-unknown="true"`), so the
- * distinction survives being scanned rather than read.
+ * that an absent value is also styled differently (`text-fg-subtle`, `data-unknown="true"`), so
+ * the distinction survives being scanned rather than read.
  */
 import { useId, useState } from 'react';
 
+import { Icon } from '../../crm/ui/icons';
+import { cx } from '../../crm/ui/cx';
 import { DASH, formatCount } from './AnalyticsFormat';
 
-/** The console's section label: condensed mono caps, used to title a region without shouting. */
+/** A quiet label for a region or a figure. Sentence case, never shouted. */
 export const MicroLabel = ({
   children,
   className = '',
 }: {
   children: React.ReactNode;
   className?: string;
-}) => (
-  <span
-    className={`font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500 ${className}`}
-  >
-    {children}
-  </span>
-);
+}) => <span className={cx('text-meta font-medium text-fg-muted', className)}>{children}</span>;
 
-/** The card every panel on this screen is built from. */
+/** A plain panel, for the rare block that has no header of its own. */
 export const Card = ({
   children,
   className = '',
@@ -35,7 +31,7 @@ export const Card = ({
   children: React.ReactNode;
   className?: string;
 }) => (
-  <div className={`rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs transition-all duration-200 ${className}`}>
+  <div className={cx('rounded-panel border border-line bg-surface p-4 shadow-[var(--shadow-1)]', className)}>
     {children}
   </div>
 );
@@ -61,18 +57,19 @@ export const DefinitionTip = ({ text, label }: { text: string; label: string }) 
         aria-controls={panelId}
         aria-label={`What "${label}" counts`}
         title={text}
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[0.625rem] font-bold transition-all ${
-          open
-            ? 'border-blue-400 bg-blue-50 text-blue-700'
-            : 'border-slate-200 bg-slate-50 text-slate-400 hover:border-blue-400 hover:text-blue-600 hover:bg-white'
-        }`}
+        // The visible mark stays small; the ::after extends the hit area to a finger's width.
+        className={cx(
+          'relative grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors duration-150',
+          "after:absolute after:-inset-2 after:content-['']",
+          open ? 'bg-brand-soft text-brand-fg' : 'text-fg-subtle hover:bg-surface-hover hover:text-fg',
+        )}
       >
-        ?
+        <Icon name="help" size={14} />
       </button>
       {open ? (
         <p
           id={panelId}
-          className="col-span-full mt-2.5 rounded-lg border border-slate-100 bg-slate-50 p-2 text-xs leading-relaxed text-slate-600"
+          className="anim-fade col-span-full mt-2 rounded-card bg-surface-sunken px-2.5 py-2 text-meta leading-relaxed text-fg-muted"
         >
           {text}
         </p>
@@ -82,21 +79,23 @@ export const DefinitionTip = ({ text, label }: { text: string; label: string }) 
 };
 
 /**
- * A number drawn large, with the dash drawn differently.
+ * A headline number, with the dash drawn differently.
  */
 export const StatValue = ({ text, className = '' }: { text: string; className?: string }) => (
   <span
     title={text}
-    className={`block min-w-0 max-w-full truncate text-2xl font-bold tracking-tight tabular-nums ${
-      text === DASH ? 'text-slate-400' : 'text-slate-900'
-    } ${className}`}
+    className={cx(
+      'tnum block min-w-0 max-w-full truncate text-title tracking-[-0.01em]',
+      text === DASH ? 'font-normal text-fg-subtle' : 'font-semibold text-fg',
+      className,
+    )}
     data-unknown={text === DASH ? 'true' : 'false'}
   >
     {text}
   </span>
 );
 
-/** A labelled count in a row - the chip idiom, used for the class and bucket strips. */
+/** A labelled count in a list - one bucket of a partition, a door into the inbox when clickable. */
 export const CountChip = ({
   label,
   bucketId,
@@ -118,15 +117,17 @@ export const CountChip = ({
   tone?: 'neutral' | 'key';
 }) => {
   const text = formatCount(value);
+  // A key bucket (waiting, failed) is coloured only when something is actually in it: a caution
+  // colour on a zero would ask for attention nobody owes.
+  const flagged = tone === 'key' && typeof value === 'number' && value > 0;
   const body = (
     <>
-      <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
-        {label}
-      </span>
+      <span className="min-w-0 flex-1 truncate text-dense text-fg-muted">{label}</span>
       <span
-        className={`text-lg font-bold tabular-nums ${
-          text === DASH ? 'text-slate-400' : tone === 'key' ? 'text-blue-600' : 'text-slate-800'
-        }`}
+        className={cx(
+          'tnum text-dense',
+          text === DASH ? 'text-fg-subtle' : flagged ? 'font-semibold text-caution' : 'font-semibold text-fg',
+        )}
         data-unknown={text === DASH ? 'true' : 'false'}
       >
         {text}
@@ -134,8 +135,7 @@ export const CountChip = ({
     </>
   );
 
-  const shared =
-    'flex min-h-11 flex-col justify-center gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left shadow-2xs';
+  const shared = 'flex min-h-10 w-full items-center gap-3 px-4 py-2 text-left';
 
   return onClick ? (
     <button
@@ -143,9 +143,10 @@ export const CountChip = ({
       data-bucket={bucketId}
       onClick={onClick}
       title={definition}
-      className={`${shared} transition-all hover:border-blue-400 hover:bg-blue-50/40 hover:text-blue-700`}
+      className={cx(shared, 'focus-inset group transition-colors duration-100 hover:bg-surface-hover')}
     >
       {body}
+      <Icon name="chevronRight" size={14} className="-mr-1 shrink-0 text-fg-subtle transition-colors group-hover:text-fg-muted" />
     </button>
   ) : (
     <div data-bucket={bucketId} className={shared} title={definition}>
@@ -161,5 +162,5 @@ export const CountChip = ({
  * finding the owner should trust, not a failure the screen should apologise for.
  */
 export const NotShown = ({ children }: { children: React.ReactNode }) => (
-  <p className="text-[0.6875rem] leading-relaxed text-muted">{children}</p>
+  <p className="text-meta leading-relaxed text-fg-subtle">{children}</p>
 );
