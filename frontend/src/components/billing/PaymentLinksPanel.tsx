@@ -9,6 +9,10 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatRupees } from '../../lib/money';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
+import { DialogSection, Message, TOUCH } from '../../crm/billing/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Pill, Skeleton, type Tone } from '../../crm/ui/primitives';
 import ConfirmDialog from '../ConfirmDialog';
 import { errorMessage } from '../types';
 import { type Invoice, type PaymentLink } from '../../types';
@@ -18,14 +22,14 @@ interface Props {
   onChanged: () => void;
 }
 
-const STATE_TONE: Record<string, string> = {
-  created: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300',
-  creating: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
-  unknown: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
-  paid: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
-  cancelled: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
-  expired: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
-  failed: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
+const STATE_TONE: Record<string, Tone> = {
+  created: 'notice',
+  creating: 'caution',
+  unknown: 'caution',
+  paid: 'positive',
+  cancelled: 'neutral',
+  expired: 'neutral',
+  failed: 'negative',
 };
 
 /**
@@ -130,132 +134,126 @@ const PaymentLinksPanel = ({ invoice, onChanged }: Props) => {
   const hasOpenLink = links.some((link) => ['creating', 'created', 'unknown'].includes(link.state));
 
   return (
-    <div className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-          Payment links
-        </p>
-
-        {canManage &&
+    <DialogSection
+      title="Payment links"
+      action={
+        canManage &&
         invoice.status !== 'draft' &&
         invoice.status !== 'cancelled' &&
         invoice.balancePaise > 0 &&
         !hasOpenLink && historyAvailable ? (
-          <button
-            type="button"
-            onClick={handleCreate}
-            disabled={busy}
-            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
+          <Button size="sm" variant="secondary" icon={busy ? undefined : 'link'} onClick={handleCreate} disabled={busy} className={TOUCH}>
             {busy ? 'Working…' : 'Create link'}
-          </button>
+          </Button>
+        ) : null
+      }
+    >
+      <div className="space-y-2">
+        {error ? (
+          <Message tone="negative" role="alert" compact>
+            {error}
+          </Message>
         ) : null}
-      </div>
 
-      {error ? (
-        <p role="alert" className="mb-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+        {notice ? (
+          <Message tone="positive" role="status" compact>
+            {notice}
+          </Message>
+        ) : null}
 
-      {notice ? (
-        <p role="status" className="mb-2 text-xs text-emerald-700 dark:text-emerald-400">
-          {notice}
-        </p>
-      ) : null}
-
-      {loading ? (
-        <p className="py-2 text-xs text-slate-400">Loading…</p>
-      ) : links.length === 0 ? (
-        <p className="py-2 text-xs text-slate-500 dark:text-slate-400">
-          No payment links. Creating one gives the client a way to pay; it does not message them.
-        </p>
-      ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {links.map((link) => (
-            <li key={link.id} className="py-2">
-              <div className="flex items-start justify-between gap-2">
+        {loading ? (
+          <div aria-busy="true" className="space-y-2 py-1">
+            <span className="sr-only">Loading…</span>
+            <Skeleton className="h-3 w-28 rounded" />
+            <Skeleton className="h-2.5 w-20 rounded" />
+          </div>
+        ) : links.length === 0 ? (
+          <p className="py-1 text-dense text-fg-muted">
+            No payment links. Creating one gives the client a way to pay; it does not message them.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {links.map((link) => (
+              <li key={link.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="tnum whitespace-nowrap text-dense font-medium text-fg">
                       {formatRupees(String(link.amountPaise / 100))}
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                        STATE_TONE[link.state] ?? STATE_TONE.cancelled
-                      }`}
-                    >
+                    <Pill tone={STATE_TONE[link.state] ?? STATE_TONE.cancelled} className="capitalize">
                       {link.state}
-                    </span>
+                    </Pill>
                     {/* Test keys and live keys look identical in a URL; saying which avoids
                         somebody chasing a client with a link that cannot take real money. */}
-                    {!link.isLive ? (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-                        Test mode
-                      </span>
-                    ) : null}
+                    {!link.isLive ? <Pill tone="caution">Test mode</Pill> : null}
                   </span>
-                  <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                  <span className="tnum mt-0.5 block text-meta text-fg-muted">
                     {formatDate(link.createdAt)}
                   </span>
                   {link.lastError ? (
-                    <span className="mt-0.5 block text-xs text-red-600 dark:text-red-400">
+                    <span className="mt-0.5 block text-meta text-negative">
                       {link.lastError}
                     </span>
                   ) : null}
                 </span>
-              </div>
 
-              <div className="mt-2 flex flex-wrap gap-2">
-                {link.url ? (
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:hover:bg-blue-500/10"
-                  >
-                    Open link
-                  </a>
-                ) : null}
+                <span className="flex shrink-0 flex-wrap gap-1.5">
+                  {link.url ? (
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cx(
+                        'pressable inline-flex h-7 items-center gap-1.5 rounded-ctl px-2.5 text-dense font-medium text-brand hover:bg-surface-hover',
+                        TOUCH,
+                      )}
+                    >
+                      Open link
+                      <Icon name="arrowUpRight" size={14} />
+                    </a>
+                  ) : null}
 
-                {canManage ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(
-                        () =>
-                          authedRequest((token) =>
-                            reconcilePaymentLink({
-                              token,
-                              invoiceId: invoice.id,
-                              linkId: link.id,
-                            }),
-                          ),
-                        'Checked with Razorpay.',
-                      )
-                    }
-                    disabled={busy}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    Check status
-                  </button>
-                ) : null}
+                  {canManage ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        run(
+                          () =>
+                            authedRequest((token) =>
+                              reconcilePaymentLink({
+                                token,
+                                invoiceId: invoice.id,
+                                linkId: link.id,
+                              }),
+                            ),
+                          'Checked with Razorpay.',
+                        )
+                      }
+                      disabled={busy}
+                      className={TOUCH}
+                    >
+                      Check status
+                    </Button>
+                  ) : null}
 
-                {canManage && link.state === 'created' ? (
-                  <button
-                    type="button"
-                    onClick={() => setCancelTarget(link)}
-                    disabled={busy}
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-red-500/10"
-                  >
-                    Cancel link
-                  </button>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                  {canManage && link.state === 'created' ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setCancelTarget(link)}
+                      disabled={busy}
+                      className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}
+                    >
+                      Cancel link
+                    </Button>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {cancelTarget ? (
         <ConfirmDialog
@@ -279,7 +277,7 @@ const PaymentLinksPanel = ({ invoice, onChanged }: Props) => {
           }}
         />
       ) : null}
-    </div>
+    </DialogSection>
   );
 };
 

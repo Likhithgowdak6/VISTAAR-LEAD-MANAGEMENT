@@ -3,11 +3,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { listUsers } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useFeature } from '../lib/features';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import AddUserForm from '../components/team/AddUserForm';
 import UserRow from '../components/team/UserRow';
 import { type TeamMember } from '../components/types';
+import { EmptyState, ErrorState, Section } from '../crm/ui/primitives';
+import { AdminPage, ListSkeleton } from '../crm/workspace-admin/layout';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 interface TeamPageProps {
@@ -42,44 +42,52 @@ const TeamPage = ({ embedded = false }: TeamPageProps) => {
   }, [load]);
 
   const content = (
-    <div className="space-y-4">
-      {!embedded ? (
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Team</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Admins manage numbers and people. Managers see every conversation. Staff only see the
-            conversations assigned to them.
-          </p>
-        </div>
-      ) : null}
-
-      {canManage ? <AddUserForm onCreated={load} /> : null}
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading team…" />
+    <div className="space-y-5">
+      <Section
+        title="Members"
+        description="Admins manage numbers and people. Managers see every conversation. Staff only see the conversations assigned to them."
+        actions={!loading && !error ? <span className="tnum text-meta text-fg-subtle">{users.length}</span> : null}
+      >
+        {/* Column labels for the wide layout; on narrower screens each row stacks. */}
+        {users.length > 0 ? (
+          <div
+            aria-hidden="true"
+            className="hidden h-8 items-center gap-4 border-b border-line bg-surface-sunken/50 px-4 text-meta font-medium text-fg-subtle lg:grid lg:grid-cols-[minmax(0,1fr)_7rem_minmax(0,auto)]"
+          >
+            <span>Member</span>
+            <span>Status</span>
+            <span />
           </div>
         ) : null}
+        {loading ? <ListSkeleton rows={3} avatar label="Loading team…" /> : null}
         {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
-            {error}
-          </p>
+          <div className="px-4 py-3">
+            <ErrorState message={error} onRetry={load} />
+          </div>
         ) : null}
-        {!loading && users.length === 0 ? (
-          <EmptyState title="No team members yet" description="Add your first teammate above." />
+        {!loading && !error && users.length === 0 ? (
+          <EmptyState
+            compact
+            icon="users"
+            title="No team members yet"
+            body={canManage ? 'Add your first teammate below.' : 'An admin can add teammates.'}
+          />
         ) : null}
-        <ul>
-          {users.map((teamMember) => (
-            <UserRow
-              key={teamMember.id}
-              user={teamMember}
-              currentUserId={user?.id}
-              onChanged={load}
-            />
-          ))}
-        </ul>
-      </div>
+        {users.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {users.map((teamMember) => (
+              <UserRow
+                key={teamMember.id}
+                user={teamMember}
+                currentUserId={user?.id}
+                onChanged={load}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </Section>
+
+      {canManage ? <AddUserForm onCreated={load} /> : null}
     </div>
   );
 
@@ -87,7 +95,11 @@ const TeamPage = ({ embedded = false }: TeamPageProps) => {
     return content;
   }
 
-  return <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">{content}</div>;
+  return (
+    <AdminPage width="wide" title="Team" count={loading || error ? null : users.length}>
+      {content}
+    </AdminPage>
+  );
 };
 
 export default TeamPage;

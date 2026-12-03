@@ -2,6 +2,9 @@ import { type FormEvent, useState } from 'react';
 
 import { createTag } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Button, Field, Input } from '../../crm/ui/primitives';
+import { ColorField } from '../../crm/workspace-admin/ColorField';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { type AuthValue, errorMessage } from '../types';
 
 // The cool fill, so a new tag is on-palette and still distinguishable at a glance from a new
@@ -54,63 +57,52 @@ const AddTagForm = ({ onCreated }: Props) => {
     <form
       onSubmit={handleSubmit}
       aria-label="Add a tag"
-      className="rounded-xl border border-slate-200 bg-white p-4"
+      className="border-b border-line bg-surface-sunken/40 px-4 py-3"
     >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Add a tag</h3>
-      <div className="flex items-end gap-3">
-        <div className="flex-1">
-          <label htmlFor="tag-name" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
-            id="tag-name"
-            required
-            placeholder="Budget 50L+"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <Field label="Name" htmlFor="tag-name">
+            <Input
+              id="tag-name"
+              required
+              placeholder="Budget 50L+"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className={TOUCH}
+            />
+          </Field>
         </div>
-        <div>
-          <label htmlFor="tag-color" className="mb-1 block text-xs font-medium text-slate-600">
-            Color
-          </label>
-          <input
-            id="tag-color"
-            type="color"
-            value={color}
-            onChange={(event) => setColor(event.target.value)}
-            className="h-9 w-14 rounded-lg border border-slate-300"
-          />
-        </div>
+        <ColorField id="tag-color" value={color} onChange={setColor} />
       </div>
 
-      <div className="mt-3">
-        <label htmlFor="tag-description" className="mb-1 block text-xs font-medium text-slate-600">
-          Description <span className="text-slate-400">(optional)</span>
-        </label>
-        <input
-          id="tag-description"
-          placeholder="When to use this tag"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-        />
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <Field label="Description" htmlFor="tag-description" optional>
+            <Input
+              id="tag-description"
+              placeholder="When to use this tag"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              className={TOUCH}
+            />
+          </Field>
+        </div>
+        <Button
+          type="submit"
+          variant="primary"
+          icon="plus"
+          disabled={saving || name.trim() === ''}
+          className={TOUCH}
+        >
+          {saving ? 'Adding…' : 'Add tag'}
+        </Button>
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-2 text-meta text-negative">
           {error}
         </p>
       ) : null}
-
-      <button
-        type="submit"
-        disabled={saving || name.trim() === ''}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-      >
-        {saving ? 'Adding…' : 'Add tag'}
-      </button>
     </form>
   );
 };

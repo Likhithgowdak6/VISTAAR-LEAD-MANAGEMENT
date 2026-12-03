@@ -7,6 +7,20 @@ import { useAuth } from '../../auth/AuthContext';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useBillingModalFocus } from '../../hooks/useBillingModalFocus';
 import { formatRupees, toAmountString } from '../../lib/money';
+import {
+  DialogHeader,
+  INPUT_TOUCH,
+  OVERLAY_ROOT,
+  PANEL,
+  PANEL_BODY,
+  PANEL_FOOTER,
+  SCRIM,
+  SELECT_TOUCH,
+  TOUCH,
+} from '../../crm/billing/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Checkbox, Field, Input, Select } from '../../crm/ui/primitives';
 import { errorMessage } from '../types';
 import { type Invoice } from '../../types';
 
@@ -256,378 +270,326 @@ const InvoiceFormDialog = ({ invoice, contactId, venueLead, onClose, onSaved }: 
     }
   };
 
-  const field =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
-  const label = 'mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400';
-
   return createPortal(
     <div
       role="dialog"
       ref={modalRef}
       aria-label={editing ? 'Edit invoice' : 'New invoice'}
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/40 p-3 sm:p-6"
+      className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
-      <div
-        data-mobile-sheet
-        className="w-full max-w-3xl rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900 sm:p-6"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {editing ? `Edit ${invoice?.invoiceNumber ?? 'draft'}` : 'New invoice'}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-slate-400 hover:text-slate-600"
-          >
-            ×
-          </button>
-        </div>
+      <div className={SCRIM} aria-hidden="true" />
+      <div className={cx(PANEL, 'lg:max-w-3xl')}>
+        <DialogHeader
+          title={editing ? `Edit ${invoice?.invoiceNumber ?? 'draft'}` : 'New invoice'}
+          onClose={onClose}
+        >
+          {venueLead && !editing ? (
+            <p className="mt-0.5 text-dense text-fg-muted">Deposit invoice for {venueLead.name}</p>
+          ) : null}
+        </DialogHeader>
 
-        {venueLead && !editing ? <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">
-          Deposit invoice for {venueLead.name}
-        </p> : !editing ? (
-          <div className="mb-4 grid gap-2 sm:grid-cols-2">
-            <div>
-              <label htmlFor="inv-client-search" className={label}>
-                Find a client
-              </label>
-              <input
-                id="inv-client-search"
-                type="search"
-                value={clientSearch}
-                onChange={(event) => setClientSearch(event.target.value)}
-                placeholder="Search leads by name"
-                className={field}
-              />
+        <div className={cx(PANEL_BODY, 'space-y-5')}>
+          {venueLead && !editing ? null : !editing ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Find a client" htmlFor="inv-client-search">
+                <Input
+                  id="inv-client-search"
+                  type="search"
+                  icon="search"
+                  value={clientSearch}
+                  onChange={(event) => setClientSearch(event.target.value)}
+                  placeholder="Search leads by name"
+                  className={INPUT_TOUCH}
+                />
+              </Field>
+
+              <Field label="Client" htmlFor="inv-contact">
+                <Select
+                  id="inv-contact"
+                  value={selectedContact}
+                  onChange={(event) => {
+                    setSelectedContact(event.target.value);
+
+                    // Prefills the bill-to name, while leaving it editable: the person who
+                    // enquired is often not the entity being billed.
+                    const match = clients.find((c) => c.contactId === event.target.value);
+
+                    if (match && billToName.trim() === '') {
+                      setBillToName(match.name);
+                    }
+                  }}
+                  className={SELECT_TOUCH}
+                >
+                  <option value="">Choose a client…</option>
+                  {clients.map((client) => (
+                    <option key={client.contactId} value={client.contactId}>
+                      {client.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
+          ) : null}
 
-            <div>
-              <label htmlFor="inv-contact" className={label}>
-                Client
-              </label>
-              <select
-                id="inv-contact"
-                value={selectedContact}
-                onChange={(event) => {
-                  setSelectedContact(event.target.value);
+          <fieldset>
+            <legend className="mb-2 text-dense font-semibold text-fg">Lines</legend>
 
-                  // Prefills the bill-to name, while leaving it editable: the person who
-                  // enquired is often not the entity being billed.
-                  const match = clients.find((c) => c.contactId === event.target.value);
-
-                  if (match && billToName.trim() === '') {
-                    setBillToName(match.name);
-                  }
-                }}
-                className={field}
-              >
-                <option value="">Choose a client…</option>
-                {clients.map((client) => (
-                  <option key={client.contactId} value={client.contactId}>
-                    {client.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        ) : null}
-
-        <fieldset className="mb-4">
-          <legend className={label}>Lines</legend>
-
-          <div className="space-y-2">
-            {rows.map((row, index) => (
-              <div
-                key={index}
-                className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
-              >
-                <div className="grid gap-2 sm:grid-cols-12">
-                  <div className="sm:col-span-5">
-                    <label className={label} htmlFor={`row-desc-${index}`}>
-                      Description
-                    </label>
-                    <input
-                      id={`row-desc-${index}`}
-                      value={row.description}
-                      onChange={(e) => updateRow(index, { description: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className={label} htmlFor={`row-qty-${index}`}>
-                      Qty
-                    </label>
-                    <input
-                      id={`row-qty-${index}`}
-                      inputMode="decimal"
-                      value={row.quantity}
-                      onChange={(e) => updateRow(index, { quantity: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className={label} htmlFor={`row-rate-${index}`}>
-                      Rate (₹)
-                    </label>
-                    <input
-                      id={`row-rate-${index}`}
-                      inputMode="decimal"
-                      value={row.rate}
-                      onChange={(e) => updateRow(index, { rate: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className={label} htmlFor={`row-tax-${index}`}>
-                      GST %
-                    </label>
-                    <input
-                      id={`row-tax-${index}`}
-                      inputMode="decimal"
-                      value={row.taxRate}
-                      onChange={(e) => updateRow(index, { taxRate: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-                </div>
-
-                <div className="mt-2 grid gap-2 sm:grid-cols-12">
-                  <div className="sm:col-span-3">
-                    <label className={label} htmlFor={`row-disc-${index}`}>
-                      Discount %
-                    </label>
-                    <input
-                      id={`row-disc-${index}`}
-                      inputMode="decimal"
-                      value={row.discountPercent}
-                      onChange={(e) => updateRow(index, { discountPercent: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className={label} htmlFor={`row-hsn-${index}`}>
-                      HSN/SAC
-                    </label>
-                    <input
-                      id={`row-hsn-${index}`}
-                      value={row.hsnSacCode}
-                      onChange={(e) => updateRow(index, { hsnSacCode: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className={label} htmlFor={`row-unit-${index}`}>
-                      Unit
-                    </label>
-                    <input
-                      id={`row-unit-${index}`}
-                      value={row.unit}
-                      onChange={(e) => updateRow(index, { unit: e.target.value })}
-                      className={field}
-                    />
-                  </div>
-
-                  <div className="flex items-end sm:col-span-3">
+            <ol className="divide-y divide-line rounded-card border border-line">
+              {rows.map((row, index) => (
+                <li key={index} className="p-3">
+                  <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+                    <span className="tnum text-meta font-medium text-fg-subtle">Line {index + 1}</span>
                     {rows.length > 1 ? (
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="trash"
                         onClick={() => setRows((c) => c.filter((_, i) => i !== index))}
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:hover:bg-red-500/10"
+                        className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}
                       >
                         Remove line
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setRows((c) => [...c, emptyRow()])}
-            className="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            Add line
-          </button>
-        </fieldset>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-12">
+                    <div className="col-span-2 sm:col-span-5">
+                      <Field label="Description" htmlFor={`row-desc-${index}`}>
+                        <Input
+                          id={`row-desc-${index}`}
+                          value={row.description}
+                          onChange={(e) => updateRow(index, { description: e.target.value })}
+                          className={TOUCH}
+                        />
+                      </Field>
+                    </div>
 
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="inv-discount" className={label}>
-              Invoice discount (₹)
-            </label>
-            <input
-              id="inv-discount"
-              inputMode="decimal"
-              value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
-              className={field}
-            />
-          </div>
+                    <div className="sm:col-span-2">
+                      <Field label="Qty" htmlFor={`row-qty-${index}`}>
+                        <Input
+                          id={`row-qty-${index}`}
+                          inputMode="decimal"
+                          value={row.quantity}
+                          onChange={(e) => updateRow(index, { quantity: e.target.value })}
+                          className={cx('tnum', TOUCH)}
+                        />
+                      </Field>
+                    </div>
 
-          <div>
-            <label htmlFor="inv-due" className={label}>
-              Due date
-            </label>
-            <input
-              id="inv-due"
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className={field}
-            />
-          </div>
-        </div>
+                    <div className="sm:col-span-3">
+                      <Field label="Rate (₹)" htmlFor={`row-rate-${index}`}>
+                        <Input
+                          id={`row-rate-${index}`}
+                          inputMode="decimal"
+                          value={row.rate}
+                          onChange={(e) => updateRow(index, { rate: e.target.value })}
+                          className={cx('tnum', TOUCH)}
+                        />
+                      </Field>
+                    </div>
 
-        <details className="mb-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-          <summary className="cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Bill to, notes and terms
-          </summary>
+                    <div className="sm:col-span-2">
+                      <Field label="GST %" htmlFor={`row-tax-${index}`}>
+                        <Input
+                          id={`row-tax-${index}`}
+                          inputMode="decimal"
+                          value={row.taxRate}
+                          onChange={(e) => updateRow(index, { taxRate: e.target.value })}
+                          className={cx('tnum', TOUCH)}
+                        />
+                      </Field>
+                    </div>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="bill-name" className={label}>
-                Billed to
-              </label>
-              <input
-                id="bill-name"
-                value={billToName}
-                onChange={(e) => setBillToName(e.target.value)}
-                className={field}
+                    <div className="sm:col-span-3">
+                      <Field label="Discount %" htmlFor={`row-disc-${index}`}>
+                        <Input
+                          id={`row-disc-${index}`}
+                          inputMode="decimal"
+                          value={row.discountPercent}
+                          onChange={(e) => updateRow(index, { discountPercent: e.target.value })}
+                          className={cx('tnum', TOUCH)}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <Field label="HSN/SAC" htmlFor={`row-hsn-${index}`}>
+                        <Input
+                          id={`row-hsn-${index}`}
+                          value={row.hsnSacCode}
+                          onChange={(e) => updateRow(index, { hsnSacCode: e.target.value })}
+                          className={TOUCH}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <Field label="Unit" htmlFor={`row-unit-${index}`}>
+                        <Input
+                          id={`row-unit-${index}`}
+                          value={row.unit}
+                          onChange={(e) => updateRow(index, { unit: e.target.value })}
+                          className={TOUCH}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="plus"
+              onClick={() => setRows((c) => [...c, emptyRow()])}
+              className={cx('mt-2', TOUCH)}
+            >
+              Add line
+            </Button>
+          </fieldset>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Invoice discount (₹)" htmlFor="inv-discount">
+              <Input
+                id="inv-discount"
+                inputMode="decimal"
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+                className={cx('tnum', TOUCH)}
               />
-            </div>
+            </Field>
 
-            <div>
-              <label htmlFor="bill-state" className={label}>
-                State
-              </label>
-              <input
-                id="bill-state"
-                value={billToState}
-                onChange={(e) => setBillToState(e.target.value)}
-                placeholder="Karnataka"
-                className={field}
+            <Field label="Due date" htmlFor="inv-due">
+              <Input
+                id="inv-due"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={TOUCH}
               />
+            </Field>
+          </div>
+
+          <details className="group rounded-card border border-line">
+            <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-card px-3 text-dense font-medium text-fg hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+              <Icon name="chevronRight" size={14} className="text-fg-subtle transition-transform duration-150 group-open:rotate-90" />
+              Bill to, notes and terms
+            </summary>
+
+            <div className="grid gap-3 border-t border-line p-3 sm:grid-cols-2">
+              <Field label="Billed to" htmlFor="bill-name">
+                <Input
+                  id="bill-name"
+                  value={billToName}
+                  onChange={(e) => setBillToName(e.target.value)}
+                  className={TOUCH}
+                />
+              </Field>
+
               {/* Not cosmetic: it decides CGST+SGST versus IGST on this invoice. */}
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Decides CGST + SGST or IGST. Leave blank to treat it as the same state as yours.
+              <Field
+                label="State"
+                htmlFor="bill-state"
+                hint="Decides CGST + SGST or IGST. Leave blank to treat it as the same state as yours."
+              >
+                <Input
+                  id="bill-state"
+                  value={billToState}
+                  onChange={(e) => setBillToState(e.target.value)}
+                  placeholder="Karnataka"
+                  className={TOUCH}
+                />
+              </Field>
+
+              <Field label="Client GSTIN" htmlFor="bill-gstin">
+                <Input
+                  id="bill-gstin"
+                  value={billToGstin}
+                  onChange={(e) => setBillToGstin(e.target.value)}
+                  className={cx('font-code', TOUCH)}
+                />
+              </Field>
+
+              <Field label="Address" htmlFor="bill-address">
+                <Input
+                  id="bill-address"
+                  value={billToAddress}
+                  onChange={(e) => setBillToAddress(e.target.value)}
+                  className={TOUCH}
+                />
+              </Field>
+
+              <div className="sm:col-span-2">
+                <Field label="Notes" htmlFor="inv-notes">
+                  <Input
+                    id="inv-notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className={TOUCH}
+                  />
+                </Field>
+              </div>
+
+              <div className="sm:col-span-2">
+                <Field label="Terms" htmlFor="inv-terms">
+                  <Input
+                    id="inv-terms"
+                    value={terms}
+                    onChange={(e) => setTerms(e.target.value)}
+                    className={TOUCH}
+                  />
+                </Field>
+              </div>
+            </div>
+          </details>
+
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-card bg-surface-sunken px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-meta font-medium text-fg-muted">Estimated total</p>
+              {/* Said plainly, because the two can differ by a rounding paisa and somebody will notice. */}
+              <p className="text-meta text-fg-subtle">
+                An estimate. The exact GST split and rounding are calculated when you save.
               </p>
             </div>
-
-            <div>
-              <label htmlFor="bill-gstin" className={label}>
-                Client GSTIN
-              </label>
-              <input
-                id="bill-gstin"
-                value={billToGstin}
-                onChange={(e) => setBillToGstin(e.target.value)}
-                className={`${field} font-mono`}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="bill-address" className={label}>
-                Address
-              </label>
-              <input
-                id="bill-address"
-                value={billToAddress}
-                onChange={(e) => setBillToAddress(e.target.value)}
-                className={field}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="inv-notes" className={label}>
-                Notes
-              </label>
-              <input
-                id="inv-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className={field}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="inv-terms" className={label}>
-                Terms
-              </label>
-              <input
-                id="inv-terms"
-                value={terms}
-                onChange={(e) => setTerms(e.target.value)}
-                className={field}
-              />
-            </div>
+            <p className="tnum whitespace-nowrap text-heading font-semibold text-fg">
+              {formatRupees(preview.total.toFixed(2))}
+            </p>
           </div>
-        </details>
 
-        <div className="mb-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            Estimated total
-          </p>
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            {formatRupees(preview.total.toFixed(2))}
-          </p>
-          {/* Said plainly, because the two can differ by a rounding paisa and somebody will notice. */}
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            An estimate. The exact GST split and rounding are calculated when you save.
-          </p>
+          {!editing ? (
+            <label className="flex cursor-pointer items-start gap-3 rounded-card border border-line p-3 hover:bg-surface-hover">
+              <span className="mt-0.5">
+                <Checkbox checked={issueNow} onChange={setIssueNow} label="Issue immediately" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-dense font-medium text-fg">
+                  Issue immediately
+                </span>
+                <span className="mt-0.5 block text-meta text-fg-muted">
+                  Allocates an invoice number now. Leave this off to keep it a draft you can still
+                  edit. Issuing does not message the client.
+                </span>
+              </span>
+            </label>
+          ) : null}
+
+          {error ? (
+            <p role="alert" className="flex items-start gap-1.5 text-dense text-negative">
+              <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0" />
+              {error}
+            </p>
+          ) : null}
         </div>
 
-        {!editing ? (
-          <label className="mb-4 flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
-            <input
-              type="checkbox"
-              checked={issueNow}
-              onChange={(e) => setIssueNow(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                Issue immediately
-              </span>
-              <span className="mt-0.5 block">
-                Allocates an invoice number now. Leave this off to keep it a draft you can still
-                edit. Issuing does not message the client.
-              </span>
-            </span>
-          </label>
-        ) : null}
-
-        {error ? (
-          <p role="alert" className="mb-3 text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
+        <div className={cx(PANEL_FOOTER, 'max-sm:[&>button]:flex-1')}>
+          <Button variant="secondary" onClick={onClose} className={TOUCH}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={saving}
-            className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-          >
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={saving} loading={saving} className={TOUCH}>
             {saving ? 'Saving…' : editing ? 'Save changes' : issueNow ? 'Create and issue' : 'Save draft'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>,

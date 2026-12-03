@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 
 import {
   connectInstagramAccount,
@@ -12,8 +12,13 @@ import {
 } from '../../api/instagram';
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Input, Pill, Textarea } from '../../crm/ui/primitives';
+import {
+  Callout, PAD, PanelFooter, SettingRow, SettingsPanel, SettingsSkeleton, StatusLine, TOUCH,
+} from '../../crm/settings/parts';
 import ConfirmDialog from '../ConfirmDialog';
-import Spinner from '../Spinner';
 import { errorMessage } from '../types';
 
 /**
@@ -113,192 +118,188 @@ const InstagramPanel = ({
     }
   };
 
-  const field =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
-  const label = 'mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400';
+  const keywordsLabelId = useId();
+  const title = 'Instagram DMs';
 
   if (loading) {
     return (
-      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-        <Spinner label="Loading Instagram settings…" />
-      </section>
+      <SettingsPanel title={title}>
+        <SettingsSkeleton label="Loading Instagram settings…" rows={2} />
+      </SettingsPanel>
     );
   }
 
   const connectable = candidates.filter((candidate) => candidate.instagram);
+  const unattached = candidates.filter((candidate) => !candidate.instagram).length;
+  const hasTopBlock = Boolean(error || notice || reauthorizeReason || account);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Instagram DMs</h2>
+    <SettingsPanel
+      title={title}
+      description={
+        'DMs arrive in your inbox and your team replies from there. Instagram uses the Facebook ' +
+        'connection you already set up — there is no second login.'
+      }
+      actions={account ? (
+        <>
+          {account.status === 'needs_attention'
+            ? <Pill tone="caution" icon="alert">Needs attention</Pill>
+            : <Pill tone="positive" icon="checkCircle">Connected</Pill>}
 
-        {account ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                account.status === 'needs_attention'
-                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              }`}
+          {account.automationEnabled
+            ? <Pill tone="brand" icon="bot">Auto-replies on</Pill>
+            : <Pill tone="neutral" icon="pause">Auto-replies off</Pill>}
+        </>
+      ) : null}
+    >
+      {hasTopBlock ? (
+        <div className={cx('space-y-3 py-4', PAD, account ? 'border-b border-line' : null)}>
+          {error ? <StatusLine tone="negative" role="alert">{error}</StatusLine> : null}
+          {notice ? <StatusLine tone="positive" role="status">{notice}</StatusLine> : null}
+
+          {/*
+            THE REAUTHORIZATION PATH. An empty Page list reads as "we have no Pages" when it actually
+            means "the stored authorisation could not ask" — a very different problem with a very
+            different fix.
+          */}
+          {reauthorizeReason ? (
+            <Callout
+              tone="caution"
+              title="Facebook needs reconnecting"
+              actions={
+                <Button size="sm" icon="facebook" onClick={() => onNavigate?.('lead-sources')} className={TOUCH}>
+                  Reconnect Facebook
+                </Button>
+              }
             >
-              {account.status === 'needs_attention' ? 'Needs attention' : 'Connected'}
-            </span>
+              <p>{reauthorizeReason}</p>
+              <p>
+                Instagram DMs also need the Instagram permissions, which an older authorisation may
+                not have been granted.
+              </p>
+            </Callout>
+          ) : null}
 
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                account.automationEnabled
-                  ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
-                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-              }`}
-            >
-              {account.automationEnabled ? 'Auto-replies on' : 'Auto-replies off'}
-            </span>
-          </span>
-        ) : null}
-      </div>
+          {account?.lastError ? (
+            <Callout tone="negative" title="Instagram reported a problem">
+              {/* Meta's own words, verbatim: the wording is what gets searched for. */}
+              <p>{account.lastError}</p>
+            </Callout>
+          ) : null}
 
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        DMs arrive in your inbox and your team replies from there. Instagram uses the Facebook
-        connection you already set up — there is no second login.
-      </p>
-
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      {notice ? (
-        <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-400">
-          {notice}
-        </p>
-      ) : null}
-
-      {/*
-        THE REAUTHORIZATION PATH. An empty Page list reads as "we have no Pages" when it actually
-        means "the stored authorisation could not ask" — a very different problem with a very
-        different fix.
-      */}
-      {reauthorizeReason ? (
-        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
-          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-            Facebook needs reconnecting
-          </p>
-          <p className="mt-1 text-xs text-amber-900 dark:text-amber-200">{reauthorizeReason}</p>
-          <p className="mt-1 text-xs text-amber-900 dark:text-amber-200">
-            Instagram DMs also need the Instagram permissions, which an older authorisation may
-            not have been granted.
-          </p>
-          <button
-            type="button"
-            onClick={() => onNavigate?.('lead-sources')}
-            className="mt-2 rounded-lg border border-amber-400 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/50 dark:text-amber-200 dark:hover:bg-amber-500/20"
-          >
-            Reconnect Facebook
-          </button>
-        </div>
-      ) : null}
-
-      {account?.lastError ? (
-        <div className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 dark:border-red-500/40 dark:bg-red-500/10">
-          <p className="text-xs font-semibold text-red-900 dark:text-red-200">
-            Instagram reported a problem
-          </p>
-          {/* Meta's own words, verbatim: the wording is what gets searched for. */}
-          <p className="mt-1 text-xs text-red-900 dark:text-red-200">{account.lastError}</p>
+          {account ? (
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-dense text-fg-muted">
+              <Icon name="instagram" size={15} className="shrink-0 text-ig" />
+              <span className="font-medium text-fg">
+                @{account.username ?? account.instagramAccountId}
+              </span>
+              <span>via {account.pageName ?? `Page ${account.pageId}`}</span>
+            </p>
+          ) : null}
         </div>
       ) : null}
 
       {account ? (
         <>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
-              @{account.username ?? account.instagramAccountId}
-            </span>{' '}
-            via {account.pageName ?? `Page ${account.pageId}`}
-          </p>
+          <div className="divide-y divide-line">
+            <SettingRow
+              label="Welcome reply"
+              htmlFor="ig-welcome"
+              hint={<>Sent once, on somebody&rsquo;s first message. Leave it empty for no welcome.</>}
+            >
+              <Textarea
+                id="ig-welcome"
+                rows={2}
+                maxLength={1000}
+                value={welcome}
+                onChange={(e) => setWelcome(e.target.value)}
+                placeholder="Thanks for getting in touch — what date are you looking at?"
+              />
+            </SettingRow>
 
-          <div className="mt-4">
-            <label htmlFor="ig-welcome" className={label}>
-              Welcome reply
-            </label>
-            <textarea
-              id="ig-welcome"
-              rows={2}
-              maxLength={1000}
-              value={welcome}
-              onChange={(e) => setWelcome(e.target.value)}
-              placeholder="Thanks for getting in touch — what date are you looking at?"
-              className={field}
-            />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Sent once, on somebody&rsquo;s first message. Leave it empty for no welcome.
-            </p>
+            <SettingRow
+              label="Keyword replies"
+              labelId={keywordsLabelId}
+              hint={
+                'Matched anywhere in the message, ignoring case. The first one that matches wins, so ' +
+                'put the most specific at the top. A keyword reply is sent instead of the welcome.'
+              }
+            >
+              <fieldset aria-labelledby={keywordsLabelId} className="grid gap-2">
+                {keywords.map((rule, index) => (
+                  <div
+                    key={index}
+                    className="grid gap-2 rounded-card p-2 ring-1 ring-inset ring-line sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:p-0 sm:ring-0"
+                  >
+                    <Input
+                      aria-label={`Keyword ${index + 1}`}
+                      value={rule.keyword}
+                      onChange={(e) =>
+                        setKeywords((current) =>
+                          current.map((row, i) =>
+                            i === index ? { ...row, keyword: e.target.value } : row,
+                          ),
+                        )
+                      }
+                      placeholder="price"
+                      className={TOUCH}
+                    />
+                    <Input
+                      aria-label={`Reply ${index + 1}`}
+                      value={rule.reply}
+                      maxLength={1000}
+                      onChange={(e) =>
+                        setKeywords((current) =>
+                          current.map((row, i) =>
+                            i === index ? { ...row, reply: e.target.value } : row,
+                          ),
+                        )
+                      }
+                      placeholder="Packages start at ₹1,50,000. What date?"
+                      className={TOUCH}
+                    />
+                    <Button
+                      variant="ghost"
+                      icon="trash"
+                      onClick={() =>
+                        setKeywords((current) => current.filter((_, i) => i !== index))
+                      }
+                      className={cx('justify-self-start text-negative hover:text-negative', TOUCH)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+
+                <div>
+                  <Button
+                    size="sm"
+                    icon="plus"
+                    onClick={() => setKeywords((current) => [...current, { keyword: '', reply: '' }])}
+                    className={TOUCH}
+                  >
+                    Add keyword
+                  </Button>
+                </div>
+              </fieldset>
+            </SettingRow>
           </div>
 
-          <fieldset className="mt-4">
-            <legend className={label}>Keyword replies</legend>
-
-            <div className="space-y-2">
-              {keywords.map((rule, index) => (
-                <div key={index} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                  <input
-                    aria-label={`Keyword ${index + 1}`}
-                    value={rule.keyword}
-                    onChange={(e) =>
-                      setKeywords((current) =>
-                        current.map((row, i) =>
-                          i === index ? { ...row, keyword: e.target.value } : row,
-                        ),
-                      )
-                    }
-                    placeholder="price"
-                    className={field}
-                  />
-                  <input
-                    aria-label={`Reply ${index + 1}`}
-                    value={rule.reply}
-                    maxLength={1000}
-                    onChange={(e) =>
-                      setKeywords((current) =>
-                        current.map((row, i) =>
-                          i === index ? { ...row, reply: e.target.value } : row,
-                        ),
-                      )
-                    }
-                    placeholder="Packages start at ₹1,50,000. What date?"
-                    className={field}
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setKeywords((current) => current.filter((_, i) => i !== index))
-                    }
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:hover:bg-red-500/10"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setKeywords((current) => [...current, { keyword: '', reply: '' }])}
-              className="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              Add keyword
-            </button>
-
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              Matched anywhere in the message, ignoring case. The first one that matches wins, so
-              put the most specific at the top. A keyword reply is sent instead of the welcome.
-            </p>
-          </fieldset>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
+          <PanelFooter
+            status={
+              <Button
+                variant="ghost"
+                icon="logOut"
+                onClick={() => setDisconnectTarget(account)}
+                disabled={busy}
+                className={cx('-ml-2 text-negative hover:text-negative', TOUCH)}
+              >
+                Disconnect
+              </Button>
+            }
+          >
+            <Button
+              variant="secondary"
               onClick={() =>
                 run(
                   () =>
@@ -314,13 +315,14 @@ const InstagramPanel = ({
                 )
               }
               disabled={busy}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className={TOUCH}
             >
               Save replies
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant={account.automationEnabled ? 'secondary' : 'primary'}
+              icon={account.automationEnabled ? 'pause' : 'play'}
               onClick={() =>
                 run(
                   () =>
@@ -337,51 +339,40 @@ const InstagramPanel = ({
                 )
               }
               disabled={busy}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-                account.automationEnabled
-                  ? 'bg-slate-600 hover:bg-slate-700'
-                  : 'bg-emerald-600 hover:bg-emerald-700'
-              }`}
+              className={TOUCH}
             >
               {account.automationEnabled ? 'Pause automatic replies' : 'Turn on automatic replies'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDisconnectTarget(account)}
-              disabled={busy}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-red-500/10"
-            >
-              Disconnect
-            </button>
-          </div>
+            </Button>
+          </PanelFooter>
         </>
       ) : (
-        <div className="mt-4">
+        <div className={cx('space-y-3 pb-4', PAD, hasTopBlock ? null : 'pt-4')}>
           {connectable.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-dense text-fg-muted">
               {reauthorizeReason
                 ? 'Reconnect Facebook above to choose an account.'
                 : 'None of your Facebook Pages has an Instagram professional account attached. Connect one in the Instagram app, then reload this page.'}
             </p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
               {connectable.map((candidate) => (
                 <li
                   key={candidate.pageId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5"
                 >
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <Icon name="instagram" size={16} className="shrink-0 text-ig" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-dense font-medium text-fg">
                       @{candidate.instagram?.username ?? candidate.instagram?.id}
                     </span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    <span className="block truncate text-meta text-fg-muted">
                       via {candidate.pageName ?? candidate.pageId}
                     </span>
                   </span>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={() =>
                       run(
                         () =>
@@ -398,20 +389,19 @@ const InstagramPanel = ({
                       )
                     }
                     disabled={busy}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+                    className={TOUCH}
                   >
                     Connect
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
 
           {/* Listed but not connectable, so "my Page isn't here" is answerable. */}
-          {candidates.some((candidate) => !candidate.instagram) ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {candidates.filter((candidate) => !candidate.instagram).length} other Page(s) have no
-              Instagram professional account attached.
+          {unattached > 0 ? (
+            <p className="text-meta text-fg-muted">
+              {unattached} other Page(s) have no Instagram professional account attached.
             </p>
           ) : null}
         </div>
@@ -439,7 +429,7 @@ const InstagramPanel = ({
           }}
         />
       ) : null}
-    </section>
+    </SettingsPanel>
   );
 };
 

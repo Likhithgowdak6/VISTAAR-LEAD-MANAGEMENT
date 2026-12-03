@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 
 import {
   requestWorkspacePlan,
@@ -9,6 +9,10 @@ import {
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { formatRupees } from '../../lib/money';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Field, Pill, Select } from '../../crm/ui/primitives';
+import { Callout, PAD, SELECT_TOUCH, SettingsPanel, StatusLine, TOUCH } from '../../crm/settings/parts';
 import { errorMessage } from '../types';
 
 // Fallback names only. The real names, prices and allowances come from the server, where a
@@ -62,68 +66,88 @@ export default function WorkspacePlan({
   };
 
   const subscription = workspace.subscription;
+  const planId = useId();
+  const intervalId = useId();
+  const usedShare = subscription && subscription.aiRequestsLimit > 0
+    ? Math.min(100, (subscription.aiRequestsUsed / subscription.aiRequestsLimit) * 100)
+    : null;
   return (
-    <section aria-label="Vistaar subscription" className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-      <h3 className="text-sm font-semibold text-slate-900">Vistaar subscription</h3>
-      {subscription ? (
-        <>
-          <p className="text-sm text-slate-700">
-            {nameFor(workspace.plan)} · {intervalLabel(subscription.interval)} · {formatRupees(subscription.amount)}
-          </p>
-          <p className="text-xs text-slate-600">
-            {workspace.billingStatus === 'expired'
-              ? 'Expired. Renew to use AI or add seats and numbers.'
-              : `Paid through ${paidThrough(subscription.paidUntil, workspace.profile.timezone ?? 'Asia/Kolkata')}.`}
-          </p>
-          <p className="text-xs text-slate-600">
-            {subscription.aiRequestsUsed.toLocaleString('en-IN')} / {subscription.aiRequestsLimit.toLocaleString('en-IN')} AI requests used
-            {' '}in {subscription.usageMonth}. The allowance resets on the first of each month (UTC).
-          </p>
-        </>
-      ) : (
-        <p className="text-xs text-slate-500">No paid Vistaar subscription is active.</p>
-      )}
-      {workspace.planRequest && (
-        <p role="status" className="rounded-lg bg-blue-50 p-2 text-xs text-blue-800">
-          Requested {nameFor(workspace.planRequest.plan)} · {intervalLabel(workspace.planRequest.interval)}.
-          Your plan updates after Vistaar confirms payment.
-        </p>
-      )}
-      <details>
-        <summary className="cursor-pointer text-sm font-medium text-blue-600">Request or renew a plan</summary>
-        <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-xs text-slate-600">
-            <span className="block">Plan</span>
-            <select value={plan} onChange={(event) => setPlan(event.target.value as WorkspacePlanName)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    <SettingsPanel title="Vistaar subscription"
+      actions={subscription && workspace.billingStatus === 'expired' ? <Pill tone="negative" icon="alertCircle">Expired</Pill> : null}>
+      <div className={cx('space-y-3 py-4', PAD)}>
+        {subscription ? (
+          <>
+            <p className="text-body font-medium text-fg">
+              {nameFor(workspace.plan)} · {intervalLabel(subscription.interval)} · <span className="tnum">{formatRupees(subscription.amount)}</span>
+            </p>
+            <p className={cx('text-dense', workspace.billingStatus === 'expired' ? 'text-negative' : 'text-fg-muted')}>
+              {workspace.billingStatus === 'expired'
+                ? 'Expired. Renew to use AI or add seats and numbers.'
+                : `Paid through ${paidThrough(subscription.paidUntil, workspace.profile.timezone ?? 'Asia/Kolkata')}.`}
+            </p>
+            <div className="space-y-1.5">
+              {usedShare === null ? null : (
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-line" aria-hidden="true">
+                  <div className={cx('h-full rounded-full', usedShare >= 90 ? 'bg-caution' : 'bg-brand-solid')} style={{ width: `${usedShare}%` }} />
+                </div>
+              )}
+              <p className="tnum text-meta text-fg-muted">
+                {subscription.aiRequestsUsed.toLocaleString('en-IN')} / {subscription.aiRequestsLimit.toLocaleString('en-IN')} AI requests used
+                {' '}in {subscription.usageMonth}. The allowance resets on the first of each month (UTC).
+              </p>
+            </div>
+          </>
+        ) : (
+          <p className="text-dense text-fg-muted">No paid Vistaar subscription is active.</p>
+        )}
+        {workspace.planRequest && (
+          <Callout tone="notice" icon="clock">
+            <p role="status">
+              Requested {nameFor(workspace.planRequest.plan)} · {intervalLabel(workspace.planRequest.interval)}.
+              Your plan updates after Vistaar confirms payment.
+            </p>
+          </Callout>
+        )}
+      </div>
+      <details className="group/plan border-t border-line">
+        <summary className={cx('flex min-h-11 cursor-pointer list-none items-center gap-2 py-2.5 text-dense font-medium text-brand transition-colors duration-150 hover:bg-surface-hover',
+          '[&::-webkit-details-marker]:hidden', PAD)}>
+          <Icon name="chevronRight" size={15} className="shrink-0 transition-transform duration-200 group-open/plan:rotate-90" />
+          Request or renew a plan
+        </summary>
+        <form onSubmit={submit} className={cx('grid gap-4 pb-4 pt-1 sm:grid-cols-2', PAD)}>
+          <Field label="Plan" htmlFor={planId}>
+            <Select id={planId} value={plan} onChange={(event) => setPlan(event.target.value as WorkspacePlanName)}
+              className={SELECT_TOUCH}>
               {plans.map((entry) => <option key={entry.key} value={entry.key}>{entry.name}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-slate-600">
-            <span className="block">Billing cycle</span>
-            <select value={interval} onChange={(event) => setInterval(event.target.value as WorkspacePlanInterval)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </Select>
+          </Field>
+          <Field label="Billing cycle" htmlFor={intervalId}>
+            <Select id={intervalId} value={interval} onChange={(event) => setInterval(event.target.value as WorkspacePlanInterval)}
+              className={SELECT_TOUCH}>
               <option value="monthly">Monthly</option>
               <option value="yearly">Yearly</option>
-            </select>
-          </label>
+            </Select>
+          </Field>
           {(() => {
             const chosen = plans.find((entry) => entry.key === plan);
             const price = interval === 'yearly' ? chosen?.prices.yearlyPaise : chosen?.prices.monthlyPaise;
             return chosen ? (
-              <p className="text-xs text-slate-600 sm:col-span-2">
+              <p className="text-meta text-fg-muted sm:col-span-2">
                 {chosen.tagline ? `${chosen.tagline} ` : ''}
                 {typeof price === 'number' ? `${formatRupees((price / 100).toFixed(2))} per ${interval === 'yearly' ? 'year' : 'month'}. ` : 'Vistaar confirms the price with you. '}
                 {chosen.limits.users ? `${chosen.limits.users} seats, ${chosen.limits.whatsappAccounts ?? 1} WhatsApp number(s), ${(chosen.limits.aiRequests ?? 0).toLocaleString('en-IN')} AI requests a month.` : ''}
               </p>
             ) : null;
           })()}
-          <button type="submit" disabled={saving} className="justify-self-start rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            {saving ? 'Submitting…' : 'Request plan'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button type="submit" variant="primary" loading={saving} className={TOUCH}>
+              {saving ? 'Submitting…' : 'Request plan'}
+            </Button>
+            {error && <StatusLine tone="negative" role="alert">{error}</StatusLine>}
+          </div>
         </form>
       </details>
-      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-    </section>
+    </SettingsPanel>
   );
 }

@@ -1,10 +1,13 @@
+import { Pill, type Tone } from '../../crm/ui/primitives';
 import { ROLE_LABELS } from '../../lib/permissions';
 
-const ROLE_STYLES: Record<string, string> = {
-  super_admin: 'bg-purple-50 text-purple-700',
-  admin: 'bg-blue-50 text-blue-700',
-  manager: 'bg-emerald-50 text-emerald-700',
-  staff: 'bg-slate-100 text-slate-600',
+// Restrained on purpose: the people who can change the workspace (owner, admin) carry the brand
+// tint, managers a quiet blue, and staff - the majority - stay neutral so the list does not shout.
+const ROLE_TONES: Record<string, Tone> = {
+  super_admin: 'brand',
+  admin: 'brand',
+  manager: 'notice',
+  staff: 'neutral',
 };
 
 type Props = {
@@ -14,15 +17,7 @@ type Props = {
 const RoleBadge = ({ role }: Props) => {
   const roleLabels = ROLE_LABELS as Record<string, string>;
 
-  return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-        ROLE_STYLES[role] ?? ROLE_STYLES.staff
-      }`}
-    >
-      {roleLabels[role] ?? role}
-    </span>
-  );
+  return <Pill tone={ROLE_TONES[role] ?? ROLE_TONES.staff}>{roleLabels[role] ?? role}</Pill>;
 };
 
 export default RoleBadge;

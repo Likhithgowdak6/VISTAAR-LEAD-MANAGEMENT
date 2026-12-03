@@ -8,9 +8,10 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatRupees } from '../../lib/money';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
+import { SkeletonRows, TOUCH } from '../../crm/billing/ui';
+import { Icon } from '../../crm/ui/icons';
+import { Button, EmptyState, ErrorState, Pill, Skeleton } from '../../crm/ui/primitives';
 import ConfirmDialog from '../ConfirmDialog';
-import EmptyState from '../EmptyState';
-import Spinner from '../Spinner';
 import { errorMessage } from '../types';
 import { type Invoice, type RecurringTemplate } from '../../types';
 import InvoiceDetailDialog from './InvoiceDetailDialog';
@@ -116,49 +117,41 @@ const RecurringPanel = () => {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="text-heading font-semibold text-fg">
             Recurring invoices
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-meta text-fg-muted">
             Generated automatically. Clients are never messaged by a schedule.
           </p>
         </div>
 
         {canManage ? (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
+          <Button variant="primary" size="sm" icon="plus" onClick={() => setCreating(true)} className={TOUCH}>
             New schedule
-          </button>
+          </Button>
         ) : null}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorState message={error} /> : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
         {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading schedules…" />
-          </div>
+          <SkeletonRows rows={3} label="Loading schedules…" />
         ) : templates.length === 0 ? (
           <EmptyState
+            compact
+            icon="refresh"
             title="No recurring invoices"
-            description={
+            body={
               canManage
                 ? 'Set one up for a retainer or an annual charge.'
                 : 'Recurring schedules in this workspace will appear here.'
             }
           />
         ) : (
-          <ul>
+          <ul className="divide-y divide-line">
             {/*
               `sm:flex-wrap` on each row IS WHAT KEEPS THE HISTORY OFF THE ROW'S OWN LINE.
 
@@ -170,42 +163,32 @@ const RecurringPanel = () => {
             {templates.map((template) => (
               <li
                 key={template.id}
-                className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+                className="flex flex-col gap-x-4 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <div className="min-w-0 sm:flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-dense font-medium text-fg">
                       {template.name ?? 'Recurring invoice'}
                     </span>
 
-                    {!template.active ? (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                        Paused
-                      </span>
-                    ) : null}
+                    {!template.active ? <Pill tone="neutral">Paused</Pill> : null}
 
                     {/*
                       THE FIELD THAT MATTERS MOST ON THIS ROW. `issued` means an invoice with a
                       real number appears without anybody present; `draft` means somebody checks
                       it first. Shown as a badge rather than buried in a detail view.
                     */}
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                        template.generateAs === 'issued'
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                      }`}
-                    >
+                    <Pill tone={template.generateAs === 'issued' ? 'caution' : 'neutral'}>
                       {template.generateAs === 'issued' ? 'Issues automatically' : 'Creates drafts'}
-                    </span>
+                    </Pill>
                   </div>
 
-                  <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 truncate text-meta text-fg-muted">
                     {template.intervalLabel} on day {template.dayOfMonth} ·{' '}
                     {template.billTo?.name ?? 'No client name'}
                   </p>
 
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="tnum mt-0.5 text-meta text-fg-muted">
                     {template.active ? (
                       <>
                         Next: {formatDate(template.nextRunAt)}
@@ -224,86 +207,98 @@ const RecurringPanel = () => {
                     until a client asks why they have not been invoiced. Surfaced on the row.
                   */}
                   {template.lastError ? (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                      Last run failed: {template.lastError}
+                    <p className="mt-1 flex items-start gap-1 text-meta text-negative">
+                      <Icon name="alertCircle" size={13} className="mt-px shrink-0" />
+                      <span>Last run failed: {template.lastError}</span>
                     </p>
                   ) : null}
                 </div>
 
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex shrink-0 flex-wrap gap-1.5">
                   {template.generatedCount > 0 ? (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconRight={historyFor === template.id ? 'chevronUp' : 'chevronDown'}
                       onClick={() => showHistory(template)}
                       aria-expanded={historyFor === template.id}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className={TOUCH}
                     >
                       {historyFor === template.id ? 'Hide invoices' : 'Invoices'}
-                    </button>
+                    </Button>
                   ) : null}
 
                   {canManage ? (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
                       onClick={() => setEditing(template)}
                       disabled={busy}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className={TOUCH}
                     >
                       Edit
-                    </button>
+                    </Button>
                   ) : null}
 
                   {canManage ? (
                     template.active ? (
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="pause"
                         onClick={() => setPauseTarget(template)}
                         disabled={busy}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className={TOUCH}
                       >
                         Pause
-                      </button>
+                      </Button>
                     ) : (
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="play"
                         onClick={() => toggle(template, true)}
                         disabled={busy}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className={TOUCH}
                       >
                         Resume
-                      </button>
+                      </Button>
                     )
                   ) : null}
                 </div>
 
                 {historyFor === template.id ? (
-                  <div className="w-full rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  <div className="w-full rounded-card border border-line bg-surface-sunken/40">
+                    <p className="border-b border-line px-3 py-2 text-meta font-medium text-fg-muted">
                       Invoices from this schedule
                     </p>
 
                     {historyLoading ? (
-                      <p className="py-1 text-xs text-slate-400">Loading…</p>
+                      <div aria-busy="true" className="space-y-2 px-3 py-2.5">
+                        <span className="sr-only">Loading…</span>
+                        <Skeleton className="h-3 w-40 rounded" />
+                        <Skeleton className="h-3 w-32 rounded" />
+                      </div>
                     ) : history.length === 0 ? (
-                      <p className="py-1 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="px-3 py-2.5 text-meta text-fg-muted">
                         Nothing yet.
                       </p>
                     ) : (
-                      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <ul className="divide-y divide-line">
                         {history.map((invoice) => (
                           <li key={invoice.id}>
                             <button
                               type="button"
                               onClick={() => setOpenInvoiceId(invoice.id)}
-                              className="flex w-full items-center justify-between gap-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                              className="focus-inset flex min-h-10 w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors duration-100 hover:bg-surface-hover"
                             >
-                              <span className="flex min-w-0 flex-wrap items-center gap-2">
-                                <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="tnum text-dense font-medium text-fg">
                                   {invoice.invoiceNumber ?? 'Draft'}
                                 </span>
                                 <InvoiceStatusBadge invoice={invoice} />
                               </span>
-                              <span className="shrink-0 text-xs text-slate-600 dark:text-slate-400">
+                              <span className="tnum shrink-0 whitespace-nowrap text-dense text-fg-muted">
                                 {formatRupees(invoice.total)}
                               </span>
                             </button>

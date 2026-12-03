@@ -15,10 +15,39 @@ import {
   updateSettings,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import Spinner from '../components/Spinner';
 import { errorMessage } from '../components/types';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { useFeatures } from '../lib/features';
+import { cx } from '../crm/ui/cx';
+import { Icon, type IconName } from '../crm/ui/icons';
+import { Button, Input } from '../crm/ui/primitives';
+import {
+  Callout, PAD, PanelFooter, SettingsPanel, SettingsSkeleton, StatusLine, TOUCH,
+} from '../crm/settings/parts';
+
+/** One entry in the wide-screen section index. */
+interface IndexEntry { id: string; label: string; icon: IconName }
+
+/**
+ * The section index beside the page on wide screens. It lists only what this person can see,
+ * using the same conditions that render each panel, and scrolls rather than changing the URL.
+ */
+const SectionIndex = ({ entries }: { entries: IndexEntry[] }) => (
+  <nav aria-label="Settings sections" className="hidden xl:block">
+    <ul className="sticky top-6 grid gap-0.5">
+      {entries.map((entry) => (
+        <li key={entry.id}>
+          <button type="button"
+            onClick={() => document.getElementById(entry.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+            className="flex h-8 w-full items-center gap-2 rounded-ctl px-2 text-left text-dense text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg">
+            <Icon name={entry.icon} size={15} className="shrink-0 text-fg-subtle" />
+            <span className="truncate">{entry.label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  </nav>
+);
 
 const SettingsPage = ({
   onNavigate,
@@ -190,158 +219,171 @@ const SettingsPage = ({
     }
   };
 
+  const showOperations = canManage && can('sales_reports');
+  const showWebsite = canManage && can('website_enquiries') && hasPermission(permissions, PERMISSIONS.ACCOUNTS_MANAGE);
+  const showCapi = canManage && can('conversions_api');
+  const showInstagram = canManage && can('instagram');
+  const showTestMode = testModeNumbers.length > 0;
+
+  const index: IndexEntry[] = [
+    ...(canManage ? [{ id: 'settings-workspace', label: 'Workspace', icon: 'building' as const }] : []),
+    { id: 'settings-owner', label: 'Owner WhatsApp', icon: 'whatsapp' },
+    ...(showOperations ? [{ id: 'settings-operations', label: 'Operations', icon: 'chart' as const }] : []),
+    ...(showWebsite ? [{ id: 'settings-website', label: 'Website enquiries', icon: 'globe' as const }] : []),
+    ...(showCapi ? [{ id: 'settings-capi', label: 'Conversions API', icon: 'target' as const }] : []),
+    ...(showInstagram ? [{ id: 'settings-instagram', label: 'Instagram', icon: 'instagram' as const }] : []),
+    ...(showTestMode ? [{ id: 'settings-test-mode', label: 'Test mode', icon: 'alert' as const }] : []),
+  ];
+
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:max-w-5xl">
+      <header className="min-w-0">
+        <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Settings</h1>
+        <p className="mt-1 text-dense text-fg-muted">
           Organization-wide settings for the AI sales agent.
         </p>
-      </div>
+      </header>
 
-      {canManage ? <WorkspaceSettings onNavigate={onNavigate} /> : null}
-      {canManage && can('sales_reports') ? <WorkspaceOperations /> : null}
-      {canManage && can('website_enquiries') && hasPermission(permissions, PERMISSIONS.ACCOUNTS_MANAGE) ? <WebsiteEnquirySettings /> : null}
-      <PlatformLink />
+      <div className="mt-6 xl:grid xl:grid-cols-[11rem_minmax(0,1fr)] xl:gap-10">
+        <SectionIndex entries={index} />
 
-      {/* Gated on the same permission as the rest of this page's workspace configuration:
-          connecting a dataset decides where a business's conversion data is reported. */}
-      {canManage && can('conversions_api') ? <ConversionsApiPanel /> : null}
-
-      {canManage && can('instagram') ? <InstagramPanel onNavigate={onNavigate} /> : null}
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading settings…" />
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} aria-label="Owner WhatsApp settings" className="p-4">
-            <label
-              htmlFor="owner-whatsapp-number"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Owner WhatsApp number
-            </label>
-            <input
-              id="owner-whatsapp-number"
-              inputMode="tel"
-              placeholder="+91 81830 03081"
-              disabled={!canManage || saving}
-              value={ownerWhatsappNumber}
-              onChange={(event) => {
-                setOwnerWhatsappNumber(event.target.value);
-                setSaved(false);
-              }}
-              className="w-full max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
-            />
-            <p className="mt-2 text-xs text-slate-500">
-              The phone that receives new-lead alerts, approval cards and escalations, and whose
-              replies the AI reads as your decisions. The country code is optional. Leave it empty
-              to fall back to the server default.
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              A second phone, separate from the one the agent is connected as, keeps the two roles
-              apart cleanly. Putting the agent&apos;s own number here also works and is a perfectly
-              normal setup when there is only one phone — the agent then writes to its own
-              &ldquo;message yourself&rdquo; chat, and you answer it there.
-            </p>
-
-            {error ? (
-              <p role="alert" className="mt-2 text-xs text-red-600">
-                {error}
-              </p>
-            ) : null}
-            {saved && !error ? (
-              <p role="status" className="mt-2 text-xs text-green-600">
-                Saved.
-              </p>
-            ) : null}
-
-            {canManage ? (
-              <button
-                type="submit"
-                disabled={saving}
-                className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-              >
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            ) : (
-              <p className="mt-3 text-xs text-slate-400">An admin can change this.</p>
-            )}
-          </form>
-        )}
-      </div>
-
-      {testModeNumbers.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <h2 className="text-sm font-bold text-amber-900">Test mode — clear test data</h2>
-          <p className="mt-1 text-xs text-amber-800">
-            WHATSAPP_TEST_ALLOWED_NUMBERS is set to {testModeNumbers.join(', ')}, so every
-            inbound message not from that list is already dropped before it reaches the
-            dashboard — everything here is test data. This wipes all of it (contacts,
-            conversations, messages, drafts, approvals, follow-ups, notes) for a fresh dashboard.
-            Remove WHATSAPP_TEST_ALLOWED_NUMBERS before production and this panel disappears.
-          </p>
-
+        <div className="grid min-w-0 max-w-3xl gap-5">
           {canManage ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleClearTestData}
-                disabled={clearing}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-red-300"
-              >
-                {clearing ? 'Clearing…' : 'Clear all test data'}
-              </button>
-
-              {/* Rings the owner number on demand: the automatic escalation only fires after a
-                  real lead has gone unanswered for the configured delay, which is a slow way to
-                  test a trunk setting. */}
-              <button
-                type="button"
-                onClick={handleCallOwner}
-                disabled={calling}
-                className="btn-key rounded-lg px-4 py-2 text-sm"
-              >
-                {calling ? 'Calling…' : 'Call the owner now'}
-              </button>
-
-              {callId ? (
-                <button
-                  type="button"
-                  onClick={handleCheckOutcome}
-                  className="rounded-lg border border-hairline px-3 py-2 font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-bone-dim transition-colors hover:border-key/40 hover:text-key"
-                >
-                  Check outcome
-                </button>
-              ) : null}
+            <div id="settings-workspace" className="grid scroll-mt-6 gap-5">
+              <WorkspaceSettings onNavigate={onNavigate} />
             </div>
           ) : null}
 
-          {callError ? (
-            <p role="alert" className="mt-2 text-xs text-danger">
-              {callError}
-            </p>
+          {/* Rendered by this page rather than a child, so where it sits changes no request order. */}
+          <SettingsPanel id="settings-owner" title="Owner WhatsApp">
+            {loading ? (
+              <SettingsSkeleton label="Loading settings…" rows={1} />
+            ) : (
+              <form onSubmit={handleSubmit} aria-label="Owner WhatsApp settings">
+                <div className={cx('grid gap-x-8 gap-y-2.5 py-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]', PAD)}>
+                  <div className="min-w-0">
+                    <label htmlFor="owner-whatsapp-number" className="text-dense font-medium text-fg">
+                      Owner WhatsApp number
+                    </label>
+                    <p className="mt-1 text-meta text-fg-muted">
+                      The phone that receives new-lead alerts, approval cards and escalations, and whose
+                      replies the AI reads as your decisions. The country code is optional. Leave it empty
+                      to fall back to the server default.
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <Input
+                      id="owner-whatsapp-number"
+                      inputMode="tel"
+                      placeholder="+91 81830 03081"
+                      disabled={!canManage || saving}
+                      value={ownerWhatsappNumber}
+                      onChange={(event) => {
+                        setOwnerWhatsappNumber(event.target.value);
+                        setSaved(false);
+                      }}
+                      aria-invalid={error ? true : undefined}
+                      className={cx('tnum max-w-sm', TOUCH)}
+                    />
+                    <p className="mt-2 text-meta text-fg-muted">
+                      A second phone, separate from the one the agent is connected as, keeps the two roles
+                      apart cleanly. Putting the agent&apos;s own number here also works and is a perfectly
+                      normal setup when there is only one phone — the agent then writes to its own
+                      &ldquo;message yourself&rdquo; chat, and you answer it there.
+                    </p>
+                  </div>
+                </div>
+
+                <PanelFooter
+                  status={
+                    error ? (
+                      <StatusLine tone="negative" role="alert">{error}</StatusLine>
+                    ) : saved ? (
+                      <StatusLine tone="positive" role="status">Saved.</StatusLine>
+                    ) : null
+                  }
+                >
+                  {canManage ? (
+                    <Button type="submit" variant="primary" loading={saving} className={TOUCH}>
+                      {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                  ) : (
+                    <p className="text-meta text-fg-subtle">An admin can change this.</p>
+                  )}
+                </PanelFooter>
+              </form>
+            )}
+          </SettingsPanel>
+
+          {showOperations ? (
+            <div id="settings-operations" className="scroll-mt-6"><WorkspaceOperations /></div>
           ) : null}
-          {callStatus && !callError ? (
-            <p role="status" className="mt-2 text-xs text-bone-dim">
-              {callStatus}
-            </p>
+          {showWebsite ? (
+            <div id="settings-website" className="scroll-mt-6"><WebsiteEnquirySettings /></div>
+          ) : null}
+          <PlatformLink />
+
+          {/* Gated on the same permission as the rest of this page's workspace configuration:
+              connecting a dataset decides where a business's conversion data is reported. */}
+          {showCapi ? (
+            <div id="settings-capi" className="scroll-mt-6"><ConversionsApiPanel /></div>
           ) : null}
 
-          {clearError ? (
-            <p role="alert" className="mt-2 text-xs text-red-700">
-              {clearError}
-            </p>
+          {showInstagram ? (
+            <div id="settings-instagram" className="scroll-mt-6"><InstagramPanel onNavigate={onNavigate} /></div>
           ) : null}
-          {clearResult && !clearError ? (
-            <p role="status" className="mt-2 text-xs text-green-700">
-              {clearResult}
-            </p>
+
+          {showTestMode ? (
+            <SettingsPanel id="settings-test-mode" title="Test mode — clear test data">
+              <div className={cx('space-y-3 py-4', PAD)}>
+                <Callout tone="caution">
+                  <p>
+                    <code className="font-code text-fg">WHATSAPP_TEST_ALLOWED_NUMBERS</code> is set to{' '}
+                    <span className="tnum text-fg">{testModeNumbers.join(', ')}</span>, so every
+                    inbound message not from that list is already dropped before it reaches the
+                    dashboard — everything here is test data. This wipes all of it (contacts,
+                    conversations, messages, drafts, approvals, follow-ups, notes) for a fresh dashboard.
+                    Remove WHATSAPP_TEST_ALLOWED_NUMBERS before production and this panel disappears.
+                  </p>
+                </Callout>
+
+                {callError ? (
+                  <StatusLine tone="negative" role="alert">{callError}</StatusLine>
+                ) : null}
+                {callStatus && !callError ? (
+                  <StatusLine tone="neutral" role="status">{callStatus}</StatusLine>
+                ) : null}
+
+                {clearError ? (
+                  <StatusLine tone="negative" role="alert">{clearError}</StatusLine>
+                ) : null}
+                {clearResult && !clearError ? (
+                  <StatusLine tone="positive" role="status">{clearResult}</StatusLine>
+                ) : null}
+              </div>
+
+              {canManage ? (
+                <PanelFooter>
+                  {/* Rings the owner number on demand: the automatic escalation only fires after a
+                      real lead has gone unanswered for the configured delay, which is a slow way to
+                      test a trunk setting. */}
+                  <Button variant="secondary" icon="phone" onClick={handleCallOwner} loading={calling} className={TOUCH}>
+                    {calling ? 'Calling…' : 'Call the owner now'}
+                  </Button>
+                  {callId ? (
+                    <Button variant="ghost" icon="refresh" onClick={handleCheckOutcome} className={TOUCH}>
+                      Check outcome
+                    </Button>
+                  ) : null}
+                  <Button variant="danger" icon="trash" onClick={handleClearTestData} loading={clearing} className={TOUCH}>
+                    {clearing ? 'Clearing…' : 'Clear all test data'}
+                  </Button>
+                </PanelFooter>
+              ) : null}
+            </SettingsPanel>
           ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 };

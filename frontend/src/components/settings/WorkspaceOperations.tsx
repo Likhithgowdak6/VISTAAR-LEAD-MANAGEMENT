@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { downloadWorkspaceReport, getWorkspaceOperations, type WorkspaceOperationsData } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { formatRupees } from '../../lib/money';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, ErrorState, Input, Pill, Skeleton } from '../../crm/ui/primitives';
+import { DisclosurePanel, PAD, StatusLine, TOUCH } from '../../crm/settings/parts';
 import { errorMessage } from '../types';
 
 export default function WorkspaceOperations() {
@@ -50,60 +54,81 @@ export default function WorkspaceOperations() {
     }
   };
 
+  const monthId = useId();
+  const refresh = () => { setResult(null); setReload((n) => n + 1); };
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="rounded-xl border border-slate-200 bg-white p-4">
-      <summary className="cursor-pointer text-sm font-bold text-slate-900">Operations &amp; monthly report</summary>
+    <DisclosurePanel icon="chart" title="Operations & monthly report"
+      description="Accounts that need attention, monthly numbers and a CSV download."
+      onToggle={(event) => setOpen(event.currentTarget.open)}>
       {open && (
-        <div className="mt-4 space-y-4">
+        <div className={cx('space-y-5 py-4', PAD)}>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="space-y-1 text-xs text-slate-600">
-              <span className="block">Report month</span>
-              <input type="month" value={month || data?.report.month || ''} onChange={(event) => setMonth(event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            </label>
-            <button type="button" onClick={() => { setResult(null); setReload((n) => n + 1); }}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Refresh</button>
+            <div className="grid gap-1.5">
+              <label htmlFor={monthId} className="text-meta font-medium text-fg-muted">Report month</label>
+              <Input id={monthId} type="month" value={month || data?.report.month || ''} onChange={(event) => setMonth(event.target.value)}
+                className={cx('tnum w-44', TOUCH)} />
+            </div>
+            <Button icon="refresh" onClick={refresh} className={TOUCH}>Refresh</Button>
           </div>
-          {current?.error && <p role="alert" className="text-sm text-red-600">{current.error}</p>}
-          {!current && <p role="status" className="text-sm text-slate-500">Loading report…</p>}
+          {current?.error && <ErrorState message={current.error} onRetry={refresh} />}
+          {!current && (
+            <div role="status" className="space-y-3">
+              <span className="sr-only">Loading report…</span>
+              <Skeleton className="h-3 w-48 rounded" />
+              <Skeleton className="h-40 w-full rounded-card" />
+            </div>
+          )}
           {data && (
             <>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">Accounts needing attention now</h3>
+                <h3 className="text-dense font-semibold text-fg">Accounts needing attention now</h3>
                 {data.attentionAccounts.length ? (
-                  <ul className="mt-2 space-y-1 text-sm text-amber-700">
+                  <ul className="mt-2 divide-y divide-line overflow-hidden rounded-card border border-line">
                     {data.attentionAccounts.map((account, index) => (
-                      <li key={`${account.channel}-${account.name}-${index}`}>
-                        {account.channel} · {account.name} · {account.status.replaceAll('_', ' ')}
+                      <li key={`${account.channel}-${account.name}-${index}`} className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-dense">
+                        <Icon name={account.channel === 'Instagram' ? 'instagram' : 'whatsapp'} size={15}
+                          className={cx('shrink-0', account.channel === 'Instagram' ? 'text-ig' : 'text-wa')} />
+                        <span className="min-w-0 flex-1 truncate text-fg">
+                          {account.channel} · {account.name}
+                        </span>
+                        <Pill tone="caution" icon="alert">{account.status.replaceAll('_', ' ')}</Pill>
                       </li>
                     ))}
                   </ul>
-                ) : <p className="mt-1 text-xs text-slate-600">No disconnected or blocked accounts.</p>}
+                ) : (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-dense text-fg-muted">
+                    <Icon name="checkCircle" size={15} className="shrink-0 text-positive" />
+                    No disconnected or blocked accounts.
+                  </p>
+                )}
               </div>
-              <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                {[
-                  ['New leads', data.report.newLeads],
-                  ['Automated messages sent', data.report.automatedMessagesSent],
-                  ['Automated messages with delivery failures', data.report.automatedMessagesFailed],
-                  ['Failed conversion events', data.report.conversionEventsFailed],
-                  ...(data.report.collected === null ? [] : [['Payments collected', formatRupees(data.report.collected)]]),
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border border-slate-200 p-3">
-                    <dt className="text-xs text-slate-600">{label}</dt>
-                    <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <button type="button" disabled={downloading} onClick={() => void download(data.report.month)}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              <div>
+                <h3 className="text-dense font-semibold text-fg">
+                  Monthly report <span className="tnum font-normal text-fg-muted">· {data.report.month}</span>
+                </h3>
+                <dl className="mt-2 divide-y divide-line overflow-hidden rounded-card border border-line">
+                  {[
+                    ['New leads', data.report.newLeads],
+                    ['Automated messages sent', data.report.automatedMessagesSent],
+                    ['Automated messages with delivery failures', data.report.automatedMessagesFailed],
+                    ['Failed conversion events', data.report.conversionEventsFailed],
+                    ...(data.report.collected === null ? [] : [['Payments collected', formatRupees(data.report.collected)]]),
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex min-h-10 items-center justify-between gap-4 px-3 py-2 text-dense">
+                      <dt className="min-w-0 text-fg-muted">{label}</dt>
+                      <dd className="tnum shrink-0 text-right font-medium text-fg">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <Button variant="primary" icon="download" loading={downloading} onClick={() => void download(data.report.month)} className={TOUCH}>
                 {downloading ? 'Downloading…' : 'Download monthly report'}
-              </button>
+              </Button>
             </>
           )}
-          {downloadError && <p role="alert" className="text-sm text-red-600">{downloadError}</p>}
+          {downloadError && <StatusLine tone="negative" role="alert">{downloadError}</StatusLine>}
         </div>
       )}
-    </details>
+    </DisclosurePanel>
   );
 }

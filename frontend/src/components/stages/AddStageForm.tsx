@@ -2,6 +2,9 @@ import { type FormEvent, useState } from 'react';
 
 import { createStage } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Button, Field, Input } from '../../crm/ui/primitives';
+import { ColorField } from '../../crm/workspace-admin/ColorField';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { type AuthValue, errorMessage } from '../types';
 
 // Starts on the key light rather than a generic blue: the swatch is the one control whose value
@@ -46,50 +49,38 @@ const AddStageForm = ({ onCreated }: Props) => {
     <form
       onSubmit={handleSubmit}
       aria-label="Add a stage"
-      className="rounded-xl border border-slate-200 bg-white p-4"
+      className="border-b border-line bg-surface-sunken/40 px-4 py-3"
     >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Add a stage</h3>
-      <div className="flex items-end gap-3">
-        <div className="flex-1">
-          <label htmlFor="stage-label" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
-            id="stage-label"
-            required
-            placeholder="Hot Lead"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <Field label="Name" htmlFor="stage-label">
+            <Input
+              id="stage-label"
+              required
+              placeholder="Hot Lead"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              className={TOUCH}
+            />
+          </Field>
         </div>
-        <div>
-          <label htmlFor="stage-color" className="mb-1 block text-xs font-medium text-slate-600">
-            Color
-          </label>
-          <input
-            id="stage-color"
-            type="color"
-            value={color}
-            onChange={(event) => setColor(event.target.value)}
-            className="h-9 w-14 rounded-lg border border-slate-300"
-          />
-        </div>
+        <ColorField id="stage-color" value={color} onChange={setColor} />
+        <Button
+          type="submit"
+          variant="primary"
+          icon="plus"
+          disabled={saving || label.trim() === ''}
+          className={TOUCH}
+        >
+          {saving ? 'Adding…' : 'Add stage'}
+        </Button>
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-2 text-meta text-negative">
           {error}
         </p>
       ) : null}
-
-      <button
-        type="submit"
-        disabled={saving || label.trim() === ''}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-      >
-        {saving ? 'Adding…' : 'Add stage'}
-      </button>
     </form>
   );
 };

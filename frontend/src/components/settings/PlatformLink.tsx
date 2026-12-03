@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { operatorAccess } from '../../api/platform';
 import { useAuth } from '../../auth/AuthContext';
+import { Icon } from '../../crm/ui/icons';
+import { LINK_BUTTON } from '../../crm/settings/parts';
 
 export default function PlatformLink() {
   const { authedRequest, user } = useAuth();
@@ -19,6 +21,16 @@ export default function PlatformLink() {
   }, [authedRequest, userId]);
 
   if (!userId || userId !== allowedFor) return null;
-  return <a className="inline-block rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-700"
-    href="/admin">Open SaaS owner dashboard</a>;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3 shadow-[var(--shadow-1)] sm:px-5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-ctl bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line">
+        <Icon name="shield" size={15} />
+      </span>
+      <p className="min-w-0 flex-1 text-dense font-medium text-fg">Platform admin</p>
+      <a className={LINK_BUTTON} href="/admin">
+        Open SaaS owner dashboard
+        <Icon name="arrowUpRight" size={14} className="opacity-70" />
+      </a>
+    </div>
+  );
 }

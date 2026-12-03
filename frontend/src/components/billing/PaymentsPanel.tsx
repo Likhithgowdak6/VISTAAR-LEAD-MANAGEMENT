@@ -9,6 +9,9 @@ import { ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatRupees, toAmountString } from '../../lib/money';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
+import { DialogSection, Message, TOUCH } from '../../crm/billing/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button, Field, Input, Select, Skeleton } from '../../crm/ui/primitives';
 import ConfirmDialog from '../ConfirmDialog';
 import { errorMessage } from '../types';
 import { type Invoice, type Payment, type PaymentMode } from '../../types';
@@ -223,172 +226,164 @@ const PaymentsPanel = ({ invoice, onChanged }: Props) => {
     }
   };
 
-  const field =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+  const canAdd = canRecord && invoice.status !== 'draft' && invoice.status !== 'cancelled';
 
   return (
-    <div className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-          Payments
-        </p>
-
-        {canRecord && invoice.status !== 'draft' && invoice.status !== 'cancelled' ? (
-          <button
-            type="button"
+    <DialogSection
+      title="Payments"
+      action={
+        canAdd ? (
+          <Button
+            size="sm"
+            variant={adding ? 'ghost' : 'secondary'}
+            icon={adding ? undefined : 'plus'}
             onClick={() => setAdding((open) => !open)}
-            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className={TOUCH}
           >
             {adding ? 'Close' : 'Record payment'}
-          </button>
+          </Button>
+        ) : null
+      }
+    >
+      <div className="space-y-2">
+        {error ? (
+          <Message tone="negative" role="alert" compact>
+            {error}
+          </Message>
         ) : null}
-      </div>
 
-      {error ? (
-        <p role="alert" className="mb-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+        {/*
+          THE WAY OUT OF AN UNKNOWN OUTCOME, and the only one offered.
 
-      {/*
-        THE WAY OUT OF AN UNKNOWN OUTCOME, and the only one offered.
-
-        Closing and reopening the form deliberately does NOT discard a held attempt - that would
-        silently hand back a fresh key and let the same money be recorded twice. So the escape
-        has to be explicit, and it has to show the evidence first: reloading the ledger answers
-        whether the payment actually landed, and only then is the key released.
-      */}
-      {held ? (
-        <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-500/40 dark:bg-amber-500/10">
-          <button
-            type="button"
-            onClick={() => {
-              holdAttempt(null);
-              setError(null);
-              void load();
-            }}
-            disabled={busy}
-            className="rounded-lg border border-amber-400 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/50 dark:text-amber-200 dark:hover:bg-amber-500/20"
-          >
-            Reload ledger and start a new payment
-          </button>
-          <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
-            Reloading shows whether that payment landed. If it is listed below, it is already
-            recorded — do not enter it again. Anything you record after this is a separate
-            payment.
-          </p>
-        </div>
-      ) : null}
-
-      {adding ? (
-        <div className="mb-3 grid gap-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800 sm:grid-cols-4">
-          <div className="sm:col-span-1">
-            <label htmlFor="pay-amount" className="mb-1 block text-xs text-slate-600 dark:text-slate-400">
-              Amount (₹)
-            </label>
-            <input
-              id="pay-amount"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder={invoice.balance}
-              className={field}
-            />
-          </div>
-
-          <div className="sm:col-span-1">
-            <label htmlFor="pay-mode" className="mb-1 block text-xs text-slate-600 dark:text-slate-400">
-              How
-            </label>
-            <select
-              id="pay-mode"
-              value={mode}
-              onChange={(e) => setMode(e.target.value as PaymentMode)}
-              className={field}
-            >
-              {MODES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="sm:col-span-1">
-            <label htmlFor="pay-ref" className="mb-1 block text-xs text-slate-600 dark:text-slate-400">
-              Reference
-            </label>
-            <input
-              id="pay-ref"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="UTR, cheque no."
-              className={field}
-            />
-          </div>
-
-          <div className="flex items-end sm:col-span-1">
-            <button
-              type="button"
-              onClick={submit}
+          Closing and reopening the form deliberately does NOT discard a held attempt - that would
+          silently hand back a fresh key and let the same money be recorded twice. So the escape
+          has to be explicit, and it has to show the evidence first: reloading the ledger answers
+          whether the payment actually landed, and only then is the key released.
+        */}
+        {held ? (
+          <Message tone="caution" compact>
+            <p className="text-fg">
+              Reloading shows whether that payment landed. If it is listed below, it is already
+              recorded — do not enter it again. Anything you record after this is a separate
+              payment.
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="refresh"
+              onClick={() => {
+                holdAttempt(null);
+                setError(null);
+                void load();
+              }}
               disabled={busy}
-              className="w-full rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+              // `Button` is nowrap and fixed-height; on a narrow sheet this long label may wrap, so
+              // both are overridden (`cx` does not merge classes, hence the `!`).
+              className="mt-2 h-auto! min-h-7 max-w-full whitespace-normal! py-1 text-left max-sm:min-h-10"
             >
+              Reload ledger and start a new payment
+            </Button>
+          </Message>
+        ) : null}
+
+        {adding ? (
+          <div className="grid gap-3 rounded-card bg-surface-sunken p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-end">
+            <Field label="Amount (₹)" htmlFor="pay-amount">
+              <Input
+                id="pay-amount"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder={invoice.balance}
+                className={cx('tnum', TOUCH)}
+              />
+            </Field>
+
+            <Field label="How" htmlFor="pay-mode">
+              <Select
+                id="pay-mode"
+                value={mode}
+                onChange={(e) => setMode(e.target.value as PaymentMode)}
+                className="max-sm:[&_select]:h-10"
+              >
+                {MODES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Reference" htmlFor="pay-ref">
+              <Input
+                id="pay-ref"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="UTR, cheque no."
+                className={TOUCH}
+              />
+            </Field>
+
+            <Button variant="primary" onClick={submit} disabled={busy} className={TOUCH}>
               {busy ? 'Saving…' : 'Record'}
-            </button>
+            </Button>
+
+            <p className="text-meta text-fg-muted sm:col-span-4">
+              <span className="tnum">{formatRupees(invoice.balance)}</span> outstanding. Payments taken through a payment link
+              are recorded automatically and do not need entering here.
+            </p>
           </div>
+        ) : null}
 
-          <p className="text-xs text-slate-500 dark:text-slate-400 sm:col-span-4">
-            {formatRupees(invoice.balance)} outstanding. Payments taken through a payment link
-            are recorded automatically and do not need entering here.
-          </p>
-        </div>
-      ) : null}
-
-      {loading ? (
-        <p className="py-2 text-xs text-slate-400">Loading…</p>
-      ) : payments.length === 0 ? (
-        <p className="py-2 text-xs text-slate-500 dark:text-slate-400">Nothing received yet.</p>
-      ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {payments.map((payment) => (
-            <li key={payment.id} className="flex items-center justify-between gap-2 py-2">
-              <span className="min-w-0">
-                <span
-                  className={`block text-sm font-medium ${
-                    payment.isVoided
-                      ? 'text-slate-400 line-through'
-                      : 'text-slate-900 dark:text-slate-100'
-                  }`}
-                >
-                  {formatRupees(payment.amount)}
-                </span>
-                <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                  {formatDate(payment.paidAt)}
-                  {payment.mode ? ` · ${payment.mode.replace('_', ' ')}` : ''}
-                  {payment.isProviderPayment ? ' · online' : ''}
-                  {payment.reference ? ` · ${payment.reference}` : ''}
-                </span>
-                {payment.isVoided ? (
-                  <span className="block text-xs text-red-600 dark:text-red-400">
-                    Reversed{payment.voidReason ? `: ${payment.voidReason}` : ''}
+        {loading ? (
+          <div aria-busy="true" className="space-y-2 py-1">
+            <span className="sr-only">Loading…</span>
+            <Skeleton className="h-3 w-24 rounded" />
+            <Skeleton className="h-2.5 w-40 rounded" />
+          </div>
+        ) : payments.length === 0 ? (
+          <p className="py-1 text-dense text-fg-muted">Nothing received yet.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {payments.map((payment) => (
+              <li key={payment.id} className="flex min-h-12 items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span
+                    className={cx(
+                      'tnum block whitespace-nowrap text-dense font-medium',
+                      payment.isVoided ? 'text-fg-subtle line-through' : 'text-fg',
+                    )}
+                  >
+                    {formatRupees(payment.amount)}
                   </span>
-                ) : null}
-              </span>
+                  <span className="block truncate text-meta text-fg-muted">
+                    {formatDate(payment.paidAt)}
+                    {payment.mode ? ` · ${payment.mode.replace('_', ' ')}` : ''}
+                    {payment.isProviderPayment ? ' · online' : ''}
+                    {payment.reference ? ` · ${payment.reference}` : ''}
+                  </span>
+                  {payment.isVoided ? (
+                    <span className="block text-meta text-negative">
+                      Reversed{payment.voidReason ? `: ${payment.voidReason}` : ''}
+                    </span>
+                  ) : null}
+                </span>
 
-              {canRecord && !payment.isVoided ? (
-                <button
-                  type="button"
-                  onClick={() => setVoidTarget(payment)}
-                  className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:hover:bg-red-500/10"
-                >
-                  Reverse
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+                {canRecord && !payment.isVoided ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setVoidTarget(payment)}
+                    className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}
+                  >
+                    Reverse
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {voidTarget ? (
         <ConfirmDialog
@@ -404,7 +399,7 @@ const PaymentsPanel = ({ invoice, onChanged }: Props) => {
           onConfirm={confirmVoid}
         />
       ) : null}
-    </div>
+    </DialogSection>
   );
 };
 

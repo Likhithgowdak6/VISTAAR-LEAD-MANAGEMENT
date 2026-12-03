@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useAuth } from '../auth/AuthContext';
+import { AdminPage, AdminTabPanel, AdminTabs } from '../crm/workspace-admin/layout';
 import { useFeature } from '../lib/features';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import AccountsPage from './AccountsPage';
@@ -56,55 +57,30 @@ const TeamAndAccountsPage = ({ defaultTab = 'team' }: Props) => {
   const showTabs = canReadUsers && canReadAccounts;
   const tab = showTabs ? (chosenTab ?? derivedTab) : canReadUsers ? 'team' : 'accounts';
 
-  const tabClass = (selected: boolean) =>
-    `flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 ${
-      selected
-        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-    }`;
-
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6 lg:p-8 animate-fade-in">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Team &amp; Accounts
-        </h1>
-        <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          Manage the people in this workspace and the WhatsApp numbers they work from.
-        </p>
-      </div>
-
-      {/* Segmented Tab Controls */}
-      {showTabs ? (
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 w-fit">
-          <button
-            type="button"
-            onClick={() => setChosenTab('team')}
-            aria-selected={tab === 'team'}
-            className={tabClass(tab === 'team')}
-          >
-            <span>👥</span>
-            <span>Team Members</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChosenTab('accounts')}
-            aria-selected={tab === 'accounts'}
-            className={tabClass(tab === 'accounts')}
-          >
-            <span>📱</span>
-            <span>WhatsApp Numbers</span>
-          </button>
-        </div>
-      ) : null}
-
-      {/* Tab Content */}
-      <div className="pt-2">
+    <AdminPage
+      width="wide"
+      title="Team & accounts"
+      description="The people in this workspace and the WhatsApp numbers they work from."
+      tabs={
+        showTabs ? (
+          <AdminTabs
+            id="team-and-accounts"
+            label="Team and accounts"
+            value={tab}
+            onChange={setChosenTab}
+            tabs={[
+              { value: 'team', label: 'Team members', icon: 'users' },
+              { value: 'accounts', label: 'WhatsApp numbers', icon: 'whatsapp' },
+            ]}
+          />
+        ) : null
+      }
+    >
+      <AdminTabPanel id="team-and-accounts" value={tab} tabless={!showTabs}>
         {tab === 'team' ? <TeamPage embedded /> : <AccountsPage embedded />}
-      </div>
-    </div>
+      </AdminTabPanel>
+    </AdminPage>
   );
 };
 

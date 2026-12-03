@@ -5,6 +5,8 @@ import { useFeature } from '../lib/features';
 import BillingSettingsPanel from '../components/billing/BillingSettingsPanel';
 import InvoicesPanel from '../components/billing/InvoicesPanel';
 import RecurringPanel from '../components/billing/RecurringPanel';
+import { BillingTabs, type BillingTabOption } from '../crm/billing/ui';
+import { EmptyState } from '../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 export type BillingTab = 'invoices' | 'recurring' | 'settings';
@@ -52,55 +54,42 @@ const BillingPage = ({ defaultTab = 'invoices' }: Props) => {
   const derived: BillingTab = available.includes(defaultTab) ? defaultTab : (available[0] ?? 'invoices');
   const tab = chosenTab && available.includes(chosenTab) ? chosenTab : derived;
 
-  const tabClass = (selected: boolean) =>
-    `flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 ${
-      selected
-        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
-        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-    }`;
-
   if (available.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl p-4 sm:p-6">
-        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          You do not have access to billing in this workspace.
-        </p>
+      <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+        <EmptyState icon="lock" title="Billing is not available"
+          body="You do not have access to billing in this workspace." />
       </div>
     );
   }
 
-  const labels: Record<BillingTab, string> = {
-    invoices: 'Invoices',
-    recurring: 'Recurring',
-    settings: 'Settings',
+  const options: Record<BillingTab, BillingTabOption<BillingTab>> = {
+    invoices: { value: 'invoices', label: 'Invoices', icon: 'receipt' },
+    recurring: { value: 'recurring', label: 'Recurring', icon: 'refresh' },
+    settings: { value: 'settings', label: 'Settings', icon: 'settings' },
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:p-6">
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="min-w-0">
+        <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Billing</h1>
+        <p className="mt-0.5 max-w-2xl text-dense text-fg-muted">
+          Invoices, payments and the payment provider connection.
+        </p>
+      </header>
+
       {available.length > 1 ? (
-        <div
-          role="tablist"
-          aria-label="Billing sections"
-          className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
-        >
-          {available.map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              onClick={() => setChosenTab(value)}
-              className={tabClass(tab === value)}
-            >
-              {labels[value]}
-            </button>
-          ))}
+        <div className="mt-4">
+          <BillingTabs label="Billing sections" value={tab} onChange={setChosenTab}
+            tabs={available.map((value) => options[value])} />
         </div>
       ) : null}
 
-      {tab === 'invoices' ? <InvoicesPanel /> : null}
-      {tab === 'recurring' ? <RecurringPanel /> : null}
-      {tab === 'settings' ? <BillingSettingsPanel /> : null}
+      <div className="mt-5">
+        {tab === 'invoices' ? <InvoicesPanel /> : null}
+        {tab === 'recurring' ? <RecurringPanel /> : null}
+        {tab === 'settings' ? <BillingSettingsPanel /> : null}
+      </div>
     </div>
   );
 };

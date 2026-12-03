@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 
 import {
   connectCapi,
@@ -10,7 +10,12 @@ import {
   type CapiStatus,
 } from '../../api/capi';
 import { useAuth } from '../../auth/AuthContext';
-import Spinner from '../Spinner';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, ErrorState, Field, Input, Pill } from '../../crm/ui/primitives';
+import {
+  Callout, NATIVE_CHECK, PAD, PanelFooter, SettingRow, SettingsPanel, SettingsSkeleton, StatusLine, TOUCH,
+} from '../../crm/settings/parts';
 import { errorMessage } from '../types';
 
 /** How each milestone reads to somebody who has never seen Meta's funnel vocabulary. */
@@ -143,198 +148,150 @@ const ConversionsApiPanel = () => {
       'Dataset connected. Nothing is being sent until you switch delivery on.',
     );
 
-  const field =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
-  const label = 'mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400';
+  const eventsLabelId = useId();
+  const title = 'Meta Conversions API';
 
   if (loading) {
     return (
-      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-        <Spinner label="Loading Conversions API settings…" />
-      </section>
+      <SettingsPanel title={title}>
+        <SettingsSkeleton label="Loading Conversions API settings…" rows={3} />
+      </SettingsPanel>
     );
   }
 
   const events = connection?.availableEvents ?? [];
+  // Without a connection there is nothing below to save, so a failed load is said up top.
+  const loadFailed = !connection && error;
+  const messages = !loadFailed && (error || notice) ? (
+    <div className="grid gap-1">
+      {error ? <StatusLine tone="negative" role="alert">{error}</StatusLine> : null}
+      {notice ? <StatusLine tone="positive" role="status">{notice}</StatusLine> : null}
+    </div>
+  ) : null;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-          Meta Conversions API
-        </h2>
+    <SettingsPanel
+      title={title}
+      description={
+        'Reports what happens to your Meta leads back to Meta, so your ad account can optimise for ' +
+        'leads that actually become customers. This is the CRM integration — there is no pixel and ' +
+        'no script to install anywhere.'
+      }
+      actions={connection?.connected ? (
+        <>
+          {connection.enabled
+            ? <Pill tone="positive" icon="send">Sending</Pill>
+            : <Pill tone="neutral" icon="pause">Paused</Pill>}
 
-        {connection?.connected ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                connection.enabled
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-              }`}
-            >
-              {connection.enabled ? 'Sending' : 'Paused'}
-            </span>
+          {/* Live and test look identical from here otherwise, and the difference is whether
+              an advertiser's reported conversions are changing. */}
+          {connection.testEventCode ? <Pill tone="caution" icon="alert">Test events only</Pill> : null}
+        </>
+      ) : null}
+    >
+      {loadFailed || connection?.lastError || connection?.connected ? (
+        <div className={cx('space-y-3 border-b border-line py-4', PAD)}>
+          {loadFailed ? <ErrorState message={error} /> : null}
 
-            {/* Live and test look identical from here otherwise, and the difference is whether
-                an advertiser's reported conversions are changing. */}
-            {connection.testEventCode ? (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-                Test events only
+          {connection?.lastError ? (
+            <Callout tone="caution" title="Meta reported a problem">
+              {/* Meta's own words, verbatim. Paraphrasing them loses the error code somebody needs
+                  to search for. */}
+              <p>{connection.lastError}</p>
+            </Callout>
+          ) : null}
+
+          {connection?.connected ? (
+            <p className="flex items-center gap-2 text-meta text-fg-muted">
+              <Icon name="link" size={14} className="shrink-0 text-fg-subtle" />
+              <span className="font-code">
+                Dataset {connection.datasetId}
+                {connection.accessTokenLast4 ? ` · token ····${connection.accessTokenLast4}` : ''}
               </span>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
-
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Reports what happens to your Meta leads back to Meta, so your ad account can optimise for
-        leads that actually become customers. This is the CRM integration — there is no pixel and
-        no script to install anywhere.
-      </p>
-
-      {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      {notice ? (
-        <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-400">
-          {notice}
-        </p>
-      ) : null}
-
-      {connection?.lastError ? (
-        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
-          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-            Meta reported a problem
-          </p>
-          {/* Meta's own words, verbatim. Paraphrasing them loses the error code somebody needs
-              to search for. */}
-          <p className="mt-1 text-xs text-amber-900 dark:text-amber-200">{connection.lastError}</p>
+            </p>
+          ) : null}
         </div>
       ) : null}
 
-      {connection?.connected ? (
-        <p className="mt-3 font-mono text-xs text-slate-500 dark:text-slate-400">
-          Dataset {connection.datasetId}
-          {connection.accessTokenLast4 ? ` · token ····${connection.accessTokenLast4}` : ''}
-        </p>
-      ) : null}
+      <div className="divide-y divide-line">
+        <SettingRow label="Dataset credentials"
+          hint="The token is encrypted before it is stored and is never shown again. To change it, paste a new one.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Dataset ID" htmlFor="capi-dataset">
+              <Input
+                id="capi-dataset"
+                value={datasetId}
+                onChange={(e) => setDatasetId(e.target.value)}
+                placeholder={connection?.datasetId ?? '1234567890123'}
+                autoComplete="off"
+                className={cx('font-code', TOUCH)}
+              />
+            </Field>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div>
-          <label htmlFor="capi-dataset" className={label}>
-            Dataset ID
-          </label>
-          <input
-            id="capi-dataset"
-            value={datasetId}
-            onChange={(e) => setDatasetId(e.target.value)}
-            placeholder={connection?.datasetId ?? '1234567890123'}
-            autoComplete="off"
-            className={`${field} font-mono`}
-          />
-        </div>
+            <Field label="Access token" htmlFor="capi-token">
+              <Input
+                id="capi-token"
+                type="password"
+                value={accessToken}
+                onChange={(e) => setAccessToken(e.target.value)}
+                autoComplete="off"
+                className={cx('font-code', TOUCH)}
+              />
+            </Field>
 
-        <div>
-          <label htmlFor="capi-token" className={label}>
-            Access token
-          </label>
-          <input
-            id="capi-token"
-            type="password"
-            value={accessToken}
-            onChange={(e) => setAccessToken(e.target.value)}
-            autoComplete="off"
-            className={`${field} font-mono`}
-          />
-        </div>
+            <Field label="Test event code" htmlFor="capi-test-code"
+              hint="While this is set, nothing reaches your real reporting.">
+              <Input
+                id="capi-test-code"
+                value={testEventCode}
+                onChange={(e) => setTestEventCode(e.target.value.toUpperCase())}
+                placeholder="TEST12345"
+                autoComplete="off"
+                className={cx('font-code', TOUCH)}
+              />
+            </Field>
+          </div>
+        </SettingRow>
 
-        <div>
-          <label htmlFor="capi-test-code" className={label}>
-            Test event code
-          </label>
-          <input
-            id="capi-test-code"
-            value={testEventCode}
-            onChange={(e) => setTestEventCode(e.target.value.toUpperCase())}
-            placeholder="TEST12345"
-            autoComplete="off"
-            className={`${field} font-mono`}
-          />
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            While this is set, nothing reaches your real reporting.
-          </p>
-        </div>
-      </div>
+        <SettingRow label="What gets reported" labelId={eventsLabelId}
+          hint="Meta needs at least two of these to work out a conversion rate. Reporting only payments is refused.">
+          <fieldset aria-labelledby={eventsLabelId}
+            className="divide-y divide-line overflow-hidden rounded-card border border-line">
+            {events.map((event) => {
+              const copy = EVENT_LABELS[event.key] ?? {
+                title: event.key,
+                detail: `Sent to Meta as ${event.metaEventName}.`,
+              };
+              const on = selected.includes(event.key);
 
-      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-        The token is encrypted before it is stored and is never shown again. To change it, paste a
-        new one.
-      </p>
-
-      <fieldset className="mt-4">
-        <legend className={label}>What gets reported</legend>
-
-        <div className="grid gap-2 sm:grid-cols-2">
-          {events.map((event) => {
-            const copy = EVENT_LABELS[event.key] ?? {
-              title: event.key,
-              detail: `Sent to Meta as ${event.metaEventName}.`,
-            };
-
-            return (
-              <label
-                key={event.key}
-                className={`cursor-pointer rounded-lg border p-3 transition ${
-                  selected.includes(event.key)
-                    ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500 dark:bg-blue-500/10'
-                    : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
-                }`}
-              >
-                <span className="flex items-start gap-2">
+              return (
+                <label
+                  key={event.key}
+                  className={cx('flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors duration-150',
+                    on ? 'bg-brand-soft' : 'hover:bg-surface-hover')}
+                >
                   <input
                     type="checkbox"
-                    checked={selected.includes(event.key)}
+                    checked={on}
                     onChange={() => toggleEvent(event.key)}
-                    className="mt-0.5"
+                    className={cx(NATIVE_CHECK, 'mt-0.5')}
                   />
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {copy.title}
-                    </span>
-                    <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
-                      {copy.detail}
-                    </span>
+                  <span className="min-w-0">
+                    <span className="block text-dense font-medium text-fg">{copy.title}</span>
+                    <span className="mt-0.5 block text-meta text-fg-muted">{copy.detail}</span>
                   </span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
+                </label>
+              );
+            })}
+          </fieldset>
+        </SettingRow>
+      </div>
 
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          Meta needs at least two of these to work out a conversion rate. Reporting only payments
-          is refused.
-        </p>
-      </fieldset>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={connect}
-          disabled={busy || datasetId.trim() === '' || accessToken.trim() === ''}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-        >
-          {connection?.connected ? 'Replace credentials' : 'Connect dataset'}
-        </button>
-
+      <PanelFooter status={messages}>
         {connection?.connected ? (
           <>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() =>
                 run(
                   () =>
@@ -349,13 +306,14 @@ const ConversionsApiPanel = () => {
                 )
               }
               disabled={busy}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className={TOUCH}
             >
               Save what gets reported
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant={connection.enabled ? 'secondary' : 'primary'}
+              icon={connection.enabled ? 'pause' : 'play'}
               onClick={() =>
                 run(
                   () =>
@@ -368,53 +326,58 @@ const ConversionsApiPanel = () => {
                 )
               }
               disabled={busy}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-                connection.enabled
-                  ? 'bg-slate-600 hover:bg-slate-700'
-                  : 'bg-emerald-600 hover:bg-emerald-700'
-              }`}
+              className={TOUCH}
             >
               {connection.enabled ? 'Pause delivery' : 'Start sending'}
-            </button>
+            </Button>
           </>
         ) : null}
-      </div>
+
+        <Button
+          variant={connection?.connected ? 'secondary' : 'primary'}
+          icon={connection?.connected ? 'key' : 'plug'}
+          onClick={connect}
+          disabled={busy || datasetId.trim() === '' || accessToken.trim() === ''}
+          className={TOUCH}
+        >
+          {connection?.connected ? 'Replace credentials' : 'Connect dataset'}
+        </Button>
+      </PanelFooter>
 
       {status ? (
-        <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            Delivery
-          </p>
+        <div className={cx('border-t border-line py-4', PAD)}>
+          <h3 className="text-dense font-semibold text-fg">Delivery</h3>
 
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
             {Object.entries(status.counts).map(([state, count]) => (
-              <span key={state} className="text-xs text-slate-600 dark:text-slate-400">
+              <span key={state} className="text-dense text-fg-muted">
                 {STATE_LABELS[state] ?? state}:{' '}
-                <span className="font-semibold text-slate-900 dark:text-slate-100">{count}</span>
+                <span className="tnum font-medium text-fg">{count}</span>
               </span>
             ))}
           </div>
 
           {status.recentFailures.length > 0 ? (
-            <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line">
               {status.recentFailures.map((failure, index) => (
-                <li key={index} className="py-1.5">
-                  <p className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                <li key={index} className="px-3 py-2">
+                  <p className="text-dense font-medium text-fg">
                     {EVENT_LABELS[failure.eventKey ?? '']?.title ?? failure.eventKey} ·{' '}
                     {STATE_LABELS[failure.state ?? ''] ?? failure.state}
                   </p>
-                  <p className="text-xs text-red-600 dark:text-red-400">{failure.lastError}</p>
+                  <p className="mt-0.5 text-meta text-negative">{failure.lastError}</p>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-2 flex items-center gap-1.5 text-dense text-fg-muted">
+              <Icon name="checkCircle" size={15} className="shrink-0 text-positive" />
               Nothing has failed.
             </p>
           )}
         </div>
       ) : null}
-    </section>
+    </SettingsPanel>
   );
 };
 

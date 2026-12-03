@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { listStages } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import AddStageForm from '../components/stages/AddStageForm';
 import StageRow from '../components/stages/StageRow';
 import { type Stage } from '../components/types';
+import { describeStage } from '../crm/leads/model';
+import { EmptyState, ErrorState, Section, StageMark } from '../crm/ui/primitives';
+import { AdminPage, ListSkeleton } from '../crm/workspace-admin/layout';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
-import { BUILTIN_STAGES } from '../lib/stages';
+import { BUILTIN_STAGES, mergeStages } from '../lib/stages';
 
 interface StagesPageProps {
   embedded?: boolean;
@@ -38,59 +39,68 @@ const StagesPage = ({ embedded = false }: StagesPageProps) => {
     load();
   }, [load]);
 
+  // The same pipeline order and colours the lead screens use, so a stage looks the same here as
+  // it does on a lead. Presentation only.
+  const merged = mergeStages(stages);
+
   const content = (
-    <div className="space-y-4">
-      {!embedded ? (
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Lead stages</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            The 7 built-in stages (New, Contacted, Qualified, Proposal, Won, Lost, Closed) are
-            permanent. Add custom stages here — once added, everyone can pick them on a lead.
-          </p>
-        </div>
-      ) : null}
+    <div className="space-y-5">
+      <Section
+        title="Built-in stages"
+        description="Permanent. Every workspace has these seven."
+      >
+        <ol className="divide-y divide-line">
+          {BUILTIN_STAGES.map((stage) => {
+            const mark = describeStage(merged, stage.key);
+            return (
+              <li key={stage.key} className="flex min-h-11 items-center gap-3 px-4 py-2">
+                <StageMark name={stage.label} index={mark.index} total={mark.total} color={mark.color} />
+                {mark.terminal ? (
+                  <span className="ml-auto text-meta text-fg-subtle">End state</span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </Section>
 
-      {canManage ? <AddStageForm onCreated={load} /> : null}
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="border-b border-slate-100 dark:border-slate-800 px-4 py-2 text-xs font-semibold uppercase text-slate-400">
-          Built-in (permanent)
-        </div>
-        <ul>
-          {BUILTIN_STAGES.map((stage) => (
-            <li
-              key={stage.key}
-              className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3 text-slate-700 dark:text-slate-300"
-            >
-              {stage.label}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="border-b border-slate-100 dark:border-slate-800 px-4 py-2 text-xs font-semibold uppercase text-slate-400">
-          Custom
-        </div>
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading stages…" />
+      <Section
+        title="Custom stages"
+        description="Once added, everyone can pick them on a lead."
+        actions={!loading && !error ? <span className="tnum text-meta text-fg-subtle">{stages.length}</span> : null}
+      >
+        {canManage ? <AddStageForm onCreated={load} /> : null}
+        {loading ? <ListSkeleton rows={2} label="Loading stages…" /> : null}
+        {error ? (
+          <div className="px-4 py-3">
+            <ErrorState message={error} onRetry={load} />
           </div>
         ) : null}
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600 dark:text-red-400">
-            {error}
-          </p>
+        {!loading && !error && stages.length === 0 ? (
+          <EmptyState
+            compact
+            icon="kanban"
+            title="No custom stages yet"
+            body={canManage ? 'Add one above, such as a site visit between proposal and booking.' : 'An admin can add custom stages.'}
+          />
         ) : null}
-        {!loading && stages.length === 0 ? (
-          <EmptyState title="No custom stages yet" description="Add one above." />
+        {stages.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {stages.map((stage) => {
+              const mark = describeStage(merged, stage.key);
+              return (
+                <StageRow
+                  key={stage.id}
+                  stage={stage}
+                  canManage={canManage}
+                  onChanged={load}
+                  pipeline={{ index: mark.index, total: mark.total, color: mark.color }}
+                />
+              );
+            })}
+          </ul>
         ) : null}
-        <ul>
-          {stages.map((stage) => (
-            <StageRow key={stage.id} stage={stage} canManage={canManage} onChanged={load} />
-          ))}
-        </ul>
-      </div>
+      </Section>
     </div>
   );
 
@@ -99,9 +109,12 @@ const StagesPage = ({ embedded = false }: StagesPageProps) => {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+    <AdminPage
+      title="Lead stages"
+      description="The 7 built-in stages (New, Contacted, Qualified, Proposal, Won, Lost, Closed) are permanent. Add custom stages here — once added, everyone can pick them on a lead."
+    >
       {content}
-    </div>
+    </AdminPage>
   );
 };
 

@@ -1,3 +1,4 @@
+import { Pill, type Tone } from '../../crm/ui/primitives';
 import { type Invoice } from '../../types';
 
 /**
@@ -8,12 +9,12 @@ import { type Invoice } from '../../types';
  * disagree - collapsing them here into a single "overdue" chip would hide whether the invoice
  * was issued or merely sent, which is what decides what to do about it.
  */
-const TONE: Record<string, string> = {
-  draft: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  issued: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300',
-  sent: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300',
-  paid: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
-  cancelled: 'bg-slate-100 text-slate-500 line-through dark:bg-slate-800 dark:text-slate-500',
+const TONE: Record<string, Tone> = {
+  draft: 'neutral',
+  issued: 'notice',
+  sent: 'brand',
+  paid: 'positive',
+  cancelled: 'neutral',
 };
 
 const LABEL: Record<string, string> = {
@@ -29,26 +30,14 @@ const InvoiceStatusBadge = ({ invoice }: { invoice: Invoice }) => {
 
   return (
     <>
-      <span
-        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-          TONE[status] ?? TONE.draft
-        }`}
-      >
+      <Pill tone={TONE[status] ?? TONE.draft} className={status === 'cancelled' ? 'line-through' : undefined}>
         {LABEL[status] ?? status}
-      </span>
+      </Pill>
 
-      {invoice.isOverdue ? (
-        <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:bg-red-500/10 dark:text-red-300">
-          Overdue
-        </span>
-      ) : null}
+      {invoice.isOverdue ? <Pill tone="negative">Overdue</Pill> : null}
 
       {/* Partly paid is derived from the figures too, for the same reason. */}
-      {invoice.amountPaidPaise > 0 && invoice.balancePaise > 0 ? (
-        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-          Part paid
-        </span>
-      ) : null}
+      {invoice.amountPaidPaise > 0 && invoice.balancePaise > 0 ? <Pill tone="caution">Part paid</Pill> : null}
     </>
   );
 };

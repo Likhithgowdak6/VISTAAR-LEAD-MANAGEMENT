@@ -2,6 +2,8 @@ import { type ChangeEvent, type FormEvent, useState } from 'react';
 
 import { createUser } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Button, Field, Input, Section, Select } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '../../lib/permissions';
 import { type AssignableRole } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
@@ -67,89 +69,85 @@ const AddUserForm = ({ onCreated }: Props) => {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      aria-label="Add team member"
-      className="rounded-xl border border-slate-200 bg-white p-4"
+    <Section
+      title="Add a team member"
+      description="They sign in with a temporary password and replace it on first sign-in."
     >
-      <h3 className="mb-3 text-sm font-semibold text-slate-900">Add a team member</h3>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="user-name" className="mb-1 block text-xs font-medium text-slate-600">
-            Name
-          </label>
-          <input
-            id="user-name"
-            required
-            value={form.name}
-            onChange={update('name')}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="user-email" className="mb-1 block text-xs font-medium text-slate-600">
-            Email
-          </label>
-          <input
-            id="user-email"
-            type="email"
-            required
-            value={form.email}
-            onChange={update('email')}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="user-password" className="mb-1 block text-xs font-medium text-slate-600">
-            Temporary password
-          </label>
-          <input
-            id="user-password"
-            type="password"
-            required
-            minLength={MIN_PASSWORD_LENGTH}
-            value={form.password}
-            onChange={update('password')}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            At least {MIN_PASSWORD_LENGTH} characters. They must change it on first sign-in.
-          </p>
-        </div>
-        <div>
-          <label htmlFor="user-role" className="mb-1 block text-xs font-medium text-slate-600">
-            Role
-          </label>
-          <select
-            id="user-role"
-            value={form.role}
-            onChange={update('role')}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+      <form onSubmit={handleSubmit} aria-label="Add team member">
+        <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
+          <Field label="Name" htmlFor="user-name">
+            <Input
+              id="user-name"
+              required
+              value={form.name}
+              onChange={update('name')}
+              className={TOUCH}
+            />
+          </Field>
+          <Field label="Email" htmlFor="user-email">
+            <Input
+              id="user-email"
+              type="email"
+              required
+              value={form.email}
+              onChange={update('email')}
+              className={TOUCH}
+            />
+          </Field>
+          <Field
+            label="Temporary password"
+            htmlFor="user-password"
+            hint={
+              <span className={passwordTooShort ? 'text-negative' : undefined}>
+                At least {MIN_PASSWORD_LENGTH} characters. They must change it on first sign-in.
+              </span>
+            }
           >
-            {ASSIGNABLE_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
+            <Input
+              id="user-password"
+              type="password"
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              value={form.password}
+              onChange={update('password')}
+              aria-invalid={passwordTooShort || undefined}
+              className={TOUCH}
+            />
+          </Field>
+          <Field label="Role" htmlFor="user-role">
+            <Select
+              id="user-role"
+              value={form.role}
+              onChange={update('role')}
+              className="max-sm:[&>select]:h-10"
+            >
+              {ASSIGNABLE_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
-      </div>
 
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      <button
-        type="submit"
-        disabled={saving || form.name.trim() === '' || form.email.trim() === '' || passwordTooShort}
-        className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-      >
-        {saving ? 'Adding…' : 'Add member'}
-      </button>
-    </form>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-4 py-3">
+          {error ? (
+            <p role="alert" className="mr-auto text-meta text-negative">
+              {error}
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            icon="userPlus"
+            disabled={saving || form.name.trim() === '' || form.email.trim() === '' || passwordTooShort}
+            className={TOUCH}
+          >
+            {saving ? 'Adding…' : 'Add member'}
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 };
 

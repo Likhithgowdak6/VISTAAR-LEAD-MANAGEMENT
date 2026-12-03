@@ -2,15 +2,22 @@ import { useState } from 'react';
 
 import { archiveStage, deleteStage } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Button, Pill, StageMark } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { type AuthValue, type CustomStage, errorMessage } from '../types';
 
 type Props = {
   stage: CustomStage;
   canManage: boolean;
   onChanged?: () => void;
+  /**
+   * Where the stage sits in the pipeline and the colour the lead screens give it. Optional: without
+   * it the row shows the stage's own colour and no position.
+   */
+  pipeline?: { index: number; total: number; color: string };
 };
 
-const StageRow = ({ stage, canManage, onChanged }: Props) => {
+const StageRow = ({ stage, canManage, onChanged, pipeline }: Props) => {
   const { authedRequest } = useAuth() as AuthValue;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,45 +47,37 @@ const StageRow = ({ stage, canManage, onChanged }: Props) => {
     }
   };
 
+  // An uncoloured stage falls back to the muted token, not a light tint: on this background a
+  // pale dot reads as the brightest thing in the row.
+  const color = pipeline?.color ?? stage.color ?? 'var(--fg-subtle)';
+
   return (
-    <li className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-2">
-        {/* An uncoloured stage falls back to the muted token, not a light slate: on this
-            background a pale dot reads as the brightest thing in the row. */}
-        <span
-          className="h-4 w-4 shrink-0 rounded-full border border-slate-200"
-          style={{ backgroundColor: stage.color ?? 'var(--color-muted)' }}
-          aria-hidden="true"
-        />
-        <span className="truncate font-semibold text-slate-900">{stage.label}</span>
-        {isArchived ? (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
-            Archived
-          </span>
-        ) : null}
-        {error ? <span className="text-xs text-red-600">{error}</span> : null}
+    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <span className={isArchived ? 'min-w-0 opacity-60' : 'min-w-0'}>
+          <StageMark name={stage.label} index={pipeline?.index ?? -1} total={pipeline?.total ?? 0} color={color} />
+        </span>
+        {isArchived ? <Pill>Archived</Pill> : null}
+        {error ? <span role="alert" className="text-meta text-negative">{error}</span> : null}
       </div>
 
       {canManage ? (
         <div className="flex shrink-0 items-center gap-1.5">
           {!isArchived ? (
-            <button
-              type="button"
-              onClick={handleArchive}
-              disabled={busy}
-              className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
+            <Button size="sm" variant="secondary" icon="archive" onClick={handleArchive} disabled={busy} className={TOUCH}>
               Archive
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="trash"
             onClick={handleDelete}
             disabled={busy}
-            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+            className={`text-negative hover:bg-negative-soft hover:text-negative ${TOUCH}`}
           >
             Delete
-          </button>
+          </Button>
         </div>
       ) : null}
     </li>

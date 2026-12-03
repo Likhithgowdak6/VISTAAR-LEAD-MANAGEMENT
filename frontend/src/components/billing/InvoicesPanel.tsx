@@ -4,8 +4,9 @@ import { listInvoices } from '../../api/billing';
 import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatRupees } from '../../lib/money';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
-import EmptyState from '../EmptyState';
-import Spinner from '../Spinner';
+import { SkeletonRows, TOUCH } from '../../crm/billing/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button, EmptyState, ErrorState, Input, Select } from '../../crm/ui/primitives';
 import { errorMessage } from '../types';
 import { type Invoice, type InvoiceStatus } from '../../types';
 import InvoiceDetailDialog from './InvoiceDetailDialog';
@@ -22,6 +23,9 @@ const STATUS_FILTERS: { value: InvoiceStatus | 'all'; label: string }[] = [
 ];
 
 const PAGE_SIZE = 50;
+
+/** Number, client, status, due date, amount - the header and every row share these columns. */
+const ROW_GRID = 'md:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_minmax(0,12rem)_6.5rem_8.5rem] md:gap-x-4';
 
 /**
  * The invoice list.
@@ -99,122 +103,143 @@ const InvoicesPanel = () => {
     [visible],
   );
 
+  const searching = search.trim() !== '';
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Invoices</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="text-heading font-semibold text-fg">Invoices</h2>
+          <p className="tnum text-meta text-fg-muted">
             {visible.length} shown · {formatRupees(String(outstandingPaise / 100))} outstanding
           </p>
         </div>
 
         {canManage ? (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
+          <Button variant="primary" size="sm" icon="plus" onClick={() => setCreating(true)} className={TOUCH}>
             New invoice
-          </button>
+          </Button>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <Input
+          icon="search"
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search number, client or amount"
           aria-label="Search invoices"
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:max-w-xs"
+          className="min-w-0 flex-1 sm:max-w-xs max-sm:[&_input]:h-10"
         />
 
-        <select
+        <Select
           value={status}
           onChange={(event) => setStatus(event.target.value as InvoiceStatus | 'all')}
           aria-label="Filter by status"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="w-36 max-sm:[&_select]:h-10"
         >
           {STATUS_FILTERS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        {loading ? (
-          <div className="p-4">
-            <Spinner label="Loading invoices…" />
+      {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
+
+      {/* A failed first load has no rows to frame: the error above stands alone, not over an empty table. */}
+      {loading || !error || visible.length > 0 ? (
+        <div className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+          <div
+            aria-hidden="true"
+            className={cx(ROW_GRID, 'hidden h-9 items-center border-b border-line bg-surface-sunken/60 px-4 text-meta font-medium text-fg-subtle md:grid')}
+          >
+            <span>Number</span>
+            <span>Client</span>
+            <span>Status</span>
+            <span>Due</span>
+            <span className="text-right">Amount</span>
           </div>
-        ) : null}
 
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
+          {loading ? <SkeletonRows rows={5} label="Loading invoices…" /> : null}
 
-        {!loading && !error && visible.length === 0 ? (
-          <EmptyState
-            title={search.trim() !== '' ? 'Nothing matched' : 'No invoices yet'}
-            description={
-              search.trim() !== ''
-                ? 'Try a different number, client or amount.'
-                : canManage
-                  ? 'Raise one for a client to get started.'
-                  : 'Invoices raised in this workspace will appear here.'
-            }
-          />
-        ) : null}
+          {!loading && !error && visible.length === 0 ? (
+            <EmptyState
+              compact
+              icon={searching ? 'search' : 'receipt'}
+              title={searching ? 'Nothing matched' : 'No invoices yet'}
+              body={
+                searching
+                  ? 'Try a different number, client or amount.'
+                  : canManage
+                    ? 'Raise one for a client to get started.'
+                    : 'Invoices raised in this workspace will appear here.'
+              }
+              actions={
+                searching ? (
+                  <Button size="sm" variant="secondary" onClick={() => setSearch('')}>Clear search</Button>
+                ) : undefined
+              }
+            />
+          ) : null}
 
-        {!loading && visible.length > 0 ? (
-          <ul>
-            {visible.map((invoice) => (
-              <li key={invoice.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpenId(invoice.id)}
-                  className="flex w-full flex-col gap-2 border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {!loading && visible.length > 0 ? (
+            <ul className="divide-y divide-line">
+              {visible.map((invoice) => (
+                <li key={invoice.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(invoice.id)}
+                    className={cx(
+                      'focus-inset grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left transition-colors duration-100 hover:bg-surface-hover md:min-h-12 md:py-2',
+                      ROW_GRID,
+                    )}
+                  >
+                    {/* Number and badges share a line on a phone; on a desktop they are two columns. */}
+                    <span className="col-[1] row-[1] flex min-w-0 flex-wrap items-center gap-1.5 md:contents">
+                      <span className="tnum truncate text-dense font-medium text-fg md:order-1">
                         {invoice.invoiceNumber ?? 'Draft'}
                       </span>
-                      <InvoiceStatusBadge invoice={invoice} />
+                      <span className="flex min-w-0 flex-wrap items-center gap-1 md:order-3">
+                        <InvoiceStatusBadge invoice={invoice} />
+                      </span>
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
-                      {invoice.billTo?.name ?? 'No client name'}
-                      {invoice.dueDate ? ` · due ${formatDate(invoice.dueDate)}` : ''}
-                    </span>
-                  </span>
 
-                  <span className="shrink-0 text-left sm:text-right">
-                    <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {formatRupees(invoice.total)}
+                    <span className="col-[1] row-[2] min-w-0 truncate text-meta text-fg-muted md:order-2 md:col-auto md:row-auto md:text-dense md:text-fg">
+                      {invoice.billTo?.name ?? 'No client name'}
+                      {invoice.dueDate ? <span className="md:hidden"> · due {formatDate(invoice.dueDate)}</span> : null}
                     </span>
-                    {invoice.balancePaise > 0 && invoice.status !== 'cancelled' ? (
-                      <span className="block text-xs text-amber-700 dark:text-amber-400">
-                        {formatRupees(invoice.balance)} due
+
+                    <span className="tnum hidden whitespace-nowrap text-dense text-fg-muted md:order-4 md:block">
+                      {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
+                    </span>
+
+                    <span className="col-[2] row-[1/span_2] text-right md:order-5 md:col-auto md:row-auto">
+                      <span className="tnum block whitespace-nowrap text-dense font-medium text-fg">
+                        {formatRupees(invoice.total)}
                       </span>
-                    ) : invoice.balancePaise < 0 ? (
-                      // Surfaced rather than clamped: somebody paid too much and it needs a human.
-                      <span className="block text-xs text-purple-700 dark:text-purple-400">
-                        {formatRupees(String(Math.abs(invoice.balancePaise) / 100))} overpaid
-                      </span>
-                    ) : (
-                      <span className="block text-xs text-slate-400">Settled</span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+                      {invoice.balancePaise > 0 && invoice.status !== 'cancelled' ? (
+                        <span className="tnum block whitespace-nowrap text-meta text-caution">
+                          {formatRupees(invoice.balance)} due
+                        </span>
+                      ) : invoice.balancePaise < 0 ? (
+                        // Surfaced rather than clamped: somebody paid too much and it needs a human.
+                        <span className="tnum block whitespace-nowrap text-meta text-notice">
+                          {formatRupees(String(Math.abs(invoice.balancePaise) / 100))} overpaid
+                        </span>
+                      ) : (
+                        <span className="block text-meta text-fg-subtle">Settled</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {openId ? (
         <InvoiceDetailDialog

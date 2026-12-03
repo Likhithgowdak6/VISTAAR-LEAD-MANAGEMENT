@@ -1,40 +1,15 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import { disableUser, enableUser, resetUserPassword, updateUser } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Avatar, Button, Pill, StatusDot, Switch } from '../../crm/ui/primitives';
+import { TOUCH } from '../../crm/workspace-admin/layout';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { type AuthValue, type AuthedRequest, errorMessage, type TeamMember } from '../types';
 import RoleBadge from './RoleBadge';
-import ToggleSwitch from '../ToggleSwitch';
 
 /** Mirrors PASSWORD_POLICY.MIN_LENGTH in the backend's password.service.ts - change both together. */
 const MIN_PASSWORD_LENGTH = 8;
-
-type ActionTone = 'default' | 'danger';
-
-type ActionButtonProps = {
-  children: ReactNode;
-  onClick: () => void;
-  tone?: ActionTone;
-  disabled?: boolean;
-};
-
-const ActionButton = ({ children, onClick, tone = 'default', disabled }: ActionButtonProps) => {
-  const tones: Record<ActionTone, string> = {
-    default: 'border-slate-300 text-slate-700 hover:bg-slate-50',
-    danger: 'border-slate-300 text-red-600 hover:bg-red-50',
-  };
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${tones[tone]}`}
-    >
-      {children}
-    </button>
-  );
-};
 
 type Props = {
   user: TeamMember;
@@ -106,63 +81,70 @@ const UserRow = ({ user, currentUserId, onChanged }: Props) => {
   };
 
   return (
-    <li className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-semibold text-slate-900">{user.name}</span>
-          <RoleBadge role={user.role} />
-          {disabled ? (
-            <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
-              Disabled
-            </span>
-          ) : null}
-          {user.mustChangePassword ? (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
-              Must change password
-            </span>
+    <li className="flex flex-col gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-hover lg:grid lg:min-h-14 lg:grid-cols-[minmax(0,1fr)_7rem_minmax(0,auto)] lg:items-center lg:gap-4 lg:py-2">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar name={user.name} size={28} className={disabled ? 'opacity-60' : undefined} />
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="truncate text-dense font-medium text-fg">{user.name}</span>
+            <RoleBadge role={user.role} />
+            {isSelf ? <span className="text-meta text-fg-subtle">You</span> : null}
+          </div>
+          <p className="truncate text-meta text-fg-muted">{user.email}</p>
+          {error ? (
+            <p role="alert" className="mt-1 text-meta text-negative">
+              {error}
+            </p>
           ) : null}
         </div>
-        <p className="truncate text-xs text-slate-400">{user.email}</p>
-        {error ? (
-          <p role="alert" className="mt-1 text-xs text-red-600">
-            {error}
-          </p>
-        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 pl-10 text-meta text-fg-muted lg:pl-0">
+        {disabled ? <Pill tone="negative">Disabled</Pill> : <StatusDot color="var(--positive)" label="Active" />}
+        {user.mustChangePassword ? <Pill tone="caution">Must change password</Pill> : null}
       </div>
 
       {showActions ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <div className="mr-2 flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-700">Can view phone numbers</span>
-            <ToggleSwitch
+        <div className="flex flex-wrap items-center gap-2 pl-10 lg:justify-end lg:pl-0">
+          {/* A label, so the whole line (not just the small switch) is the touch target on a phone. */}
+          <label className="mr-1 inline-flex min-h-8 cursor-pointer items-center gap-2 text-meta text-fg-muted max-sm:min-h-10">
+            <span>Can view phone numbers</span>
+            <Switch
               size="sm"
               label={`Can view phone numbers for ${user.name}`}
               checked={canViewPhone}
               disabled={busy}
               onChange={setPhoneAccess}
             />
-          </div>
+          </label>
           {disabled ? (
-            <ActionButton
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() => run((token) => enableUser({ token, userId: user.id }))}
               disabled={busy}
+              className={TOUCH}
             >
               Enable
-            </ActionButton>
+            </Button>
           ) : (
-            <ActionButton
-              tone="danger"
+            <Button
+              size="sm"
+              variant="ghost"
               onClick={() => run((token) => disableUser({ token, userId: user.id }))}
               disabled={busy}
+              className={`text-negative hover:bg-negative-soft hover:text-negative ${TOUCH}`}
             >
               Disable
-            </ActionButton>
+            </Button>
           )}
-          <ActionButton onClick={handleResetPassword} disabled={busy}>
+          <Button size="sm" variant="secondary" icon="key" onClick={handleResetPassword} disabled={busy} className={TOUCH}>
             Reset password
-          </ActionButton>
+          </Button>
         </div>
-      ) : null}
+      ) : (
+        <span className="hidden lg:block" aria-hidden="true" />
+      )}
     </li>
   );
 };
