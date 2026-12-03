@@ -11,8 +11,15 @@ import {
   type UncertainEventItem,
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
-import Spinner from '../Spinner';
+import { Callout } from '../../crm/tasks-calendar/Callout';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Pill, Select, Skeleton, Switch } from '../../crm/ui/primitives';
 import { UncertainEventsReviewModal } from './UncertainEventsReviewModal';
+
+/** The message on whatever was thrown, read the way `err?.message` always read it here. */
+const messageOf = (err: unknown): string | undefined =>
+  (err as { message?: string } | null | undefined)?.message;
 
 const GoogleLogo = ({ className = 'w-5 h-5' }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
@@ -53,7 +60,7 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
   const fetchStatus = useCallback(async () => {
     try {
       const res = await authedRequest((token) => getGoogleCalendarStatus({ token }));
-      const payload = res?.data || (res as any);
+      const payload = res?.data || (res as unknown as GoogleCalendarStatusResponse);
       setStatus(payload);
       if (payload?.calendars) {
         setCalendars(payload.calendars);
@@ -63,20 +70,21 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
       }
       if (payload?.uncertainCount && payload.uncertainCount > 0) {
         const eventsRes = await authedRequest((token) => listUncertainEvents({ token }));
-        const eventsData = eventsRes?.data?.events || (eventsRes as any)?.events || [];
+        const eventsData = eventsRes?.data?.events || (eventsRes as unknown as { events?: UncertainEventItem[] } | undefined)?.events || [];
         setUncertainEvents(eventsData);
       } else {
         setUncertainEvents([]);
       }
       setError(null);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load Google Calendar status.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Failed to load Google Calendar status.');
     } finally {
       setLoading(false);
     }
   }, [authedRequest]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchStatus();
     // Catch OAuth callback redirect parameters
     try {
@@ -99,15 +107,15 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
     setError(null);
     try {
       const res = await authedRequest((token) => getGoogleCalendarAuthUrl({ token }));
-      const authUrl = res?.data?.authUrl || (res as any)?.authUrl;
+      const authUrl = res?.data?.authUrl || (res as unknown as { authUrl?: string } | undefined)?.authUrl;
       if (authUrl) {
         window.location.href = authUrl;
       } else {
         setError('No authorization URL received from server.');
         setConnecting(false);
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to start Google authentication.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Failed to start Google authentication.');
       setConnecting(false);
     }
   };
@@ -122,8 +130,8 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
       await authedRequest((token) => disconnectGoogleCalendar({ token }));
       setNotice('Google Calendar disconnected.');
       await fetchStatus();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to disconnect.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Failed to disconnect.');
     } finally {
       setDisconnecting(false);
     }
@@ -135,11 +143,11 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
     setNotice(null);
     try {
       const res = await authedRequest((token) => syncGoogleCalendarNow({ token }));
-      const s = res?.data?.stats || (res as any)?.stats || {};
+      const s: Record<string, number> = res?.data?.stats || (res as unknown as { stats?: Record<string, number> } | undefined)?.stats || {};
       setNotice(`Sync complete: ${s.created || 0} created, ${s.updated || 0} updated, ${s.cancelled || 0} cancelled.`);
       await fetchStatus();
-    } catch (err: any) {
-      setError(err?.message || 'Sync failed.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Sync failed.');
     } finally {
       setSyncing(false);
     }
@@ -164,8 +172,8 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
       );
       setNotice('Calendar preferences saved.');
       await fetchStatus();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to update calendar selection.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Failed to update calendar selection.');
     } finally {
       setSavingSettings(false);
     }
@@ -186,8 +194,8 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
         })
       );
       setNotice('Reminder timing updated.');
-    } catch (err: any) {
-      setError(err?.message || 'Failed to update reminder timings.');
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'Failed to update reminder timings.');
     } finally {
       setSavingSettings(false);
     }
@@ -195,9 +203,20 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm flex items-center justify-center">
-        <Spinner label="Loading Google Calendar..." />
-      </div>
+      <section
+        role="status"
+        className="rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]"
+      >
+        <span className="sr-only">Loading Google Calendar…</span>
+        <div className="flex items-center gap-3 px-4 py-4">
+          <Skeleton className="h-10 w-10 rounded-card" />
+          <div className="grid flex-1 gap-2">
+            <Skeleton className="h-3.5 w-48 max-w-full rounded" />
+            <Skeleton className="h-3 w-72 max-w-full rounded" />
+          </div>
+          <Skeleton className="hidden h-8 w-40 rounded-ctl sm:block" />
+        </div>
+      </section>
     );
   }
 
@@ -205,270 +224,238 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
   const isNeedsReauth = Boolean(status?.connection && status.connection.status === 'needs_reauth');
 
   return (
-    <div className="p-6 sm:p-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition-all duration-200">
-      {/* Top Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 shrink-0 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-center text-2xl shadow-xs">
-            📅
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                Google Calendar Integration
-              </h2>
+    <section className="rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+      {/* Header: what this is, whether it is connected, and the one action that matters now. */}
+      <header className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-card bg-surface-sunken ring-1 ring-inset ring-line">
+            <GoogleLogo className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-heading font-semibold text-fg">Google Calendar integration</h2>
               {isConnected ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Connected
-                </span>
+                <Pill tone="positive" icon="check">Connected</Pill>
               ) : isNeedsReauth ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  Re-auth Required
-                </span>
+                <Pill tone="caution" icon="alert">Re-auth required</Pill>
               ) : (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                  Not Connected
-                </span>
+                <Pill tone="neutral">Not connected</Pill>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+            <p className="mt-0.5 text-dense text-fg-muted">
               Two-way calendar sync, smart event classification, WhatsApp reminders &amp; Android alarms.
             </p>
           </div>
         </div>
 
-        {/* Primary Action Button (Connect / Sync / Disconnect) */}
-        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
+        {/* Primary action (Connect / Sync / Disconnect) */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {isConnected ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                icon="refresh"
+                loading={syncing}
                 disabled={syncing}
                 onClick={handleSyncNow}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all active:scale-95 disabled:opacity-50"
+                className="max-sm:h-10"
               >
-                {syncing ? <Spinner label="Syncing..." /> : '↻ Sync Now'}
-              </button>
-              <button
-                type="button"
+                Sync now
+              </Button>
+              <Button
+                variant="danger"
+                loading={disconnecting}
                 disabled={disconnecting}
                 onClick={handleDisconnect}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-50 hover:bg-red-100/80 dark:bg-red-950/30 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 transition-all active:scale-95 disabled:opacity-50"
+                className="max-sm:h-10"
               >
-                {disconnecting ? <Spinner label="Disconnecting..." /> : 'Disconnect'}
-              </button>
+                Disconnect
+              </Button>
             </>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant={isNeedsReauth ? 'primary' : 'secondary'}
+              loading={connecting}
               disabled={connecting}
               onClick={handleConnect}
-              className={`group relative inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 shadow-md active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed ${
-                isNeedsReauth
-                  ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30 ring-2 ring-amber-500/40'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/30 ring-2 ring-blue-500/50 dark:bg-blue-600 dark:hover:bg-blue-500 dark:shadow-blue-500/30 dark:ring-blue-400/40'
-              }`}
+              className="max-sm:h-10 max-sm:w-full"
             >
-              {connecting ? (
-                <>
-                  <Spinner label="Connecting..." />
-                  <span className="font-semibold tracking-wide">Connecting to Google...</span>
-                </>
-              ) : (
-                <>
-                  <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-xs">
-                    <GoogleLogo className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="font-semibold tracking-wide">
-                    {isNeedsReauth ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}
-                  </span>
-                </>
+              {connecting ? null : (
+                <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-surface">
+                  <GoogleLogo className="h-3 w-3" />
+                </span>
               )}
-            </button>
+              {connecting
+                ? 'Connecting to Google…'
+                : isNeedsReauth
+                  ? 'Reconnect Google Calendar'
+                  : 'Connect Google Calendar'}
+            </Button>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Notices & Alerts */}
-      {isNeedsReauth && (
-        <div className="mt-5 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-xl text-xs sm:text-sm flex items-start gap-2.5">
-          <span className="text-base leading-none">⚠️</span>
-          <div>
-            <p className="font-semibold">Google Calendar authorization was revoked or expired.</p>
-            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
-              Please click &ldquo;Reconnect Google Calendar&rdquo; above to re-authorize sync.
-            </p>
-          </div>
+      {/* Notices & alerts */}
+      {isNeedsReauth || notice || error ? (
+        <div className="grid gap-2 px-4 pb-4">
+          {isNeedsReauth && (
+            <Callout tone="caution" icon="alert">
+              <p className="font-medium text-fg">Google Calendar authorization was revoked or expired.</p>
+              <p className="mt-0.5 text-fg-muted">
+                Click &ldquo;Reconnect Google Calendar&rdquo; above to authorize sync again.
+              </p>
+            </Callout>
+          )}
+
+          {notice && (
+            <Callout tone="positive" icon="checkCircle" role="status" onDismiss={() => setNotice(null)} dismissLabel="Dismiss message">
+              <span>{notice}</span>
+            </Callout>
+          )}
+
+          {error && (
+            <Callout tone="negative" icon="alertCircle" role="alert" onDismiss={() => setError(null)} dismissLabel="Dismiss error">
+              <span>{error}</span>
+            </Callout>
+          )}
         </div>
-      )}
+      ) : null}
 
-      {notice && (
-        <div className="mt-5 p-3.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs sm:text-sm flex items-center justify-between">
-          <span>{notice}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 text-xs font-bold px-2 py-0.5"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {error && (
-        <div className="mt-5 p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 text-red-800 dark:text-red-300 rounded-xl text-xs sm:text-sm flex items-center justify-between">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="text-red-600 hover:text-red-800 dark:text-red-400 text-xs font-bold px-2 py-0.5"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Connected Details Section */}
+      {/* Connected details */}
       {isConnected && status?.connection && (
-        <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 space-y-5">
-          {/* Account info bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-500 dark:text-slate-400">Account:</span>
-              <span className="font-semibold text-slate-800 dark:text-slate-100">{status.connection.accountEmail}</span>
+        <>
+          {/* Account and freshness */}
+          <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-4 py-3 text-dense">
+            <div className="flex min-w-0 items-center gap-2">
+              <dt className="text-fg-muted">Account</dt>
+              <dd className="min-w-0 truncate font-medium text-fg">{status.connection.accountEmail}</dd>
             </div>
             {status.connection.lastSyncAt && (
-              <div className="text-slate-500 dark:text-slate-400">
-                Last synced:{' '}
-                <span className="font-medium text-slate-700 dark:text-slate-200">
+              <div className="flex items-center gap-2">
+                <dt className="text-fg-muted">Last synced</dt>
+                <dd className="tnum font-medium text-fg">
                   {new Date(status.connection.lastSyncAt).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
-                </span>
+                </dd>
               </div>
             )}
-          </div>
+          </dl>
 
-          {/* Pending Reviews Banner */}
+          {/* Events waiting on a person */}
           {uncertainEvents.length > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs">
-              <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-medium">
-                <span className="text-base">⚠️</span>
-                <span>
-                  <strong>{uncertainEvents.length} event(s)</strong> require customer confirmation before automated WhatsApp reminders will fire.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReviewModalOpen(true)}
-                className="shrink-0 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold shadow-xs transition-colors"
-              >
-                Review Events
-              </button>
+            <div className="border-t border-line px-4 py-3">
+              <Callout tone="caution" icon="alert">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-fg">
+                    <strong className="tnum font-semibold">{uncertainEvents.length} event(s)</strong> require customer
+                    confirmation before automated WhatsApp reminders will fire.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setReviewModalOpen(true)}
+                    className="shrink-0 max-sm:h-10"
+                  >
+                    Review events
+                  </Button>
+                </div>
+              </Callout>
             </div>
           )}
 
-          {/* Calendar Selection */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
-              Connected Calendars
-            </h3>
+          {/* Calendar selection */}
+          <div className="border-t border-line">
+            <div className="px-4 pb-1 pt-3">
+              <h3 className="text-dense font-semibold text-fg">Connected calendars</h3>
+              <p className="text-meta text-fg-subtle">Events from the calendars switched on here are synced.</p>
+            </div>
             {calendars.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">No calendars found.</p>
+              <p className="px-4 pb-3 pt-1 text-dense text-fg-muted">No calendars found.</p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <ul className="divide-y divide-line">
                 {calendars.map((cal) => (
-                  <label
-                    key={cal.calendarId}
-                    className={`flex items-center justify-between p-3.5 rounded-xl border transition-all cursor-pointer ${
-                      cal.syncEnabled
-                        ? 'border-blue-500/50 bg-blue-50/50 dark:bg-blue-950/20 text-slate-900 dark:text-slate-100 ring-1 ring-blue-500/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="pr-3 truncate">
-                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {cal.summary || 'Primary Calendar'}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {cal.isPrimary ? 'Primary Google Calendar' : cal.timeZone}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={cal.syncEnabled}
-                      disabled={savingSettings}
-                      onChange={() => handleToggleCalendar(cal.calendarId, cal.syncEnabled)}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-0 border-slate-300 dark:border-slate-700 cursor-pointer"
-                    />
-                  </label>
+                  <li key={cal.calendarId}>
+                    <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 transition-colors duration-100 hover:bg-surface-hover">
+                      <span className="min-w-0 flex-1">
+                        <span className={cx('block truncate text-dense font-medium', cal.syncEnabled ? 'text-fg' : 'text-fg-muted')}>
+                          {cal.summary || 'Primary calendar'}
+                        </span>
+                        <span className="block truncate text-meta text-fg-muted">
+                          {cal.isPrimary ? 'Primary Google Calendar' : cal.timeZone}
+                        </span>
+                      </span>
+                      <Switch
+                        checked={cal.syncEnabled}
+                        disabled={savingSettings}
+                        onChange={() => handleToggleCalendar(cal.calendarId, cal.syncEnabled)}
+                        label={`Sync ${cal.summary || 'Primary calendar'}`}
+                      />
+                    </label>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
-          {/* Automated Reminders & Alarms */}
-          <div className="pt-5 border-t border-slate-200 dark:border-slate-800">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
-              Automated Reminders &amp; Handset Alarms
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Default WhatsApp Reminder */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
-                <div className="flex items-start gap-2.5">
-                  <span className="text-xl">💬</span>
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">Standard WhatsApp Reminder</h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                      Fires automatically <strong>15 minutes</strong> before confirmed customer meetings via WhatsApp.
-                    </p>
-                  </div>
+          {/* Automated reminders & alarms */}
+          <div className="border-t border-line">
+            <div className="px-4 pb-1 pt-3">
+              <h3 className="text-dense font-semibold text-fg">Automated reminders &amp; handset alarms</h3>
+            </div>
+            <ul className="divide-y divide-line">
+              {/* Default WhatsApp reminder */}
+              <li className="flex items-start gap-3 px-4 py-3">
+                <Icon name="whatsapp" size={16} className="mt-0.5 shrink-0 text-wa" />
+                <div className="min-w-0">
+                  <p className="text-dense font-medium text-fg">Standard WhatsApp reminder</p>
+                  <p className="mt-0.5 text-dense text-fg-muted">
+                    Fires automatically <strong className="tnum font-medium text-fg">15 minutes</strong> before confirmed
+                    customer meetings via WhatsApp.
+                  </p>
                 </div>
-              </div>
+              </li>
 
-              {/* Custom WhatsApp Reminder */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex flex-col justify-between">
-                <div className="flex items-start gap-2.5">
-                  <span className="text-xl">⏱️</span>
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">Custom Advance Reminder</h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                      Owner-defined second advance WhatsApp reminder.
-                    </p>
+              {/* Custom WhatsApp reminder */}
+              <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-fg-muted" />
+                  <div className="min-w-0">
+                    <p className="text-dense font-medium text-fg">Custom advance reminder</p>
+                    <p className="mt-0.5 text-dense text-fg-muted">Owner-defined second advance WhatsApp reminder.</p>
                   </div>
                 </div>
-                <div className="mt-3.5 flex items-center gap-2">
-                  <select
+                <div className="flex items-center gap-2 max-sm:pl-7">
+                  <Select
+                    aria-label="Custom advance reminder"
                     value={customMinutes}
                     onChange={(e) => setCustomMinutes(Number(e.target.value))}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                    className="min-w-0 flex-1 sm:w-52 sm:flex-none [&_select]:max-sm:h-10"
                   >
                     <option value={30}>30 minutes before</option>
                     <option value={60}>1 hour before</option>
-                    <option value={120}>2 hours before (Default)</option>
+                    <option value={120}>2 hours before (default)</option>
                     <option value={240}>4 hours before</option>
                     <option value={1440}>1 day before (24 hours)</option>
                     <option value={2880}>2 days before (48 hours)</option>
-                  </select>
-                  <button
-                    type="button"
+                  </Select>
+                  <Button
+                    variant="secondary"
                     disabled={savingSettings}
                     onClick={handleSaveReminderSettings}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50"
+                    className="max-sm:h-10"
                   >
                     Save
-                  </button>
+                  </Button>
                 </div>
-              </div>
-            </div>
+              </li>
+            </ul>
           </div>
-        </div>
+        </>
       )}
 
-      {/* Review Modal */}
+      {/* Review modal */}
       <UncertainEventsReviewModal
         isOpen={reviewModalOpen}
         events={uncertainEvents}
@@ -478,6 +465,6 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
           fetchStatus();
         }}
       />
-    </div>
+    </section>
   );
 };

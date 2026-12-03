@@ -9,9 +9,11 @@ import {
   type DeviceReminderPayload,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import Spinner from '../components/Spinner';
 import NotificationPermissionNotice from '../components/reminders/NotificationPermissionNotice';
 import RescheduleReminderDialog from '../components/reminders/RescheduleReminderDialog';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, EmptyState, Field, Input, Section, Skeleton } from '../crm/ui/primitives';
 import { type ReminderPermission } from '../lib/reminder-alarms';
 import { bucketOf, formatDue, type ReminderBucket } from '../lib/reminder-display';
 import { type AuthValue } from '../components/types';
@@ -35,6 +37,14 @@ const BUCKETS: { key: Bucket; label: string }[] = [
   { key: 'completed', label: 'Completed' },
   { key: 'cancelled', label: 'Cancelled' },
 ];
+
+/** What an empty bucket says, in the bucket's own words. */
+const EMPTY_TITLES: Record<Bucket, string> = {
+  upcoming: 'No upcoming reminders',
+  overdue: 'Nothing overdue',
+  completed: 'No completed reminders',
+  cancelled: 'No cancelled reminders',
+};
 
 interface Props {
   /** Opens the lead a reminder belongs to. */
@@ -191,212 +201,270 @@ const RemindersPage = ({
   const rows = grouped[bucket];
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-bold text-bone">Reminders</h1>
-        <p className="mt-1 text-sm text-muted">
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header>
+        <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Reminders</h1>
+        <p className="mt-1 max-w-2xl text-dense text-fg-muted">
           Follow-ups the AI picked out of your conversations, and anything you asked it to
           remember. You are told on WhatsApp; the phone app also rings if it has synced.
         </p>
-      </div>
+      </header>
 
-      {alarmStatus && onRequestNotificationPermission ? (
-        <NotificationPermissionNotice
-          permission={alarmStatus.permission}
-          exactAlarm={alarmStatus.exactAlarm}
-          onRequestExactAlarm={onRequestExactAlarm}
-          clockAlarmCount={alarmStatus.clockAlarmCount}
-          clockAlarmsPending={alarmStatus.clockAlarmsPending}
-          clockAlarmUnavailable={alarmStatus.clockAlarmUnavailable}
-          lastSkip={alarmStatus.lastSkip}
-          lastSyncFailed={alarmStatus.lastSyncFailed}
-          armedCount={alarmStatus.armedCount}
-          onRequest={onRequestNotificationPermission}
-        />
-      ) : null}
+      <div className="mt-5 grid gap-4">
+        {alarmStatus && onRequestNotificationPermission ? (
+          <NotificationPermissionNotice
+            permission={alarmStatus.permission}
+            exactAlarm={alarmStatus.exactAlarm}
+            onRequestExactAlarm={onRequestExactAlarm}
+            clockAlarmCount={alarmStatus.clockAlarmCount}
+            clockAlarmsPending={alarmStatus.clockAlarmsPending}
+            clockAlarmUnavailable={alarmStatus.clockAlarmUnavailable}
+            lastSkip={alarmStatus.lastSkip}
+            lastSyncFailed={alarmStatus.lastSyncFailed}
+            armedCount={alarmStatus.armedCount}
+            onRequest={onRequestNotificationPermission}
+          />
+        ) : null}
 
-      <form
-        onSubmit={submitNew}
-        className="space-y-3 rounded-xl border border-line bg-panel p-4"
-        aria-label="Create a reminder"
-      >
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          <label className="block">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">What</span>
-            <input
-              type="text"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Call the venue back"
-              maxLength={200}
-              className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-bone"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">When</span>
-            <input
-              type="datetime-local"
-              value={dueLocal}
-              onChange={(event) => setDueLocal(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-bone"
-            />
-          </label>
-        </div>
-        <button
-          type="submit"
-          disabled={creating}
-          className="rounded-lg bg-key px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-60"
-        >
-          {creating ? 'Adding…' : 'Add reminder'}
-        </button>
-      </form>
-
-      {notice ? (
-        <p role="status" className="rounded-lg border border-line bg-panel p-3 text-sm text-bone">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="rounded-lg border border-line bg-panel p-3 text-sm text-key">
-          {error}
-        </p>
-      ) : null}
-
-      {/* Wraps below sm instead of overflowing. The four buckets need ~374px of strip and a
-          360px phone clipped "Cancelled" off the right edge entirely - not scrolled to, lost,
-          because the document cannot scroll sideways. A second line costs 32px and makes every
-          bucket tappable. From sm it is the single row it always was. */}
-      <div className="flex flex-wrap gap-1 border-b border-line sm:flex-nowrap" role="tablist">
-        {BUCKETS.map((entry) => (
-          <button
-            key={entry.key}
-            type="button"
-            role="tab"
-            aria-selected={bucket === entry.key}
-            onClick={() => setBucket(entry.key)}
-            className={`px-3 py-2 text-xs font-semibold uppercase tracking-wide ${
-              bucket === entry.key ? 'text-key' : 'text-muted hover:text-bone'
-            }`}
+        <Section title="New reminder">
+          <form
+            onSubmit={submitNew}
+            className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto] sm:items-end"
+            aria-label="Create a reminder"
           >
-            {entry.label} ({grouped[entry.key].length})
-          </button>
-        ))}
-      </div>
-
-      {reminders === null ? (
-        <Spinner label="Loading reminders…" />
-      ) : rows.length === 0 ? (
-        <p className="rounded-xl border border-line bg-panel p-6 text-center text-sm text-muted">
-          Nothing here.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {rows.map((reminder) => (
-            <li
-              key={reminder.id}
-              className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3 sm:flex-row sm:items-center sm:justify-between"
+            <Field label="What" htmlFor="reminder-title">
+              <Input
+                id="reminder-title"
+                type="text"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Call the venue back"
+                maxLength={200}
+                className="max-sm:h-10"
+              />
+            </Field>
+            <Field label="When" htmlFor="reminder-due">
+              <Input
+                id="reminder-due"
+                type="datetime-local"
+                value={dueLocal}
+                onChange={(event) => setDueLocal(event.target.value)}
+                className="max-sm:h-10"
+              />
+            </Field>
+            <Button
+              type="submit"
+              variant="primary"
+              icon="plus"
+              disabled={creating}
+              loading={creating}
+              className="max-sm:h-10"
             >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-bone">{reminder.title}</p>
-                <p className="text-xs text-muted">
-                  {formatDue(reminder.dueAt, reminder.timezone)}
-                  {reminder.conversationId ? ' · from a lead' : ' · personal'}
-                </p>
-              </div>
+              {creating ? 'Adding…' : 'Add reminder'}
+            </Button>
+          </form>
+        </Section>
 
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {reminder.conversationId && onOpenConversation ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenConversation(reminder.conversationId!)}
-                    className="rounded-lg border border-line px-2 py-1 text-xs font-medium text-bone"
+        {notice ? (
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-card border border-line bg-positive-soft px-3.5 py-2.5 text-dense text-fg"
+          >
+            <Icon name="checkCircle" size={16} className="shrink-0 text-positive" />
+            {notice}
+          </p>
+        ) : null}
+        {error ? (
+          <p
+            role="alert"
+            className="flex items-center gap-2 rounded-card border border-line bg-negative-soft px-3.5 py-2.5 text-dense text-fg"
+          >
+            <Icon name="alertCircle" size={16} className="shrink-0 text-negative" />
+            {error}
+          </p>
+        ) : null}
+
+        <div>
+          {/* Wraps below sm instead of overflowing. The four buckets need ~374px of strip and a
+              360px phone clipped "Cancelled" off the right edge entirely - not scrolled to, lost,
+              because the document cannot scroll sideways. A second line costs 32px and makes every
+              bucket tappable. From sm it is the single row it always was. */}
+          <div
+            className="flex flex-wrap gap-x-1 border-b border-line sm:flex-nowrap"
+            role="tablist"
+            aria-label="Reminders by status"
+          >
+            {BUCKETS.map((entry) => {
+              const on = bucket === entry.key;
+
+              return (
+                <button
+                  key={entry.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  // The name it has always had, "Upcoming (3)", though the count is drawn bare.
+                  aria-label={`${entry.label} (${grouped[entry.key].length})`}
+                  onClick={() => setBucket(entry.key)}
+                  className={cx(
+                    '-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-dense font-medium transition-colors duration-100 sm:h-9',
+                    on ? 'border-brand text-fg' : 'border-transparent text-fg-muted hover:text-fg',
+                  )}
+                >
+                  {entry.label}{' '}
+                  <span
+                    className={cx(
+                      'tnum font-normal',
+                      entry.key === 'overdue' && grouped.overdue.length > 0 ? 'text-negative' : 'text-fg-subtle',
+                    )}
                   >
-                    Open lead
-                  </button>
-                ) : null}
+                    {grouped[entry.key].length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-                {bucket === 'upcoming' || bucket === 'overdue' ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busyId === reminder.id}
-                      onClick={() => setRescheduling(reminder)}
-                      className="rounded-lg border border-line px-2 py-1 text-xs font-medium text-bone disabled:opacity-60"
-                    >
-                      Reschedule
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === reminder.id}
-                      onClick={() =>
-                        void act(
-                          reminder.id,
-                          (token) => completeFollowUp({ token, taskId: reminder.id }),
-                          'Marked done.',
-                        )
-                      }
-                      className="rounded-lg border border-line px-2 py-1 text-xs font-medium text-bone disabled:opacity-60"
-                    >
-                      Done
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === reminder.id}
-                      onClick={() =>
-                        void act(
-                          reminder.id,
-                          (token) => cancelFollowUp({ token, taskId: reminder.id }),
-                          'Reminder cancelled.',
-                        )
-                      }
-                      className="rounded-lg border border-line px-2 py-1 text-xs font-medium text-muted disabled:opacity-60"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : null}
+          <div className="mt-3">
+            {reminders === null ? (
+              <div
+                role="status"
+                className="overflow-hidden rounded-panel border border-line bg-surface"
+              >
+                <span className="sr-only">Loading reminders…</span>
+                <div className="divide-y divide-line">
+                  {Array.from({ length: 4 }, (_, index) => (
+                    <div key={index} className="grid gap-1.5 px-4 py-3" style={{ opacity: 1 - index * 0.15 }}>
+                      <Skeleton className="h-3 rounded" style={{ width: `${34 + ((index * 19) % 30)}%` }} />
+                      <Skeleton className="h-2.5 w-32 rounded" />
+                    </div>
+                  ))}
+                </div>
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            ) : rows.length === 0 ? (
+              <div className="rounded-panel border border-line bg-surface">
+                <EmptyState compact icon="bell" title={EMPTY_TITLES[bucket]} />
+              </div>
+            ) : (
+              <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
+                {rows.map((reminder) => (
+                  <li
+                    key={reminder.id}
+                    className="flex flex-col gap-2 px-4 py-2.5 transition-colors duration-100 hover:bg-surface-hover sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-dense font-medium text-fg">{reminder.title}</p>
+                      <p className="text-meta text-fg-muted">
+                        <span className={cx('tnum', bucket === 'overdue' && 'font-medium text-negative')}>
+                          {formatDue(reminder.dueAt, reminder.timezone)}
+                        </span>
+                        {reminder.conversationId ? ' · from a lead' : ' · personal'}
+                      </p>
+                    </div>
 
-      {rescheduling ? (
-        <RescheduleReminderDialog
-          title={rescheduling.title}
-          dueAt={rescheduling.dueAt}
-          busy={busyId === rescheduling.id}
-          error={error}
-          onCancel={() => {
-            setRescheduling(null);
-            setError(null);
-          }}
-          onSave={(dueAtIso) => {
-            const target = rescheduling;
+                    <div className="flex shrink-0 flex-wrap items-center gap-1">
+                      {reminder.conversationId && onOpenConversation ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconRight="arrowUpRight"
+                          onClick={() => onOpenConversation(reminder.conversationId!)}
+                          className="max-sm:h-10"
+                        >
+                          Open lead
+                        </Button>
+                      ) : null}
 
-            void act(
-              target.id,
-              (token) =>
-                rescheduleFollowUp({
-                  token,
-                  taskId: target.id,
-                  dueAt: dueAtIso,
-                  // The dialog's datetime-local is read in the browser's zone, so the reminder
-                  // adopts it - same invariant as creation, and the list then shows the time
-                  // that was actually typed rather than converting it into the old zone.
-                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                }),
-              'Reminder moved.',
-            ).then(() => setRescheduling(null));
-          }}
-        />
-      ) : null}
+                      {bucket === 'upcoming' || bucket === 'overdue' ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon="clock"
+                            disabled={busyId === reminder.id}
+                            onClick={() => setRescheduling(reminder)}
+                            className="max-sm:h-10"
+                          >
+                            Reschedule
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon="check"
+                            disabled={busyId === reminder.id}
+                            onClick={() =>
+                              void act(
+                                reminder.id,
+                                (token) => completeFollowUp({ token, taskId: reminder.id }),
+                                'Marked done.',
+                              )
+                            }
+                            className="max-sm:h-10"
+                          >
+                            Done
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busyId === reminder.id}
+                            onClick={() =>
+                              void act(
+                                reminder.id,
+                                (token) => cancelFollowUp({ token, taskId: reminder.id }),
+                                'Reminder cancelled.',
+                              )
+                            }
+                            className="hover:bg-negative-soft hover:text-negative max-sm:h-10"
+                          >
+                            Cancel
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
 
-      <p className="text-xs text-muted">
-        Phone alarms are ordinary Android notifications: they can be delayed by battery saving,
-        and only ring if the app synced the reminder before it fell due. The WhatsApp message is
-        sent separately by the server — one arriving does not mean the other did.
-      </p>
+        {rescheduling ? (
+          <RescheduleReminderDialog
+            title={rescheduling.title}
+            dueAt={rescheduling.dueAt}
+            busy={busyId === rescheduling.id}
+            error={error}
+            onCancel={() => {
+              setRescheduling(null);
+              setError(null);
+            }}
+            onSave={(dueAtIso) => {
+              const target = rescheduling;
+
+              void act(
+                target.id,
+                (token) =>
+                  rescheduleFollowUp({
+                    token,
+                    taskId: target.id,
+                    dueAt: dueAtIso,
+                    // The dialog's datetime-local is read in the browser's zone, so the reminder
+                    // adopts it - same invariant as creation, and the list then shows the time
+                    // that was actually typed rather than converting it into the old zone.
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  }),
+                'Reminder moved.',
+              ).then(() => setRescheduling(null));
+            }}
+          />
+        ) : null}
+
+        <p className="text-meta text-fg-subtle">
+          Phone alarms are ordinary Android notifications: they can be delayed by battery saving,
+          and only ring if the app synced the reminder before it fell due. The WhatsApp message is
+          sent separately by the server — one arriving does not mean the other did.
+        </p>
+      </div>
     </div>
   );
 };

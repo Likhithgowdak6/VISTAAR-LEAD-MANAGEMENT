@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Callout } from '../../crm/tasks-calendar/Callout';
+import { Button } from '../../crm/ui/primitives';
 import { type ReminderPermission } from '../../lib/reminder-alarms';
 
 /**
@@ -76,10 +78,12 @@ const NotificationPermissionNotice = ({
   // "notifications are off" would read as a fault rather than as the nature of a web page.
   if (permission === 'unsupported' || lastSkip === 'unsupported-platform') {
     return (
-      <p className="rounded-xl border border-line bg-panel p-3 text-xs text-muted">
-        Phone alarms work in the Vistaar Android app. Here on the web you will still get the
-        WhatsApp reminder.
-      </p>
+      <Callout tone="neutral" icon="info">
+        <p className="text-fg-muted">
+          Phone alarms work in the Vistaar Android app. Here on the web you will still get the
+          WhatsApp reminder.
+        </p>
+      </Callout>
     );
   }
 
@@ -88,15 +92,16 @@ const NotificationPermissionNotice = ({
     // warning: everything looks healthy from inside the app, and the reminders just turn up late.
     if (exactAlarm === 'denied' || exactAlarm === 'prompt') {
       return (
-        <div role="alert" className="rounded-xl border border-line bg-panel p-3 text-xs">
-          <p className="font-semibold text-key">Reminders may ring late.</p>
-          <p className="mt-1 text-muted">
+        <Callout role="alert" tone="caution" icon="alarm">
+          <p className="font-medium text-fg">Reminders may ring late.</p>
+          <p className="mt-0.5 text-fg-muted">
             Alarms are on, but Android is allowed to delay them while the phone is idle — a
             reminder set for 2:20 can arrive several minutes afterwards. Allow{' '}
-            <strong>Alarms &amp; reminders</strong> and they will ring on the minute.
+            <strong className="font-medium text-fg">Alarms &amp; reminders</strong> and they will ring on the minute.
           </p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={openingSettings}
             onClick={() => {
               setOpeningSettings(true);
@@ -105,21 +110,21 @@ const NotificationPermissionNotice = ({
               // real one when they return, which is what updates this notice.
               void onRequestExactAlarm?.().finally(() => setOpeningSettings(false));
             }}
-            className="mt-2 rounded-lg bg-key px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-60"
+            className="mt-2.5 max-sm:h-10"
           >
             {openingSettings ? 'Opening…' : 'Allow exact alarms'}
-          </button>
-          <p className="mt-2 text-muted">
+          </Button>
+          <p className="mt-2 text-meta text-fg-muted">
             {armedCount > 0 ? `${armedCount} armed on this device. ` : ''}
             The WhatsApp reminder is unaffected — that one is sent by the server.
           </p>
-        </div>
+        </Callout>
       );
     }
 
     return (
-      <div role="status" className="rounded-xl border border-line bg-panel p-3 text-xs text-muted">
-        <p>
+      <Callout role="status" tone="positive" icon="bell">
+        <p className="text-fg">
           Phone alarms are on
           {exactAlarm === 'granted' ? ' and will ring on the minute' : ''}
           {armedCount > 0 ? ` — ${armedCount} armed on this device` : ''}.
@@ -135,15 +140,16 @@ const NotificationPermissionNotice = ({
             Android has no gentler way to allow a closed app to create an alarm.
         */}
         {!clockAlarmUnavailable && !clockAlarmBackgroundGranted && onRequestClockAlarmBackground ? (
-          <div className="mt-2 border-t border-line pt-2">
-            <p className="font-semibold text-key">Clock alarms need the app open right now.</p>
-            <p className="mt-1">
+          <div className="mt-2.5 border-t border-line pt-2.5">
+            <p className="font-medium text-fg">Clock alarms need the app open right now.</p>
+            <p className="mt-0.5 text-fg-muted">
               Android only lets a closed app add an alarm to your Clock if{' '}
-              <strong>Display over other apps</strong> is allowed for Vistaar. Turn it on and
+              <strong className="font-medium text-fg">Display over other apps</strong> is allowed for Vistaar. Turn it on and
               reminders reach your Clock app even when Vistaar has been closed for days.
             </p>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={openingOverlay}
               onClick={() => {
                 setOpeningOverlay(true);
@@ -151,20 +157,20 @@ const NotificationPermissionNotice = ({
                 // so the resume listener re-reads the real state when they come back.
                 void onRequestClockAlarmBackground().finally(() => setOpeningOverlay(false));
               }}
-              className="mt-2 rounded-lg bg-key px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-60"
+              className="mt-2.5 max-sm:h-10"
             >
               {openingOverlay ? 'Opening…' : 'Allow Clock alarms when closed'}
-            </button>
+            </Button>
           </div>
         ) : null}
 
         {clockAlarmUnavailable ? (
-          <p className="mt-1">
+          <p className="mt-1 text-fg-muted">
             This phone has no clock app that accepts alarms from other apps, so reminders arrive
             as notifications only.
           </p>
         ) : clockAlarmCount > 0 || clockAlarmsPending > 0 ? (
-          <p className="mt-1">
+          <p className="mt-1 text-fg-muted">
             {clockAlarmCount > 0
               ? `${clockAlarmCount} ${clockAlarmCount === 1 ? 'alarm is' : 'alarms are'} in your Clock app and will ring there. `
               : ''}
@@ -179,40 +185,42 @@ const NotificationPermissionNotice = ({
               : ''}
           </p>
         ) : null}
-      </div>
+      </Callout>
     );
   }
 
   if (permission === 'denied') {
     return (
-      <div role="alert" className="rounded-xl border border-line bg-panel p-3 text-xs">
-        <p className="font-semibold text-key">This phone will not ring for reminders.</p>
-        <p className="mt-1 text-muted">
+      <Callout role="alert" tone="caution" icon="alert">
+        <p className="font-medium text-fg">This phone will not ring for reminders.</p>
+        <p className="mt-0.5 text-fg-muted">
           Notifications are turned off for Vistaar. Android will not ask again from inside the
-          app — turn them back on in <strong>Settings → Apps → Vistaar Leads → Notifications</strong>,
+          app — turn them back on in{' '}
+          <strong className="font-medium text-fg">Settings → Apps → Vistaar Leads → Notifications</strong>,
           then reopen this screen.
         </p>
-        <p className="mt-1 text-muted">
+        <p className="mt-1 text-fg-muted">
           You will still get the WhatsApp reminder either way; that is sent by the server, not
           by this phone.
         </p>
-      </div>
+      </Callout>
     );
   }
 
   // 'prompt' - asking is still worth doing.
   return (
-    <div className="rounded-xl border border-line bg-panel p-3 text-xs">
-      <p className="text-muted">
+    <Callout tone="brand" icon="bell">
+      <p className="text-fg">
         Turn on notifications and this phone will ring for your reminders, as well as WhatsApp.
       </p>
       {justDenied ? (
-        <p role="alert" className="mt-1 text-key">
+        <p role="alert" className="mt-1 text-negative">
           Notifications were declined. You can change that in Android&apos;s app settings.
         </p>
       ) : null}
-      <button
-        type="button"
+      <Button
+        variant="primary"
+        size="sm"
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -220,11 +228,11 @@ const NotificationPermissionNotice = ({
             .then((result) => setJustDenied(result === 'denied'))
             .finally(() => setBusy(false));
         }}
-        className="mt-2 rounded-lg bg-key px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-60"
+        className="mt-2.5 max-sm:h-10"
       >
         {busy ? 'Asking…' : 'Enable notifications'}
-      </button>
-    </div>
+      </Button>
+    </Callout>
   );
 };
 

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { listConversations } from '../../api/endpoints';
 import { addHall, type Booking, BOOKING_STATUS, calendar, changeHold, depositInvoices, type DepositInvoice, formatEventTime, formatPaise, type Hall, holdSlot, publishQuote, shareUrl } from '../../api/venue';
 import { useAuth } from '../../auth/AuthContext';
@@ -7,12 +7,26 @@ import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { type Conversation } from '../../types';
 import InvoiceFormDialog from '../billing/InvoiceFormDialog';
 import { errorMessage } from '../types';
-import { alert, field, muted, panel, primary, secondary } from './styles';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import {
+  Button, EmptyState, ErrorState, Field, IconButton, Input, Pill, Select, Skeleton, Textarea, type Tone,
+} from '../../crm/ui/primitives';
+import { PAD, SELECT_TOUCH, StatusLine, TOUCH } from '../../crm/settings/parts';
 
 interface ChangeResult {
   message: string;
   day?: string;
 }
+
+/** Status is never colour alone: each tone sits beside the status word. */
+const STATUS_TONE: Record<Booking['status'], Tone> = {
+  held: 'caution',
+  awaiting_review: 'notice',
+  confirmed: 'positive',
+  expired: 'negative',
+  released: 'neutral',
+};
 
 function dateAfter(date: string, days: number) {
   const value = new Date(date + 'T12:00:00Z');
@@ -30,6 +44,7 @@ function HoldForm({ halls, hall, today, onSaved }: { halls: Hall[]; hall: string
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const attempt = useRef({ body: '', id: '' });
+  const ids = { search: useId(), lead: useId(), hall: useId(), start: useId(), end: useId(), hours: useId() };
 
   async function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,32 +87,46 @@ function HoldForm({ halls, hall, today, onSaved }: { halls: Hall[]; hall: string
     }
   }
 
-  return <div className="space-y-3 pt-3">
+  return <div className={cx('space-y-4 border-b border-line bg-surface-sunken/50 py-4', PAD)}>
     <form onSubmit={find} className="flex flex-wrap items-end gap-2">
-      <label className="min-w-36 flex-1 text-sm">Find a lead
-        <input className={field} value={search} onChange={(event) => setSearch(event.target.value)}
-          maxLength={100} placeholder="Lead name or ID" />
-      </label>
-      <button className={secondary} disabled={searching || busy}>{searching ? 'Finding…' : 'Find leads'}</button>
-    </form>
-    {lookedUp && !leads.length && <p className={muted}>No leads found. Create a lead in the CRM before placing a hold.</p>}
-    <form className="space-y-3" onSubmit={submit}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="text-sm">Lead<select className={field} value={selected} required
-          onChange={(event) => setSelected(event.target.value)}>
-          <option value="">Choose a lead</option>
-          {leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.displayName || lead.leadId || 'Unnamed lead'}
-            {lead.displayName && lead.leadId ? ' · ' + lead.leadId : ''}</option>)}
-        </select></label>
-        <label className="text-sm">Hall<select className={field} name="hallId" defaultValue={hall || halls[0]?.id} required>
-          {halls.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select></label>
-        <label className="text-sm">Event starts<input className={field} name="start" type="datetime-local" min={today + 'T00:00'} required /></label>
-        <label className="text-sm">Event ends<input className={field} name="end" type="datetime-local" min={today + 'T00:00'} required /></label>
-        <label className="text-sm">Hold for (hours)<input className={field} name="holdHours" type="number" min={1} max={168} defaultValue={24} required /></label>
+      <div className="min-w-44 flex-1">
+        <Field label="Find a lead" htmlFor={ids.search}>
+          <Input id={ids.search} icon="search" value={search} onChange={(event) => setSearch(event.target.value)}
+            maxLength={100} placeholder="Lead name or ID" className="max-sm:[&_input]:h-10" />
+        </Field>
       </div>
-      {error && <p className={alert} role="alert">{error}</p>}
-      <button className={primary} disabled={busy || searching || !selected}>{busy ? 'Saving…' : 'Place hold'}</button>
+      <Button type="submit" loading={searching} disabled={busy} className={TOUCH}>{searching ? 'Finding…' : 'Find leads'}</Button>
+    </form>
+    {lookedUp && !leads.length && <p className="text-dense text-fg-muted">No leads found. Create a lead in the CRM before placing a hold.</p>}
+    <form className="space-y-4" onSubmit={submit}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Lead" htmlFor={ids.lead}>
+          <Select id={ids.lead} value={selected} required className={SELECT_TOUCH}
+            onChange={(event) => setSelected(event.target.value)}>
+            <option value="">Choose a lead</option>
+            {leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.displayName || lead.leadId || 'Unnamed lead'}
+              {lead.displayName && lead.leadId ? ' · ' + lead.leadId : ''}</option>)}
+          </Select>
+        </Field>
+        <Field label="Hall" htmlFor={ids.hall}>
+          <Select id={ids.hall} name="hallId" defaultValue={hall || halls[0]?.id} required className={SELECT_TOUCH}>
+            {halls.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Event starts" htmlFor={ids.start}>
+          <Input id={ids.start} name="start" type="datetime-local" min={today + 'T00:00'} required className={cx('tnum', TOUCH)} />
+        </Field>
+        <Field label="Event ends" htmlFor={ids.end}>
+          <Input id={ids.end} name="end" type="datetime-local" min={today + 'T00:00'} required className={cx('tnum', TOUCH)} />
+        </Field>
+        <Field label="Hold for (hours)" htmlFor={ids.hours}>
+          <Input id={ids.hours} name="holdHours" type="number" min={1} max={168} defaultValue={24} required className={cx('tnum', TOUCH)} />
+        </Field>
+      </div>
+      {error && <StatusLine tone="negative" role="alert">{error}</StatusLine>}
+      <Button type="submit" variant="primary" icon="lock" loading={busy} disabled={searching || !selected} className={TOUCH}>
+        {busy ? 'Saving…' : 'Place hold'}
+      </Button>
     </form>
   </div>;
 }
@@ -111,6 +140,7 @@ function QuoteForm({ booking, onSaved }: { booking: Booking; onSaved: (result: C
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const ids = { invoice: useId(), title: useId(), details: useId(), terms: useId(), total: useId() };
 
   useEffect(() => {
     let active = true;
@@ -140,25 +170,37 @@ function QuoteForm({ booking, onSaved }: { booking: Booking; onSaved: (result: C
     }
   }
 
-  return <><form onSubmit={submit} className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-    <p className={muted}>Use an issued invoice in Billing for the deposit only. The invoice must be linked to this lead.</p>
-    <label className="block text-sm">Deposit invoice
-      <select className={field} name="invoiceId" required disabled={loading} value={invoiceId}
-        onChange={(event) => setInvoiceId(event.target.value)}>
-        <option value="">{loading ? 'Loading invoices…' : 'Choose an invoice'}</option>
-        {eligible.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {formatPaise(invoice.totalPaise)} · {invoice.status}</option>)}
-      </select>
-    </label>
-    <div className="flex flex-wrap items-start gap-2">
-      <button className={secondary} type="button" onClick={() => setCreatingInvoice(true)}>Create deposit invoice</button>
-      <button className={secondary} type="button" onClick={() => { setLoading(true); setError(''); setRevision(revision + 1); }}>Refresh invoices</button>
+  return <><form onSubmit={submit} className="mt-1 space-y-4 rounded-card border border-line bg-surface-sunken/50 p-3 sm:p-4">
+    <p className="text-dense text-fg-muted">Use an issued invoice in Billing for the deposit only. The invoice must be linked to this lead.</p>
+    <div className="grid gap-2">
+      <Field label="Deposit invoice" htmlFor={ids.invoice}>
+        <Select id={ids.invoice} name="invoiceId" required disabled={loading} value={invoiceId} className={SELECT_TOUCH}
+          onChange={(event) => setInvoiceId(event.target.value)}>
+          <option value="">{loading ? 'Loading invoices…' : 'Choose an invoice'}</option>
+          {eligible.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {formatPaise(invoice.totalPaise)} · {invoice.status}</option>)}
+        </Select>
+      </Field>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button size="sm" icon="receipt" onClick={() => setCreatingInvoice(true)} className={TOUCH}>Create deposit invoice</Button>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={() => { setLoading(true); setError(''); setRevision(revision + 1); }} className={TOUCH}>Refresh invoices</Button>
+      </div>
     </div>
-    <label className="block text-sm">Quote title<input className={field} name="title" minLength={2} maxLength={120} required /></label>
-    <label className="block text-sm">Services and inclusions<textarea className={field} name="details" rows={3} maxLength={4000} required /></label>
-    <label className="block text-sm">Terms (optional)<textarea className={field} name="terms" rows={2} maxLength={2500} /></label>
-    <label className="block text-sm">Total quote (₹)<input className={field} name="total" type="number" step="0.01" min="0.01" max="999999999.99" required /></label>
-    {error && <p className={alert} role="alert">{error}</p>}
-    <button className={primary} disabled={loading || busy || !invoiceId}>{busy ? 'Publishing…' : 'Publish private quote'}</button>
+    <Field label="Quote title" htmlFor={ids.title}>
+      <Input id={ids.title} name="title" minLength={2} maxLength={120} required className={TOUCH} />
+    </Field>
+    <Field label="Services and inclusions" htmlFor={ids.details}>
+      <Textarea id={ids.details} name="details" rows={3} maxLength={4000} required />
+    </Field>
+    <Field label="Terms (optional)" htmlFor={ids.terms}>
+      <Textarea id={ids.terms} name="terms" rows={2} maxLength={2500} />
+    </Field>
+    <Field label="Total quote (₹)" htmlFor={ids.total}>
+      <Input id={ids.total} name="total" type="number" step="0.01" min="0.01" max="999999999.99" required className={cx('tnum max-w-56', TOUCH)} />
+    </Field>
+    {error && <StatusLine tone="negative" role="alert">{error}</StatusLine>}
+    <Button type="submit" variant="primary" icon="send" loading={busy} disabled={loading || !invoiceId} className={TOUCH}>
+      {busy ? 'Publishing…' : 'Publish private quote'}
+    </Button>
   </form>
     {creatingInvoice && <InvoiceFormDialog
       venueLead={{ id: booking.conversationId, contactId: booking.contactId, name: booking.leadName ?? 'Lead' }}
@@ -181,6 +223,7 @@ function BookingRow({ booking, zone, canManage, quotesAllowed = true, onSaved }:
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const linkId = useId();
   const { quote } = booking;
   const canChange = canManage && ['held', 'awaiting_review', 'expired'].includes(booking.status);
   const canConfirm = Boolean(quote?.acceptedAt && quote.depositPaidPaise >= quote.depositPaise);
@@ -199,39 +242,70 @@ function BookingRow({ booking, zone, canManage, quotesAllowed = true, onSaved }:
     }
   }
 
-  return <li className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="font-semibold">{booking.hallName} · {booking.leadName || 'Lead'}</h3>
-        <p className={muted}>{formatEventTime(booking.startAt, zone)} – {formatEventTime(booking.endAt, zone)}</p></div>
-      <span className="rounded bg-slate-100 px-2 py-1 text-xs font-medium dark:bg-slate-800">{BOOKING_STATUS[booking.status]}</span>
+  const hasActions = (canManage && quotesAllowed && booking.status === 'held' && !quote) || canChange;
+
+  return <li className={cx('space-y-2.5 py-3.5', PAD)}>
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+      <div className="min-w-0 flex-1">
+        <h3 className="text-dense font-medium text-fg">{booking.hallName} · {booking.leadName || 'Lead'}</h3>
+        <p className="tnum mt-0.5 text-meta text-fg-muted">{formatEventTime(booking.startAt, zone)} – {formatEventTime(booking.endAt, zone)}</p>
+      </div>
+      <Pill tone={STATUS_TONE[booking.status] ?? 'neutral'}>{BOOKING_STATUS[booking.status]}</Pill>
     </div>
-    {booking.status === 'held' && <p className={muted}>Hold ends {formatEventTime(booking.holdUntil, zone)}</p>}
-    {quote && <div className="space-y-1">
-      <p className="text-sm"><strong>{quote.title}</strong> · {quote.acceptedAt ? 'Accepted' : 'Awaiting acceptance'} · {formatPaise(quote.totalPaise)}</p>
-      <p className={muted}>Deposit {formatPaise(quote.depositPaidPaise)} of {formatPaise(quote.depositPaise)} recorded
+    {booking.status === 'held' && (
+      <p className="tnum flex items-center gap-1.5 text-meta text-fg-muted">
+        <Icon name="clock" size={13} className="shrink-0 text-fg-subtle" />
+        Hold ends {formatEventTime(booking.holdUntil, zone)}
+      </p>
+    )}
+    {quote && <div className="space-y-1.5 rounded-card border border-line px-3 py-2.5">
+      <p className="text-dense text-fg"><strong className="font-medium">{quote.title}</strong> · {quote.acceptedAt ? 'Accepted' : 'Awaiting acceptance'} · <span className="tnum">{formatPaise(quote.totalPaise)}</span></p>
+      <p className="tnum text-meta text-fg-muted">Deposit {formatPaise(quote.depositPaidPaise)} of {formatPaise(quote.depositPaise)} recorded
         {quote.invoiceNumber ? ' · Invoice ' + quote.invoiceNumber : ''}
         {quote.paymentPending ? ' · Awaiting provider verification' : ''}</p>
-      {quote.linkState && <p className={muted}>Checkout {quote.linkState}. Manage or reconcile it in Billing.</p>}
-      {!!quote.shareToken && <label className="block text-sm">Private quote link
-        <input className={field} readOnly value={shareUrl('/quote#' + quote.shareToken)} onFocus={(event) => event.currentTarget.select()} />
-      </label>}
+      {quote.linkState && <p className="text-meta text-fg-muted">Checkout {quote.linkState}. Manage or reconcile it in Billing.</p>}
+      {!!quote.shareToken && <div className="pt-1">
+        <Field label="Private quote link" htmlFor={linkId}>
+          <Input id={linkId} readOnly value={shareUrl('/quote#' + quote.shareToken)} onFocus={(event) => event.currentTarget.select()}
+            className={cx('font-code', TOUCH)} />
+        </Field>
+      </div>}
     </div>}
-    <div className="flex flex-wrap gap-2">
-      {canManage && quotesAllowed && booking.status === 'held' && !quote && <button className={secondary} type="button"
-        onClick={() => setQuoteOpen(!quoteOpen)} aria-expanded={quoteOpen}>Prepare quote</button>}
-      {canChange && quote && <button className={primary} type="button" disabled={pending || !canConfirm}
-        onClick={() => void change('confirm')}>Approve and confirm</button>}
-      {canChange && <button className={secondary} type="button" disabled={pending}
-        onClick={() => setReleaseOpen(!releaseOpen)}>Release hold</button>}
-    </div>
-    {releaseOpen && <div className="flex flex-wrap items-center gap-2">
-      <span className={muted}>Make this slot available to other leads?</span>
-      <button type="button" className={primary} disabled={pending} onClick={() => void change('release')}>Release this slot</button>
-      <button type="button" className={secondary} onClick={() => setReleaseOpen(false)}>Keep hold</button>
+    {hasActions && <div className="flex flex-wrap gap-2">
+      {canManage && quotesAllowed && booking.status === 'held' && !quote && <Button size="sm" icon="note" className={TOUCH}
+        onClick={() => setQuoteOpen(!quoteOpen)} aria-expanded={quoteOpen}>Prepare quote</Button>}
+      {canChange && quote && <Button size="sm" variant="primary" icon="check" disabled={pending || !canConfirm} className={TOUCH}
+        onClick={() => void change('confirm')}>Approve and confirm</Button>}
+      {canChange && <Button size="sm" variant="ghost" disabled={pending} className={TOUCH}
+        onClick={() => setReleaseOpen(!releaseOpen)}>Release hold</Button>}
     </div>}
-    {error && <p role="alert" className={alert}>{error}</p>}
+    {releaseOpen && <div className="flex flex-wrap items-center gap-2 rounded-card bg-caution-soft px-3 py-2.5">
+      <Icon name="alert" size={15} className="shrink-0 text-caution" />
+      <span className="min-w-0 flex-1 text-dense text-fg">Make this slot available to other leads?</span>
+      <Button size="sm" variant="danger" loading={pending} onClick={() => void change('release')} className={TOUCH}>Release this slot</Button>
+      <Button size="sm" onClick={() => setReleaseOpen(false)} className={TOUCH}>Keep hold</Button>
+    </div>}
+    {error && <StatusLine tone="negative" role="alert">{error}</StatusLine>}
     {quoteOpen && quotesAllowed && !quote && <QuoteForm booking={booking} onSaved={onSaved} />}
   </li>;
+}
+
+/** Placeholder rows shaped like bookings while the calendar loads. */
+function BookingSkeleton() {
+  return (
+    <div role="status" className="divide-y divide-line">
+      <span className="sr-only">Loading calendar…</span>
+      {[0, 1, 2].map((index) => (
+        <div key={index} className={cx('flex items-start justify-between gap-3 py-3.5', PAD)} style={{ opacity: 1 - index * 0.2 }}>
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-48 rounded" />
+            <Skeleton className="h-2.5 w-64 max-w-full rounded" />
+          </div>
+          <Skeleton className="h-5 w-16 rounded-[5px]" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function VenueCalendar() {
@@ -253,6 +327,7 @@ export default function VenueCalendar() {
   const [loadError, setLoadError] = useState('');
   const [hallError, setHallError] = useState('');
   const [notice, setNotice] = useState('');
+  const ids = { day: useId(), range: useId(), hall: useId(), hallName: useId() };
 
   useEffect(() => {
     let active = true;
@@ -295,47 +370,85 @@ export default function VenueCalendar() {
     }
   }
 
-  return <section className={panel} aria-labelledby="venue-calendar-heading">
-    <h2 id="venue-calendar-heading" className="text-lg font-semibold">Venue bookings</h2>
-    {data && <p className={muted}>Calendar time zone · {data.timeZone}</p>}
-    {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}
-    {loadError && <p role="alert" className={alert}>{loadError}</p>}
-    {canAddHall && <details>
-      <summary className="cursor-pointer text-sm font-semibold">Add a hall</summary>
-      <form className="flex flex-wrap items-end gap-2 pt-2" onSubmit={create}>
-        <label className="flex-1 text-sm">Hall name<input name="name" className={field} minLength={2} maxLength={80} required /></label>
-        <button className={secondary} disabled={creating}>Add hall</button>
-      </form>
-      {hallError && <p role="alert" className={alert}>{hallError}</p>}
-    </details>}
-    {canManage && !!data?.halls.length && <div>
-      <button type="button" className={primary} onClick={() => setHolding(!holding)} aria-expanded={holding}>
-        {holding ? 'Close hold form' : 'Place a hold'}
-      </button>
-      {holding && <HoldForm halls={data.halls} hall={hall} today={data.today} onSaved={saved} />}
+  const hasHalls = !!data?.halls.length;
+
+  return <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]" aria-labelledby="venue-calendar-heading">
+    <header className={cx('flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-line py-3.5', PAD)}>
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 id="venue-calendar-heading" className="text-body font-semibold text-fg">Venue bookings</h2>
+        {data && <p className="mt-0.5 text-dense text-fg-muted">Calendar time zone · {data.timeZone}</p>}
+      </div>
+      {canManage && hasHalls && (
+        <Button variant={holding ? 'secondary' : 'primary'} icon={holding ? 'x' : 'lock'} onClick={() => setHolding(!holding)}
+          aria-expanded={holding} className={TOUCH}>
+          {holding ? 'Close hold form' : 'Place a hold'}
+        </Button>
+      )}
+    </header>
+
+    {canManage && hasHalls && holding && data && <HoldForm halls={data.halls} hall={hall} today={data.today} onSaved={saved} />}
+
+    {(notice || loadError) && <div className={cx('space-y-2 border-b border-line py-3', PAD)}>
+      {notice && <StatusLine tone="positive" role="status">{notice}</StatusLine>}
+      {loadError && <ErrorState message={loadError} />}
     </div>}
-    {!!data?.halls.length && <div className="flex flex-wrap items-end gap-2">
-      <label className="text-sm">Starting date<input className={field} type="date" value={day || data.startDate}
-        onChange={(event) => pick(event.target.value)} /></label>
-      <label className="text-sm">Range<select className={field} value={days} onChange={(event) => {
-        setDays(Number(event.target.value)); setSkip(0); setLoading(true);
-      }}><option value={1}>Day</option><option value={7}>Week</option><option value={31}>31 days</option></select></label>
-      <label className="text-sm">Hall<select className={field} value={hall} onChange={(event) => {
-        setHall(event.target.value); setSkip(0); setLoading(true);
-      }}><option value="">All halls</option>{data.halls.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-      <button type="button" className={secondary} onClick={() => pick(dateAfter(data.startDate, -days))} aria-label="Previous date range">‹</button>
-      <button type="button" className={secondary} onClick={() => pick(data.today)}>Today</button>
-      <button type="button" className={secondary} onClick={() => pick(dateAfter(data.startDate, days))} aria-label="Next date range">›</button>
-      <button type="button" className={secondary} onClick={() => pick(data.startDate)}>Refresh</button>
+
+    {hasHalls && data && <div className={cx('flex flex-wrap items-end gap-2 border-b border-line py-3', PAD)}>
+      <Field label="Starting date" htmlFor={ids.day}>
+        <Input id={ids.day} type="date" value={day || data.startDate} onChange={(event) => pick(event.target.value)}
+          className={cx('tnum w-40', TOUCH)} />
+      </Field>
+      <Field label="Range" htmlFor={ids.range}>
+        <Select id={ids.range} value={days} className={cx('w-28', SELECT_TOUCH)} onChange={(event) => {
+          setDays(Number(event.target.value)); setSkip(0); setLoading(true);
+        }}><option value={1}>Day</option><option value={7}>Week</option><option value={31}>31 days</option></Select>
+      </Field>
+      <Field label="Hall" htmlFor={ids.hall}>
+        <Select id={ids.hall} value={hall} className={cx('w-40', SELECT_TOUCH)} onChange={(event) => {
+          setHall(event.target.value); setSkip(0); setLoading(true);
+        }}><option value="">All halls</option>{data.halls.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</Select>
+      </Field>
+      <div className="flex items-center gap-1">
+        <IconButton icon="chevronLeft" variant="secondary" label="Previous date range" className="max-sm:h-10 max-sm:w-10"
+          onClick={() => pick(dateAfter(data.startDate, -days))} />
+        <Button onClick={() => pick(data.today)} className={TOUCH}>Today</Button>
+        <IconButton icon="chevronRight" variant="secondary" label="Next date range" className="max-sm:h-10 max-sm:w-10"
+          onClick={() => pick(dateAfter(data.startDate, days))} />
+      </div>
+      <Button variant="ghost" icon="refresh" onClick={() => pick(data.startDate)} className={TOUCH}>Refresh</Button>
     </div>}
-    {loading && <p className={muted} role="status">Loading calendar…</p>}
-    {!loading && !loadError && data && (!data.halls.length ? <p className={muted}>Add your first hall to start taking bookings.</p>
-      : !data.bookings.length ? <p className={muted}>No bookings or holds for the selected dates.</p>
-        : <ul className="space-y-2">{data.bookings.map((booking) =>
+
+    {loading && <BookingSkeleton />}
+    {!loading && !loadError && data && (!data.halls.length
+      ? <EmptyState compact icon="building" title="No halls yet" body="Add your first hall to start taking bookings." />
+      : !data.bookings.length
+        ? <EmptyState compact icon="calendar" title="Nothing booked" body="No bookings or holds for the selected dates." />
+        : <ul className="divide-y divide-line">{data.bookings.map((booking) =>
           <BookingRow quotesAllowed={quotesAllowed} key={booking.id} booking={booking} zone={data.timeZone} canManage={canManage} onSaved={saved} />)}</ul>)}
-    {!loading && !loadError && (skip > 0 || data?.hasMore) && <div className="flex gap-2">
-      <button type="button" className={secondary} disabled={!skip} onClick={() => { setSkip(skip - 50); setLoading(true); }}>Previous bookings</button>
-      <button type="button" className={secondary} disabled={!data?.hasMore} onClick={() => { setSkip(skip + 50); setLoading(true); }}>More bookings</button>
+
+    {!loading && !loadError && (skip > 0 || data?.hasMore) && <div className={cx('flex flex-wrap justify-end gap-2 border-t border-line py-3', PAD)}>
+      <Button size="sm" icon="chevronLeft" disabled={!skip} onClick={() => { setSkip(skip - 50); setLoading(true); }} className={TOUCH}>Previous bookings</Button>
+      <Button size="sm" iconRight="chevronRight" disabled={!data?.hasMore} onClick={() => { setSkip(skip + 50); setLoading(true); }} className={TOUCH}>More bookings</Button>
     </div>}
+
+    {canAddHall && <details className="group/hall border-t border-line">
+      <summary className={cx('flex min-h-11 cursor-pointer list-none items-center gap-2 py-2.5 text-dense font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg',
+        '[&::-webkit-details-marker]:hidden', PAD)}>
+        <Icon name="plus" size={15} className="shrink-0" />
+        Add a hall
+        <Icon name="chevronDown" size={15} className="ml-auto shrink-0 text-fg-subtle transition-transform duration-200 group-open/hall:rotate-180" />
+      </summary>
+      <div className={cx('space-y-2 pb-4 pt-1', PAD)}>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={create}>
+          <div className="min-w-44 flex-1">
+            <Field label="Hall name" htmlFor={ids.hallName}>
+              <Input id={ids.hallName} name="name" minLength={2} maxLength={80} required className={TOUCH} />
+            </Field>
+          </div>
+          <Button type="submit" loading={creating} className={TOUCH}>Add hall</Button>
+        </form>
+        {hallError && <StatusLine tone="negative" role="alert">{hallError}</StatusLine>}
+      </div>
+    </details>}
   </section>;
 }

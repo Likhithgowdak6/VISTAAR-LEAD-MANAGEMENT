@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+
+import { Button, Dialog, Field, Input } from '../../crm/ui/primitives';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 
 /**
@@ -6,7 +8,9 @@ import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
  *
  * Replaces a `window.prompt`, which could not be validated before it closed, could not show an
  * API error, and gave a screen reader nothing to work with. Same modal shape as the rest of
- * this app - overlay, labelled `role="dialog"`, confirm on the right.
+ * this app - the workspace Dialog, labelled `role="dialog"`, confirm on the right. Escape and
+ * the backdrop dismiss it like Cancel does, and like Cancel they are ignored while a save is in
+ * flight.
  *
  * TIMEZONE: the `datetime-local` value is read in the BROWSER's zone, which is the zone the
  * person choosing it is standing in, and converted to an absolute instant with `toISOString()`
@@ -25,6 +29,8 @@ interface Props {
 }
 
 /** ISO instant -> the `YYYY-MM-DDTHH:mm` a datetime-local input wants, in local time. */
+// Exported beside the component because callers and tests import it from here.
+// eslint-disable-next-line react-refresh/only-export-components
 export const toLocalInputValue = (iso: string): string => {
   const date = new Date(iso);
 
@@ -44,6 +50,7 @@ const RescheduleReminderDialog = ({ title, dueAt, busy, error, onCancel, onSave 
   useMobileBackLayer({ active: true, onBack: onCancel });
   const [value, setValue] = useState(() => toLocalInputValue(dueAt));
   const [localError, setLocalError] = useState<string | null>(null);
+  const formId = useId();
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -71,23 +78,37 @@ const RescheduleReminderDialog = ({ title, dueAt, busy, error, onCancel, onSave 
   };
 
   return (
-    <div
-      role="dialog"
-      aria-label={`Reschedule ${title}`}
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-ink/70 p-4"
+    <Dialog
+      open
+      onClose={() => {
+        if (!busy) {
+          onCancel();
+        }
+      }}
+      title={`Reschedule ${title}`}
+      width={420}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={busy} className="max-sm:h-10">
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={busy}
+            loading={busy}
+            className="max-sm:h-10"
+          >
+            {busy ? 'Saving…' : 'Save'}
+          </Button>
+        </>
+      }
     >
-      <form
-        onSubmit={submit}
-        data-mobile-sheet
-        className="w-full max-w-sm rounded-2xl border border-line bg-panel p-6"
-      >
-        <h3 className="text-base font-semibold text-bone">Reschedule</h3>
-        <p className="mt-1 truncate text-sm text-muted">{title}</p>
-
-        <label className="mt-4 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted">New time</span>
-          <input
+      <form id={formId} onSubmit={submit}>
+        <Field label="New time" htmlFor={`${formId}-due`} error={localError ?? error}>
+          <Input
+            id={`${formId}-due`}
             type="datetime-local"
             aria-label="New reminder time"
             value={value}
@@ -95,35 +116,12 @@ const RescheduleReminderDialog = ({ title, dueAt, busy, error, onCancel, onSave 
               setValue(event.target.value);
               setLocalError(null);
             }}
-            className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-bone"
+            aria-invalid={Boolean(localError ?? error) || undefined}
+            className="max-sm:h-10"
           />
-        </label>
-
-        {(localError ?? error) ? (
-          <p role="alert" className="mt-2 text-xs text-key">
-            {localError ?? error}
-          </p>
-        ) : null}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-bone disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-key px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-60"
-          >
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-        </div>
+        </Field>
       </form>
-    </div>
+    </Dialog>
   );
 };
 

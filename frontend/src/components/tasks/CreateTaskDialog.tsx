@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useState } from 'react';
 
 import { createPersonalReminder } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Dialog, Field, Input } from '../../crm/ui/primitives';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { type AuthValue, errorMessage } from '../types';
 
@@ -40,6 +41,7 @@ const CreateTaskDialog = ({ onClose, onCreated }: Props) => {
   const [dueAt, setDueAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formId = useId();
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -91,29 +93,35 @@ const CreateTaskDialog = ({ onClose, onCreated }: Props) => {
     }
   };
 
-  return createPortal(
-    <div
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-20 flex items-center justify-center bg-ink/70 p-4"
-      onClick={onClose}
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="New task"
+      description="A personal reminder for you. To add one against a customer, open their lead."
+      width={440}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy} className="max-sm:h-10">
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={busy}
+            loading={busy}
+            className="max-sm:h-10"
+          >
+            {busy ? 'Adding…' : 'Add task'}
+          </Button>
+        </>
+      }
     >
-      <form
-        onSubmit={submit}
-        role="dialog"
-        aria-modal="true"
-        aria-label="New task"
-        data-mobile-sheet
-        onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-line bg-panel p-6"
-      >
-        <h3 className="text-base font-semibold text-bone">New task</h3>
-        <p className="mt-1 text-xs text-muted">
-          A personal reminder for you. To add one against a customer, open their lead.
-        </p>
-
-        <label className="mt-4 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Title</span>
-          <input
+      <form id={formId} onSubmit={submit} className="grid gap-4">
+        <Field label="Title" htmlFor={`${formId}-title`}>
+          <Input
+            id={`${formId}-title`}
             type="text"
             aria-label="Task title"
             value={title}
@@ -123,13 +131,13 @@ const CreateTaskDialog = ({ onClose, onCreated }: Props) => {
             }}
             maxLength={200}
             placeholder="What needs doing?"
-            className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-bone"
+            className="max-sm:h-10"
           />
-        </label>
+        </Field>
 
-        <label className="mt-3 block">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted">When</span>
-          <input
+        <Field label="When" htmlFor={`${formId}-due`}>
+          <Input
+            id={`${formId}-due`}
             type="datetime-local"
             aria-label="Task due time"
             value={dueAt}
@@ -137,36 +145,18 @@ const CreateTaskDialog = ({ onClose, onCreated }: Props) => {
               setDueAt(event.target.value);
               setError(null);
             }}
-            className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-bone"
+            className="max-sm:h-10"
           />
-        </label>
+        </Field>
 
         {error ? (
-          <p role="alert" className="mt-2 text-xs text-key">
+          <p role="alert" className="flex items-center gap-1.5 text-meta text-negative">
+            <Icon name="alertCircle" size={13} />
             {error}
           </p>
         ) : null}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-bone disabled:opacity-60"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-key px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-60"
-          >
-            {busy ? 'Adding…' : 'Add task'}
-          </button>
-        </div>
       </form>
-    </div>,
-    document.body,
+    </Dialog>
   );
 };
 

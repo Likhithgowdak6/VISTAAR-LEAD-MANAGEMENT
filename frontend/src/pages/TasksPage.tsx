@@ -7,8 +7,6 @@ import {
   rescheduleFollowUp,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import EmptyState from '../components/EmptyState';
-import Spinner from '../components/Spinner';
 import RescheduleReminderDialog from '../components/reminders/RescheduleReminderDialog';
 import CreateTaskDialog from '../components/tasks/CreateTaskDialog';
 import TaskCard from '../components/tasks/TaskCard';
@@ -20,6 +18,10 @@ import {
   type TaskScope,
   type TaskStatusFilter,
 } from '../components/types';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, EmptyState, ErrorState, Input, Skeleton } from '../crm/ui/primitives';
+import { useIsMobileViewport } from '../hooks/useMobileBackLayer';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { groupTasks } from '../lib/task-grouping';
 
@@ -42,10 +44,10 @@ const PAGE_SIZE = 25;
 /** The chips, in the order the reference layout shows them. */
 const CHIPS: readonly { value: TaskStatusFilter; label: string; dot: string; count: keyof TaskCounts }[] =
   [
-    { value: 'pending', label: 'Pending', dot: 'bg-key', count: 'pending' },
-    { value: 'late', label: 'Late', dot: 'bg-danger', count: 'overdue' },
-    { value: 'completed', label: 'Done', dot: 'bg-emerald-400', count: 'completed' },
-    { value: 'cancelled', label: 'Cancelled', dot: 'bg-muted', count: 'cancelled' },
+    { value: 'pending', label: 'Pending', dot: 'bg-brand', count: 'pending' },
+    { value: 'late', label: 'Late', dot: 'bg-negative', count: 'overdue' },
+    { value: 'completed', label: 'Done', dot: 'bg-positive', count: 'completed' },
+    { value: 'cancelled', label: 'Cancelled', dot: 'bg-fg-subtle', count: 'cancelled' },
   ];
 
 const EMPTY_COUNTS: TaskCounts = {
@@ -76,6 +78,8 @@ const TasksPage = ({ onOpenTask }: Props) => {
    * because `scope` travels in a query string and anyone can type one.
    */
   const canSeeTeam = hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL);
+  /** Below the shell's own breakpoint the create button floats above the bottom bar. */
+  const mobile = useIsMobileViewport();
 
   const [scope, setScope] = useState<TaskScope>('mine');
   const [status, setStatus] = useState<TaskStatusFilter | null>(null);
@@ -219,10 +223,13 @@ const TasksPage = ({ onOpenTask }: Props) => {
 
   if (!canManage) {
     return (
-      <EmptyState
-        title="Tasks are not available for your role"
-        description="Ask an administrator for task management access."
-      />
+      <div className="px-4 py-5 sm:px-6 lg:px-8">
+        <EmptyState
+          icon="lock"
+          title="Tasks are not available for your role"
+          body="Ask an administrator for task management access."
+        />
+      </div>
     );
   }
 
@@ -238,14 +245,14 @@ const TasksPage = ({ onOpenTask }: Props) => {
     setPage(0);
   };
 
-  const section = (label: string, tasks: TaskListItem[], tone: 'danger' | 'bone') =>
+  const section = (label: string, tasks: TaskListItem[], tone: 'negative' | 'neutral') =>
     tasks.length === 0 ? null : (
-      <section className="space-y-2">
-        <h2 className="flex items-baseline gap-2 text-xs font-semibold uppercase tracking-[0.12em]">
-          <span className={tone === 'danger' ? 'text-danger' : 'text-bone-dim'}>{label}</span>
-          <span className="text-muted">{tasks.length}</span>
+      <section className="border-t border-line first:border-t-0">
+        <h2 className="flex h-9 items-center gap-2 bg-surface-sunken px-4 text-meta font-semibold">
+          <span className={tone === 'negative' ? 'text-negative' : 'text-fg-muted'}>{label}</span>
+          <span className="tnum font-normal text-fg-subtle">{tasks.length}</span>
         </h2>
-        <ul className="space-y-2">
+        <ul className="divide-y divide-line border-t border-line">
           {tasks.map((task) => (
             <TaskCard
               key={task.id}
@@ -262,140 +269,163 @@ const TasksPage = ({ onOpenTask }: Props) => {
       </section>
     );
 
+  const firstLoad = loading && items.length === 0;
+
   return (
-    <div className="relative mx-auto max-w-2xl space-y-4 p-4">
-      <div>
-        <h1 className="text-2xl font-bold text-bone">Tasks</h1>
-        {/* The total across every status, so the headline does not change meaning when a chip
-            narrows the list below it. */}
-        <p className="mt-0.5 text-sm text-muted">
-          {counts.total} {counts.total === 1 ? 'task' : 'tasks'}
-        </p>
+    <div className="relative mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+      <header className="flex min-h-8 items-center gap-3">
+        <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
+          Tasks
+          {/* The total across every status, so the headline does not change meaning when a chip
+              narrows the list below it. */}
+          {!firstLoad ? (
+            <span className="tnum text-dense font-normal text-fg-subtle">
+              {counts.total} {counts.total === 1 ? 'task' : 'tasks'}
+            </span>
+          ) : null}
+        </h1>
+        {!mobile ? (
+          <Button variant="primary" size="sm" icon="plus" onClick={() => setCreating(true)} className="ml-auto">
+            New task
+          </Button>
+        ) : null}
+      </header>
+
+      <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Mine / Team. Only rendered when the permission allows it - see canSeeTeam. */}
+          <div
+            role="group"
+            aria-label="Whose tasks"
+            className="inline-flex rounded-[7px] bg-surface-sunken p-0.5 ring-1 ring-inset ring-line"
+          >
+            {(canSeeTeam ? (['mine', 'team'] as const) : (['mine'] as const)).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => selectScope(value)}
+                aria-pressed={scope === value}
+                className={cx(
+                  'h-9 rounded-[5px] px-3 text-dense font-medium transition-[background-color,color,box-shadow] duration-150 sm:h-7',
+                  scope === value
+                    ? 'bg-surface text-fg shadow-[var(--shadow-1),0_0_0_1px_var(--line)]'
+                    : 'text-fg-muted hover:text-fg',
+                )}
+              >
+                {value === 'mine' ? 'Mine' : 'Team'}
+              </button>
+            ))}
+          </div>
+
+          <span aria-hidden="true" className="mx-0.5 hidden h-5 w-px bg-line sm:block" />
+
+          {/* The counts ride on the chips rather than sitting in a separate stat row: a chip that
+              says "Late 14" is both the number and the way to see those fourteen. */}
+          {CHIPS.map((chip) => {
+            const on = status === chip.value;
+
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                data-testid={`task-chip-${chip.value}`}
+                onClick={() => selectStatus(chip.value)}
+                aria-pressed={on}
+                className={cx(
+                  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-ctl border px-2.5 text-dense transition-colors duration-100 sm:h-7 sm:px-2',
+                  on
+                    ? 'border-brand/40 bg-brand-soft font-medium text-brand-fg'
+                    : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg',
+                )}
+              >
+                <span aria-hidden="true" className={cx('h-1.5 w-1.5 rounded-full', chip.dot)} />
+                {chip.label}
+                <span className={cx('tnum', on ? 'text-brand-fg' : 'text-fg-subtle')}>
+                  {counts[chip.count]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Input
+          icon="search"
+          type="search"
+          aria-label="Search tasks"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          placeholder="Search by customer or task…"
+          className="w-full lg:ml-auto lg:w-72"
+        />
       </div>
 
-      {/* Mine / Team. Only rendered when the permission allows it - see canSeeTeam. */}
-      <div className="flex w-full gap-0.5 rounded-full bg-[#7676801f] p-1 dark:bg-[#76768033] sm:w-auto sm:self-start">
-        <button
-          type="button"
-          onClick={() => selectScope('mine')}
-          aria-pressed={scope === 'mine'}
-          className={`h-8 flex-1 rounded-full px-4 text-sm font-semibold transition-all sm:flex-none ${
-            scope === 'mine'
-              ? 'glass-pill text-slate-900 dark:text-white'
-              : 'text-slate-600 dark:text-slate-300'
-          }`}
-        >
-          Mine
-        </button>
-        {canSeeTeam ? (
-          <button
-            type="button"
-            onClick={() => selectScope('team')}
-            aria-pressed={scope === 'team'}
-            className={`h-8 flex-1 rounded-full px-4 text-sm font-semibold transition-all sm:flex-none ${
-              scope === 'team'
-                ? 'glass-pill text-slate-900 dark:text-white'
-                : 'text-slate-600 dark:text-slate-300'
-            }`}
+      <div className="mt-4 grid gap-3">
+        {error ? <ErrorState message={error} onRetry={reload} /> : null}
+
+        {firstLoad ? <LoadingRows /> : null}
+
+        {!loading && !error && items.length === 0 ? (
+          <div className="rounded-panel border border-line bg-surface">
+            <EmptyState
+              compact
+              icon={search ? 'search' : 'tasks'}
+              title={search ? 'Nothing matches that search' : 'No tasks here'}
+              body={
+                search
+                  ? 'Try a customer’s name, or part of a task title.'
+                  : scope === 'team'
+                    ? 'Nobody on the team has tasks in this view.'
+                    : 'Add one with New task, or from a lead’s Details panel.'
+              }
+            />
+          </div>
+        ) : null}
+
+        {/* Sections describe the page that is loaded. With pagination a group can continue onto
+            the next page - the server's ordering keeps that coherent (overdue first), and Load
+            more appends rather than replacing. */}
+        {items.length > 0 ? (
+          <div
+            className={cx(
+              'overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)] transition-opacity duration-150',
+              loading && 'opacity-60',
+            )}
+            aria-busy={loading || undefined}
           >
-            Team
-          </button>
+            {section('Overdue', grouped.overdue, 'negative')}
+            {section('Due today', grouped.today, 'neutral')}
+            {section('Upcoming', grouped.upcoming, 'neutral')}
+            {section('Closed', grouped.closed, 'neutral')}
+
+            {hasMore && !loading ? (
+              <div className="border-t border-line p-1.5">
+                <Button
+                  variant="ghost"
+                  disabled={loadingMore}
+                  onClick={() => setPage((value) => value + 1)}
+                  className="w-full max-sm:h-10"
+                >
+                  {loadingMore ? 'Loading…' : `Load more (${matched - items.length} left)`}
+                </Button>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
-      {/* The counts ride on the chips rather than sitting in a separate stat row: a chip that
-          says "Late 14" is both the number and the way to see those fourteen. */}
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-        {CHIPS.map((chip) => (
-          <button
-            key={chip.value}
-            type="button"
-            data-testid={`task-chip-${chip.value}`}
-            onClick={() => selectStatus(chip.value)}
-            aria-pressed={status === chip.value}
-            className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all ${
-              status === chip.value
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-            }`}
-          >
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${chip.dot}`} />
-            {chip.label}
-            <span className={status === chip.value ? 'text-white/80' : 'text-slate-400 dark:text-slate-500 font-mono'}>
-              {counts[chip.count]}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <input
-        type="search"
-        aria-label="Search tasks"
-        value={searchInput}
-        onChange={(event) => setSearchInput(event.target.value)}
-        placeholder="Search by customer or task…"
-        className="h-11 w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-      />
-
-      {loading ? <Spinner label="Loading tasks…" /> : null}
-
-      {error ? (
-        <div>
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-          <button
-            type="button"
-            onClick={reload}
-            className="min-h-11 text-xs font-medium text-key hover:text-key-soft"
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {!loading && !error && items.length === 0 ? (
-        <EmptyState
-          title={search ? 'Nothing matches that search' : 'No tasks here'}
-          description={
-            search
-              ? 'Try a customer’s name, or part of a task title.'
-              : scope === 'team'
-                ? 'Nobody on the team has tasks in this view.'
-                : 'Add one with the + button, or from a lead’s Details panel.'
-          }
-        />
-      ) : null}
-
-      {/* Sections describe the page that is loaded. With pagination a group can continue onto
-          the next page - the server's ordering keeps that coherent (overdue first), and Load
-          more appends rather than replacing. */}
-      {section('Overdue', grouped.overdue, 'danger')}
-      {section('Due today', grouped.today, 'bone')}
-      {section('Upcoming', grouped.upcoming, 'bone')}
-      {section('Closed', grouped.closed, 'bone')}
-
-      {hasMore && !loading ? (
+      {/* On a phone the create button is fixed and thumb-reachable, above the bottom bar, and in
+          Vistaar's one accent rather than a second colour that would read as a different
+          product. On a wide screen it sits in the page header instead. */}
+      {mobile ? (
         <button
           type="button"
-          disabled={loadingMore}
-          onClick={() => setPage((value) => value + 1)}
-          className="min-h-11 w-full rounded-lg border border-hairline text-sm font-medium text-bone-dim disabled:opacity-60"
+          onClick={() => setCreating(true)}
+          aria-label="New task"
+          className="pressable fixed bottom-20 right-5 z-10 grid h-14 w-14 place-items-center rounded-full bg-brand-solid text-fg-on-solid shadow-[var(--shadow-3)] hover:bg-brand-solid-hover"
         >
-          {loadingMore ? 'Loading…' : `Load more (${matched - items.length} left)`}
+          <Icon name="plus" size={24} />
         </button>
       ) : null}
-
-      {/* Fixed, thumb-reachable, and in Vistaar's key colour rather than the reference's
-          purple - this app has one accent and a second one would read as a different product. */}
-      <button
-        type="button"
-        onClick={() => setCreating(true)}
-        aria-label="New task"
-        className="fixed bottom-20 right-5 z-10 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-2xl font-light text-white shadow-lg shadow-blue-500/30 transition-transform hover:scale-105 active:scale-95 sm:bottom-8"
-      >
-        +
-      </button>
 
       {creating ? (
         <CreateTaskDialog onClose={() => setCreating(false)} onCreated={reload} />
@@ -429,5 +459,30 @@ const TasksPage = ({ onOpenTask }: Props) => {
     </div>
   );
 };
+
+/** Placeholder rows shaped like the list: a section header, then a circle, a title and a due time. */
+function LoadingRows() {
+  return (
+    <div
+      role="status"
+      className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]"
+    >
+      <span className="sr-only">Loading tasks…</span>
+      <div className="flex h-9 items-center border-b border-line bg-surface-sunken px-4">
+        <Skeleton className="h-2.5 w-16 rounded" />
+      </div>
+      <div className="divide-y divide-line">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="flex h-12 items-center gap-3 px-4" style={{ opacity: 1 - index * 0.12 }}>
+            <Skeleton className="h-[18px] w-[18px] rounded-full" />
+            <Skeleton className="h-3 rounded" style={{ width: `${30 + ((index * 17) % 28)}%` }} />
+            <Skeleton className="ml-auto hidden h-3 w-24 rounded md:block" />
+            <Skeleton className="h-3 w-16 rounded" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default TasksPage;

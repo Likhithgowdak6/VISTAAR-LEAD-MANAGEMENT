@@ -9,10 +9,10 @@ import {
   rescheduleFollowUp,
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { Button, Dialog, ErrorState, Pill, Skeleton, type Tone } from '../../crm/ui/primitives';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import {
   type AuthValue,
   type AuthedRequest,
@@ -53,6 +53,14 @@ const STATUS_LABELS: Record<string, string> = {
   completed: 'Completed',
   cancelled: 'Cancelled',
   missed: 'Missed',
+};
+
+/** The colour each status reads in, beside its word: open work, done, called off, or let slip. */
+const STATUS_TONES: Record<string, Tone> = {
+  pending: 'brand',
+  completed: 'positive',
+  cancelled: 'neutral',
+  missed: 'caution',
 };
 
 /** Where a reminder came from, in the same words the lead panel uses. */
@@ -177,152 +185,154 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
   const status = task ? (STATUS_LABELS[task.status] ?? task.status) : null;
   const source = task?.source ? SOURCE_LABELS[task.source] : null;
 
+  /**
+   * Escape and the backdrop close this dialog - except while the reschedule dialog is open on
+   * top of it, where that same Escape belongs to the dialog in front and must not also take the
+   * reminder away from under it.
+   */
+  const dismiss = () => {
+    if (!rescheduling) {
+      onClose();
+    }
+  };
+
+  const pending = task?.status === 'pending';
+
   return createPortal(
     <>
-      <div
-        data-mobile-sheet-backdrop
-        className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4"
-        onClick={onClose}
+      {/* Hidden, not unmounted, while the call outcome sheet is up: that sheet stacks at its
+          own level, and closing it without saving brings this reminder straight back. */}
+      <Dialog
+        open={!recordingOutcome}
+        onClose={dismiss}
+        title="Reminder"
+        width={480}
+        footer={
+          task && pending ? (
+            <>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={handleCancel}
+                className="mr-auto hover:bg-negative-soft hover:text-negative max-sm:h-10"
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="secondary"
+                icon="clock"
+                disabled={busy}
+                onClick={() => setRescheduling(true)}
+                className="max-sm:h-10"
+              >
+                Reschedule
+              </Button>
+              <Button
+                variant="primary"
+                icon="check"
+                disabled={busy}
+                onClick={() =>
+                  void transition((token) => completeFollowUp({ token, taskId: reminderId }))
+                }
+                className="max-sm:h-10"
+              >
+                Complete
+              </Button>
+            </>
+          ) : undefined
+        }
       >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Reminder"
-          data-mobile-sheet
-          onClick={(event) => event.stopPropagation()}
-          className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 shadow-xl"
-        >
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <h3 className="min-w-0 text-base font-semibold text-slate-900">Reminder</h3>
-            <button
-              type="button"
-              onClick={onClose}
-              className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Close
-            </button>
-          </div>
-
-          {loading ? <Spinner label="Loading reminder…" /> : null}
-
-          {error ? (
-            <p role="alert" className="text-sm text-red-600">
-              {error}
-            </p>
+        <div className="grid gap-4">
+          {loading ? (
+            <div role="status" aria-label="Loading reminder" className="grid gap-2.5">
+              <Skeleton className="h-4 w-2/3 rounded" />
+              <Skeleton className="h-3 w-1/3 rounded" />
+              <Skeleton className="mt-2 h-3 w-1/2 rounded" />
+              <Skeleton className="h-3 w-2/5 rounded" />
+            </div>
           ) : null}
 
+          {error ? <ErrorState message={error} /> : null}
+
           {!loading && !task && !error ? (
-            <p className="text-sm text-slate-600">
+            <p className="text-dense text-fg-muted">
               This reminder is no longer here. It may have been deleted, or it belongs to a
               different lead. The conversation it pointed at is open behind this.
             </p>
           ) : null}
 
           {task ? (
-            <div className="space-y-3">
+            <>
               <div>
-                <p className="text-sm font-medium capitalize text-slate-900">{title}</p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {status}
-                  {source ? <span> · {source}</span> : null}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Due
-                </p>
-                {/* A reminder with no due time is a real row in this schema, so it says so
-                    rather than rendering "Invalid Date". */}
-                <p className="text-sm text-slate-700">
-                  {task.dueAt ? (
-                    <>
-                      {new Date(task.dueAt).toLocaleString()} (<RelativeTime value={task.dueAt} />)
-                    </>
-                  ) : (
-                    'No due time recorded'
-                  )}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Lead
-                </p>
-                <p className="text-sm text-slate-700">
-                  {leadName ?? 'This conversation'}
-                  {leadId ? <span className="text-slate-400"> · {leadId}</span> : null}
-                </p>
-              </div>
-
-              {task.note ? (
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Notes
-                  </p>
-                  <p className="whitespace-pre-wrap text-sm text-slate-700">{task.note}</p>
+                <p className="text-body font-semibold capitalize text-fg">{title}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {status ? <Pill tone={STATUS_TONES[task.status] ?? 'neutral'}>{status}</Pill> : null}
+                  {source ? <span className="text-meta text-fg-muted">{source}</span> : null}
                 </div>
-              ) : null}
+              </div>
 
-              {/* What the customer actually said, when that is what produced this reminder.
-                  This is the reason the notification quoted, and the answer to "why am I
-                  looking at this?" a day later. */}
-              {task.sourceQuote ? (
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Reason
-                  </p>
-                  <p className="border-l-2 border-slate-300 pl-2 text-sm italic text-slate-600">
-                    “{task.sourceQuote}”
-                  </p>
+              <dl className="grid gap-3 text-dense">
+                <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
+                  <dt className="text-meta text-fg-subtle sm:leading-5">Due</dt>
+                  {/* A reminder with no due time is a real row in this schema, so it says so
+                      rather than rendering "Invalid Date". */}
+                  <dd className="tnum text-fg">
+                    {task.dueAt ? (
+                      <>
+                        {new Date(task.dueAt).toLocaleString()}{' '}
+                        <span className="text-fg-muted">
+                          (<RelativeTime value={task.dueAt} />)
+                        </span>
+                      </>
+                    ) : (
+                      'No due time recorded'
+                    )}
+                  </dd>
                 </div>
-              ) : null}
 
-              {task.status === 'pending' && task.type === 'call' ? (
-                <button
-                  type="button"
+                <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
+                  <dt className="text-meta text-fg-subtle sm:leading-5">Lead</dt>
+                  <dd className="min-w-0 text-fg">
+                    {leadName ?? 'This conversation'}
+                    {leadId ? <span className="text-fg-muted"> · {leadId}</span> : null}
+                  </dd>
+                </div>
+
+                {task.note ? (
+                  <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
+                    <dt className="text-meta text-fg-subtle sm:leading-5">Notes</dt>
+                    <dd className="whitespace-pre-wrap text-fg">{task.note}</dd>
+                  </div>
+                ) : null}
+
+                {/* What the customer actually said, when that is what produced this reminder.
+                    This is the reason the notification quoted, and the answer to "why am I
+                    looking at this?" a day later. */}
+                {task.sourceQuote ? (
+                  <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
+                    <dt className="text-meta text-fg-subtle sm:leading-5">Reason</dt>
+                    <dd className="rounded-card bg-surface-sunken px-3 py-2 italic text-fg-muted">
+                      “{task.sourceQuote}”
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+
+              {pending && task.type === 'call' ? (
+                <Button
+                  variant="secondary"
+                  icon="phone"
                   disabled={busy}
                   onClick={() => setRecordingOutcome(true)}
-                  className="mt-1 min-h-11 w-full rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  className="w-full max-sm:h-10"
                 >
                   Record call outcome
-                </button>
+                </Button>
               ) : null}
-
-              {task.status === 'pending' ? (
-                <div className="flex flex-wrap gap-3 pt-1 text-xs font-medium">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void transition((token) => completeFollowUp({ token, taskId: reminderId }))
-                    }
-                    className="min-h-11 text-green-600 hover:text-green-700 disabled:opacity-50 sm:min-h-0"
-                  >
-                    Complete
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setRescheduling(true)}
-                    className="min-h-11 text-blue-600 hover:text-blue-700 disabled:opacity-50 sm:min-h-0"
-                  >
-                    Reschedule
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleCancel}
-                    className="min-h-11 text-slate-500 hover:text-slate-700 disabled:opacity-50 sm:min-h-0"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : null}
-            </div>
+            </>
           ) : null}
         </div>
-      </div>
+      </Dialog>
 
       {/* The same dialog the lead panel opens, so rescheduling behaves identically wherever it
           is reached from - including its past-time validation. */}

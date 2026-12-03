@@ -1,5 +1,8 @@
 import { type ReactNode } from 'react';
 
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Pill, Spinner, type Tone } from '../../crm/ui/primitives';
 import { formatDueLabel, isTaskOverdue, taskStatusLabel } from '../../lib/task-grouping';
 import { type TaskListItem } from '../types';
 
@@ -45,11 +48,11 @@ const Body = ({
   children: ReactNode;
 }) =>
   openable ? (
-    <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+    <button type="button" onClick={onOpen} className="focus-inset min-w-0 flex-1 rounded-ctl py-1.5 text-left">
       {children}
     </button>
   ) : (
-    <div className="min-w-0 flex-1">{children}</div>
+    <div className="min-w-0 flex-1 py-1.5">{children}</div>
   );
 
 const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel }: Props) => {
@@ -58,21 +61,20 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
   const title = task.title?.trim() || task.note?.trim() || `${task.type} task`;
   const statusLabel = taskStatusLabel(task, now);
   const openTarget = task.lead?.conversationId ?? task.conversationId;
+  const leadName = task.lead?.displayName ?? null;
 
-  const dotColor = late
-    ? 'bg-danger'
+  const statusTone: Tone = late
+    ? 'negative'
     : task.status === 'completed'
-      ? 'bg-emerald-400'
-      : task.status === 'cancelled'
-        ? 'bg-muted'
-        : 'bg-key';
+      ? 'positive'
+      : 'neutral';
 
   return (
     <li
       data-testid="task-card"
       data-status={task.status}
       data-late={late}
-      className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-xs transition-colors duration-150"
+      className="flex min-h-12 items-center gap-1.5 px-2 transition-colors duration-100 hover:bg-surface-hover sm:gap-2 sm:px-3"
     >
       {/* Only pending work can be completed, so for closed rows this is a static marker rather
           than a dead button that looks tappable. */}
@@ -82,18 +84,39 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
           disabled={busy}
           onClick={() => onComplete(task)}
           aria-label={`Complete ${title}`}
-          className="mt-0.5 h-6 w-6 shrink-0 rounded-full border-2 border-slate-300 transition-all hover:border-blue-600 hover:bg-blue-50/50 disabled:opacity-40"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
-            task.status === 'completed'
-              ? 'border-emerald-500 bg-emerald-50 text-emerald-600'
-              : 'border-slate-300 bg-slate-50 text-slate-400'
-          }`}
+          title="Mark complete"
+          className="group/check grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:cursor-not-allowed sm:h-8 sm:w-8"
         >
-          <span className="text-[10px] font-bold leading-none">{task.status === 'completed' ? '✓' : '×'}</span>
+          {busy ? (
+            <Spinner size={16} className="text-fg-subtle" />
+          ) : (
+            <span
+              className={cx(
+                'grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] transition-colors duration-150 group-hover/check:border-positive group-hover/check:bg-positive-soft',
+                late ? 'border-negative/70' : 'border-line-strong',
+              )}
+            >
+              <Icon
+                name="check"
+                size={11}
+                strokeWidth={3}
+                className="text-positive opacity-0 transition-opacity duration-150 group-hover/check:opacity-100"
+              />
+            </span>
+          )}
+        </button>
+      ) : (
+        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center sm:h-8 sm:w-8">
+          <span
+            className={cx(
+              'grid h-[18px] w-[18px] place-items-center rounded-full',
+              task.status === 'completed'
+                ? 'bg-positive text-fg-on-solid'
+                : 'border-[1.5px] border-line-strong text-fg-subtle',
+            )}
+          >
+            <Icon name={task.status === 'completed' ? 'check' : 'x'} size={11} strokeWidth={3} />
+          </span>
         </span>
       )}
 
@@ -104,48 +127,80 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
         tappable and then does nothing; its Complete, Reschedule and Cancel still work.
       */}
       <Body openable={Boolean(openTarget)} onOpen={() => onOpen(task)}>
-        <p className="truncate text-sm font-bold text-slate-900">{title}</p>
-
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
-          {/* Null for a personal reminder, and then the line simply has no customer on it -
-              better than a blank where a name goes, which reads as a failed load. */}
-          {task.lead?.displayName ? (
-            <span className="truncate font-medium text-slate-600">{task.lead.displayName}</span>
-          ) : null}
-          <span className={late ? 'font-semibold text-rose-600' : 'text-slate-400'}>
-            {formatDueLabel(task, now)}
+        <span className="flex min-w-0 flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
+          <span
+            className={cx(
+              'min-w-0 truncate text-dense font-medium md:flex-1',
+              pending ? 'text-fg' : 'text-fg-muted',
+            )}
+          >
+            {title}
           </span>
-        </p>
 
-        <p className="mt-1 flex items-center gap-1.5 text-[11px]">
-          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
-          <span className={late ? 'font-semibold text-rose-600' : 'text-slate-400'}>{statusLabel}</span>
-        </p>
+          <span className="flex min-w-0 items-center gap-1.5 text-meta md:contents md:text-dense">
+            {/* Null for a personal reminder, and then the line simply has no customer on it -
+                better than a blank where a name goes, which reads as a failed load. On a wide
+                screen the column stays, empty, so the due times below still line up. */}
+            <span
+              className={cx(
+                'min-w-0 truncate text-fg-muted md:w-40 md:shrink-0',
+                !leadName && 'hidden md:block',
+              )}
+            >
+              {leadName}
+            </span>
+            {leadName ? (
+              <span aria-hidden="true" className="text-fg-subtle md:hidden">
+                ·
+              </span>
+            ) : null}
+            <span
+              className={cx(
+                'tnum shrink-0 whitespace-nowrap md:w-32 md:text-right',
+                late ? 'font-medium text-negative' : 'text-fg-muted',
+              )}
+            >
+              {formatDueLabel(task, now)}
+            </span>
+          </span>
+        </span>
       </Body>
+
+      {/* Visually dropped on a phone for room - overdue still reads in red on the due label -
+          but kept for screen readers, since a closed row's check or cross is decorative. */}
+      <Pill tone={statusTone} className="max-sm:sr-only">
+        {statusLabel}
+      </Pill>
 
       {/* Outside the "open" button, not nested in it: a button inside a button is invalid HTML
           and the browser's own fix-up moves it out of the card entirely. Only for pending
           work - a completed task has nothing left to move or call off. */}
       {pending ? (
-        <div className="flex shrink-0 flex-col items-end gap-2 pt-0.5 text-[13px] font-medium">
-          <button
-            type="button"
+        <div className="flex shrink-0 items-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="clock"
             disabled={busy}
             onClick={() => onReschedule(task)}
             aria-label={`Reschedule ${title}`}
-            className="min-h-6 font-semibold text-blue-600 hover:text-blue-700 disabled:opacity-50"
+            title="Reschedule"
+            className="max-sm:h-10 max-sm:w-10 max-sm:px-0"
           >
-            Reschedule
-          </button>
-          <button
-            type="button"
+            <span className="hidden sm:inline">Reschedule</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="x"
             disabled={busy}
             onClick={() => onCancel(task)}
             aria-label={`Cancel ${title}`}
-            className="min-h-6 text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-50"
+            title="Cancel task"
+            className="hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
           >
-            Cancel
-          </button>
+            <span className="hidden lg:inline">Cancel</span>
+          </Button>
         </div>
       ) : null}
     </li>
