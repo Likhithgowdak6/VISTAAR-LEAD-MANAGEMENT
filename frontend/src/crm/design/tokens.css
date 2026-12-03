@@ -1,0 +1,179 @@
+/*
+ * VISTAAR CRM - design tokens.
+ *
+ * One product, two themes designed separately (not inverted): a bright, crisp light theme for long
+ * days at a desk, and a low-glare dark theme for evenings and phones. Everything is scoped under
+ * `.crm`, and the theme is chosen by `data-crm-theme` on <html>, so nothing here can leak into the
+ * classic UI or the public site, and the classic `html.dark` overrides never reach this UI.
+ *
+ * COLOUR STRATEGY: restrained. Cool-tinted neutrals (hue 262) carry the interface; the brand accent
+ * is used only for primary actions, the current selection and focus. Violet means AI and nothing
+ * else; green means WhatsApp; magenta means Instagram. Status is never colour alone - every status
+ * also has a word or an icon.
+ */
+
+.crm {
+  /* ---- Type ------------------------------------------------------------------------------- */
+  --type-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --type-brand: 'Bricolage Grotesque', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --type-code: ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+
+  /* A fixed product scale (ratio ~1.15), not fluid. */
+  --fs-2xs: 0.6875rem;  /* 11px  badges, kbd */
+  --fs-xs: 0.75rem;     /* 12px  captions, meta */
+  --fs-sm: 0.8125rem;   /* 13px  dense data, tables, menus */
+  --fs-md: 0.875rem;    /* 14px  body, controls */
+  --fs-lg: 1rem;        /* 16px  section headings */
+  --fs-xl: 1.25rem;     /* 20px  page titles */
+  --fs-2xl: 1.625rem;   /* 26px  overview greeting, big numbers */
+
+  /* ---- Shape ------------------------------------------------------------------------------ */
+  --r-xs: 4px;
+  --r-sm: 6px;   /* controls */
+  --r-md: 8px;   /* menus, cards */
+  --r-lg: 12px;  /* panels, dialogs */
+  --r-xl: 16px;  /* sheets */
+
+  /* ---- Motion ------------------------------------------------------------------------------ */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 110ms;
+  --dur-hover: 150ms;
+  --dur-menu: 180ms;
+  --dur-panel: 240ms;
+  --dur-layout: 320ms;
+
+  /* ---- Layers ------------------------------------------------------------------------------ */
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-nav: 30;
+  --z-dropdown: 40;
+  --z-overlay: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+
+  /* ---- Layout ------------------------------------------------------------------------------ */
+  --nav-w: 232px;
+  --nav-w-compact: 56px;
+  --topbar-h: 48px;
+  --row-h: 40px;
+}
+
+/* ============================================================================================
+ * LIGHT
+ * ========================================================================================== */
+.crm,
+:root[data-crm-theme='light'] .crm {
+  color-scheme: light;
+
+  --canvas: oklch(0.982 0.003 262);         /* behind everything */
+  --surface: oklch(1 0 0);                  /* content: tables, records, threads */
+  --surface-raised: oklch(1 0 0);           /* popovers, dialogs (lifted by shadow) */
+  --surface-sunken: oklch(0.966 0.004 262); /* wells, inputs at rest, hover fill */
+  --surface-hover: oklch(0.955 0.005 262);
+  --surface-active: oklch(0.935 0.007 262);
+  --sidebar: oklch(0.968 0.005 262);        /* second neutral layer: navigation */
+
+  --line: oklch(0.915 0.006 262);
+  --line-strong: oklch(0.86 0.009 262);
+
+  --fg: oklch(0.21 0.016 262);              /* 15.8:1 on surface */
+  --fg-muted: oklch(0.44 0.016 262);        /* 7.6:1 */
+  --fg-subtle: oklch(0.53 0.015 262);       /* 4.9:1 - the floor for text */
+  --fg-on-solid: oklch(0.99 0 0);
+
+  --brand: oklch(0.5 0.2 262);              /* links, selection marks, focus */
+  --brand-solid: oklch(0.51 0.2 262);       /* primary buttons */
+  --brand-solid-hover: oklch(0.46 0.2 262);
+  --brand-soft: oklch(0.51 0.2 262 / 0.09); /* selected rows, current nav */
+  --brand-fg: oklch(0.44 0.19 262);         /* text on brand-soft */
+  --focus: oklch(0.56 0.2 262 / 0.55);
+
+  --positive: oklch(0.5 0.13 155);
+  --positive-soft: oklch(0.62 0.14 155 / 0.12);
+  --caution: oklch(0.5 0.11 65);
+  --caution-soft: oklch(0.78 0.14 75 / 0.2);
+  --negative: oklch(0.52 0.19 25);
+  --negative-soft: oklch(0.62 0.2 25 / 0.1);
+  --notice: oklch(0.5 0.12 230);
+  --notice-soft: oklch(0.62 0.12 230 / 0.12);
+
+  --ai: oklch(0.5 0.2 295);
+  --ai-soft: oklch(0.55 0.2 295 / 0.1);
+  --wa: oklch(0.52 0.14 155);
+  --wa-soft: oklch(0.62 0.15 155 / 0.12);
+  --ig: oklch(0.53 0.2 350);
+  --ig-soft: oklch(0.6 0.2 350 / 0.1);
+
+  --overlay: oklch(0.2 0.02 262 / 0.32);
+  --shadow-1: 0 1px 2px oklch(0.25 0.02 262 / 0.06);
+  --shadow-2: 0 1px 2px oklch(0.25 0.02 262 / 0.05), 0 6px 16px -4px oklch(0.25 0.02 262 / 0.1);
+  --shadow-3: 0 2px 4px oklch(0.25 0.02 262 / 0.05), 0 18px 40px -10px oklch(0.25 0.02 262 / 0.2);
+  --ring-edge: 0 0 0 1px var(--line);
+}
+
+/* ============================================================================================
+ * DARK - its own surface ladder: navigation sits lowest, content one step up, overlays above.
+ * ========================================================================================== */
+:root[data-crm-theme='dark'] .crm {
+  color-scheme: dark;
+
+  --canvas: oklch(0.158 0.007 262);
+  --surface: oklch(0.188 0.008 262);
+  --surface-raised: oklch(0.225 0.009 262);
+  --surface-sunken: oklch(0.168 0.007 262);
+  --surface-hover: oklch(0.235 0.01 262);
+  --surface-active: oklch(0.27 0.011 262);
+  --sidebar: oklch(0.15 0.007 262);
+
+  --line: oklch(0.27 0.01 262);
+  --line-strong: oklch(0.34 0.012 262);
+
+  --fg: oklch(0.945 0.004 262);
+  --fg-muted: oklch(0.77 0.01 262);
+  --fg-subtle: oklch(0.65 0.012 262);
+  --fg-on-solid: oklch(0.99 0 0);
+
+  --brand: oklch(0.72 0.14 262);
+  --brand-solid: oklch(0.56 0.19 262);
+  --brand-solid-hover: oklch(0.61 0.18 262);
+  --brand-soft: oklch(0.66 0.16 262 / 0.16);
+  --brand-fg: oklch(0.8 0.11 262);
+  --focus: oklch(0.7 0.15 262 / 0.6);
+
+  --positive: oklch(0.76 0.13 155);
+  --positive-soft: oklch(0.7 0.14 155 / 0.14);
+  --caution: oklch(0.82 0.12 78);
+  --caution-soft: oklch(0.8 0.14 78 / 0.14);
+  --negative: oklch(0.74 0.15 25);
+  --negative-soft: oklch(0.68 0.18 25 / 0.15);
+  --notice: oklch(0.76 0.11 230);
+  --notice-soft: oklch(0.7 0.12 230 / 0.15);
+
+  --ai: oklch(0.76 0.14 295);
+  --ai-soft: oklch(0.66 0.18 295 / 0.16);
+  --wa: oklch(0.76 0.14 155);
+  --wa-soft: oklch(0.7 0.14 155 / 0.14);
+  --ig: oklch(0.76 0.15 350);
+  --ig-soft: oklch(0.66 0.18 350 / 0.15);
+
+  --overlay: oklch(0.08 0.01 262 / 0.6);
+  --shadow-1: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-2: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 20px -6px oklch(0 0 0 / 0.5);
+  --shadow-3: 0 2px 6px oklch(0 0 0 / 0.35), 0 24px 48px -12px oklch(0 0 0 / 0.65);
+  --ring-edge: 0 0 0 1px var(--line-strong);
+}
+
+/* Lead-stage palette: eight categorical hues at matched lightness, for stage dots and board
+ * columns. Mapped from a stage's stored colour, or by position when it has none. */
+.crm {
+  --stage-1: oklch(0.62 0.15 262);
+  --stage-2: oklch(0.65 0.13 215);
+  --stage-3: oklch(0.66 0.14 175);
+  --stage-4: oklch(0.68 0.15 135);
+  --stage-5: oklch(0.72 0.14 85);
+  --stage-6: oklch(0.66 0.16 45);
+  --stage-7: oklch(0.62 0.18 15);
+  --stage-8: oklch(0.6 0.17 320);
+}

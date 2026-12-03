@@ -1,0 +1,127 @@
+/*
+ * The workspace frame (crm/workspace/WorkspaceChrome.tsx). Colours come from tokens.css; this file
+ * only lays out the frame; screens style themselves with the token utilities.
+ */
+.crm-shell {
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--sidebar);
+  transition: grid-template-columns var(--dur-panel) var(--ease-out);
+}
+.crm-shell[data-compact='true'] { grid-template-columns: var(--nav-w-compact) minmax(0, 1fr); }
+.crm-rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sidebar);
+  padding: 4px 6px 0;
+}
+.crm-workspace-body { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
+.crm-shell .crm-workspace-body {
+  margin: 8px 8px 8px 0;
+  border-radius: var(--r-lg);
+  background: var(--canvas);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+}
+.crm-topbar {
+  display: flex;
+  height: var(--topbar-h);
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.crm-page { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+
+
+@media (max-width: 1023px) {
+  .crm-shell { display: block; }
+  .crm-workspace-body { height: 100%; }
+}
+
+
+@media (min-width: 1024px) {
+  .crm-inbox-list { width: clamp(300px, 28vw, 384px); border-inline-end: 1px solid var(--line); }
+}
+
+/* ---- Compact filter selects (inbox and lists): a native <select> dressed as a chip --------- */
+.crm .crm-chip-select {
+  height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  width: auto;
+  field-sizing: content;
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b90a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 12px;
+  padding: 0 1.4rem 0 0.5rem;
+  color: var(--fg-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
+}
+.crm .crm-chip-select:hover { border-color: var(--line-strong); color: var(--fg); }
+.crm .crm-chip-select[data-active='true'] {
+  border-color: color-mix(in oklch, var(--brand) 35%, transparent);
+  background-color: var(--brand-soft);
+  color: var(--brand-fg);
+  font-weight: 500;
+}
+.crm .crm-chip-select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: none; }
+
+.crm .crm-chip-toggle {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  padding: 0 0.5rem;
+  color: var(--fg-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  transition: border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.crm .crm-chip-toggle:hover { border-color: var(--line-strong); color: var(--fg); }
+.crm .crm-chip-toggle[aria-pressed='true'] {
+  border-color: color-mix(in oklch, var(--caution) 40%, transparent);
+  background: var(--caution-soft);
+  color: var(--caution);
+  font-weight: 500;
+}
+
+.crm .crm-active-chip {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 5px;
+  background: var(--brand-soft);
+  padding: 0 4px 0 7px;
+  color: var(--brand-fg);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.crm .crm-active-chip > button {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+.crm .crm-active-chip > button:hover { opacity: 1; background: color-mix(in oklch, var(--brand) 15%, transparent); }

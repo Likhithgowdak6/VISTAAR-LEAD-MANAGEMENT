@@ -1,0 +1,105 @@
+/*
+ * Base styles for the VISTAAR CRM UI. Everything is scoped under `.crm`.
+ *
+ * The element rules live in `@layer base`, so any utility on an element still wins (a portal
+ * root's `bg-transparent`, an input's text colour). They still beat the classic stylesheet's own
+ * base rules because `.crm x` is more specific than a bare element selector.
+ */
+
+@layer base {
+
+.crm {
+  background: var(--canvas);
+  color: var(--fg);
+  font-family: var(--type-ui);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  letter-spacing: -0.006em;
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.crm h1, .crm h2, .crm h3, .crm h4 {
+  font-family: var(--type-ui);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: inherit;
+}
+.crm p { text-wrap: pretty; }
+
+/* Numbers that line up: prices, counts, times, table cells. */
+.crm .tnum, .crm time, .crm td { font-variant-numeric: tabular-nums; }
+
+.crm code, .crm kbd, .crm .font-code { font-family: var(--type-code); font-size: 0.92em; }
+
+/* Inputs: inherit the UI's type and colour - never the classic dark-mode overrides. */
+.crm input, .crm textarea, .crm select, .crm button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.crm ::placeholder { color: var(--fg-subtle); opacity: 1; }
+
+/* One focus ring everywhere: visible for keyboard users, never for mouse clicks. */
+.crm :focus { outline: none; }
+.crm :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.crm .focus-inset:focus-visible { outline-offset: -2px; }
+
+.crm ::selection { background: var(--brand-soft); color: var(--fg); }
+
+/* Scrollbars: thin and quiet, visible on hover; native behaviour kept. */
+.crm * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.crm ::-webkit-scrollbar { width: 10px; height: 10px; }
+.crm ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+.crm ::-webkit-scrollbar-thumb:hover { background: var(--line-strong); background-clip: content-box; }
+.crm ::-webkit-scrollbar-track { background: transparent; }
+
+}
+
+/* ---- Motion vocabulary ------------------------------------------------------------------- */
+@keyframes crm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes crm-rise { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
+@keyframes crm-pop { from { opacity: 0; transform: scale(0.97) translate3d(0, -2px, 0); } to { opacity: 1; transform: none; } }
+@keyframes crm-slide-in-right { from { transform: translate3d(100%, 0, 0); } to { transform: none; } }
+@keyframes crm-slide-in-left { from { transform: translate3d(-100%, 0, 0); } to { transform: none; } }
+@keyframes crm-slide-up { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes crm-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes crm-spin { to { transform: rotate(360deg); } }
+@keyframes crm-pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.crm .anim-fade { animation: crm-fade-in var(--dur-menu) var(--ease-out) both; }
+.crm .anim-rise { animation: crm-rise var(--dur-panel) var(--ease-out) both; }
+.crm .anim-pop { animation: crm-pop var(--dur-menu) var(--ease-out) both; transform-origin: var(--origin, top center); }
+.crm .anim-sheet-right { animation: crm-slide-in-right var(--dur-panel) var(--ease-out) both; }
+.crm .anim-sheet-left { animation: crm-slide-in-left var(--dur-panel) var(--ease-out) both; }
+.crm .anim-sheet-up { animation: crm-slide-up var(--dur-panel) var(--ease-out) both; }
+
+/* Skeletons describe the content that is coming; the shimmer is subtle and stops for reduced motion. */
+.crm .skeleton {
+  background: linear-gradient(90deg, var(--surface-sunken) 0%, var(--surface-hover) 50%, var(--surface-sunken) 100%);
+  background-size: 200% 100%;
+  animation: crm-shimmer 1.6s ease-in-out infinite;
+  border-radius: var(--r-xs);
+}
+
+.crm .live-dot { animation: crm-pulse-dot 1.8s ease-in-out infinite; }
+
+/* Pressable feedback: a 1px settle, never a bounce. */
+.crm .pressable { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.crm .pressable:active:not(:disabled) { transform: translateY(0.5px) scale(0.99); }
+
+@media (prefers-reduced-motion: reduce) {
+  .crm *, .crm *::before, .crm *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

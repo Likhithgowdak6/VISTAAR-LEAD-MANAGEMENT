@@ -1,0 +1,72 @@
+/*
+ * The Tailwind bridge for the VISTAAR CRM design system: semantic utilities such as
+ * `bg-surface`, `text-fg-muted`, `border-line`, `text-dense`, `rounded-card`. They resolve to the
+ * tokens in tokens.css, so a utility means the same thing in both themes.
+ *
+ * Names deliberately avoid the classic UI's theme names (panel, ink, muted, danger, ...).
+ */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+  --color-sidebar: var(--sidebar);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-on-solid: var(--fg-on-solid);
+  --color-brand: var(--brand);
+  --color-brand-solid: var(--brand-solid);
+  --color-brand-solid-hover: var(--brand-solid-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-notice: var(--notice);
+  --color-notice-soft: var(--notice-soft);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
+  --color-wa: var(--wa);
+  --color-wa-soft: var(--wa-soft);
+  --color-ig: var(--ig);
+  --color-ig-soft: var(--ig-soft);
+  --color-overlay: var(--overlay);
+
+  --font-ui: var(--type-ui);
+  --font-brand: var(--type-brand);
+  --font-code: var(--type-code);
+
+  --text-caption: var(--fs-2xs);
+  --text-caption--line-height: 1rem;
+  --text-meta: var(--fs-xs);
+  --text-meta--line-height: 1.125rem;
+  --text-dense: var(--fs-sm);
+  --text-dense--line-height: 1.25rem;
+  --text-body: var(--fs-md);
+  --text-body--line-height: 1.375rem;
+  --text-heading: var(--fs-lg);
+  --text-heading--line-height: 1.5rem;
+  --text-title: var(--fs-xl);
+  --text-title--line-height: 1.75rem;
+  --text-display: var(--fs-2xl);
+  --text-display--line-height: 2.125rem;
+
+  --radius-ctl: var(--r-sm);
+  --radius-card: var(--r-md);
+  --radius-panel: var(--r-lg);
+  --radius-sheet: var(--r-xl);
+
+  --shadow-lift-1: var(--shadow-1);
+  --shadow-lift-2: var(--shadow-2);
+  --shadow-lift-3: var(--shadow-3);
+
+  --ease-crm: var(--ease-out);
+}

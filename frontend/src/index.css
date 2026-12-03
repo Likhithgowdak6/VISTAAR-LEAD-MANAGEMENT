@@ -1,4 +1,10 @@
 @import 'tailwindcss';
+/* The new VISTAAR CRM design system's utilities (tokens are scoped under .crm). */
+@import './crm/design/tokens.css';
+@import './crm/design/theme.css';
+@import './crm/design/base.css';
+@import './crm/design/workspace.css';
+@import './crm/design/classic-bridge.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -1170,248 +1176,199 @@ label .uppercase,
   letter-spacing: 0.02em;
 }
 
-/* Navigation bar: transparent glass with a centred-feeling title. */
+/* ---------------------------------------------------------------------------
+ * Phone chrome: the desktop CRM's top bar, rail and menus translated to a phone.
+ * One design language with the web app - flat surfaces, hairline borders and the same
+ * tokens (crm/design/tokens.css), so light and dark follow the web themes with no
+ * per-theme overrides here. Every component using these classes carries `.crm` on its
+ * root (or sits inside one), so the tokens resolve.
+ * ------------------------------------------------------------------------ */
+
+/* Top bar: the desktop topbar on a phone. 56px plus the status-bar inset. */
 .m-appbar {
   position: sticky;
   top: 0;
   z-index: 30;
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 56px;
-  padding: 0 1rem;
-  padding-top: var(--m-safe-top);
-  background: rgba(242, 242, 247, 0.72);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  backdrop-filter: blur(24px) saturate(190%);
-  border-bottom: 0.5px solid rgba(60, 60, 67, 0.16);
-}
-
-html.dark .m-appbar {
-  background: rgba(0, 0, 0, 0.7);
-  border-bottom-color: rgba(84, 84, 88, 0.5);
-}
-
-/* Glass circle buttons in the nav bar, as in iOS 26. */
-.m-appbar-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
-  margin-inline: -0.125rem;
-  border-radius: 999px;
-  color: #007aff;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), 0 2px 8px -3px rgba(0, 0, 0, 0.15);
-  transition: transform 0.15s ease;
-}
-
-.m-appbar-action:active {
-  transform: scale(0.92);
-}
-
-html.dark .m-appbar-action {
-  color: #0a84ff;
-}
-
-.m-appbar-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.0625rem;
-  letter-spacing: -0.02em;
-  color: #1d1d1f;
-}
-
-html.dark .m-appbar-title {
-  color: #f5f5f7;
-}
-
-/* Root tabs: an iOS large title. */
-.m-appbar-root {
-  min-height: 64px;
-  padding-top: calc(var(--m-safe-top) + 0.375rem);
-  padding-bottom: 0.375rem;
-}
-
-.m-appbar-eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1.1;
-  color: #8e8e93;
-  letter-spacing: 0.01em;
-}
-
-.m-appbar-brand {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: 1.75rem; /* 28px - iOS large title */
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
-  color: #1d1d1f;
-}
-
-html.dark .m-appbar-brand {
-  color: #ffffff !important;
-}
-
-.m-appbar-subtitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  color: #6e6e73;
-}
-
-html.dark .m-appbar-subtitle {
-  color: #8e8e93;
-}
-
-/* One glass capsule holding every bar button, as in iOS 26. */
-.m-appbar-group {
-  display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 0.125rem;
-  padding: 0.25rem;
-  border-radius: 999px;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), 0 4px 14px -6px rgba(0, 0, 0, 0.18);
+  gap: 0.25rem;
+  min-height: calc(56px + var(--m-safe-top));
+  padding: var(--m-safe-top) 0.5rem 0 0.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
 }
 
-/* Inside the capsule the buttons are bare circles; the capsule is the glass. */
-.m-appbar-group .m-appbar-action,
-.m-appbar-group .m-appbar-toggle {
-  margin: 0;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* Root tabs have no back control, so the title takes the left edge instead. */
+.m-appbar-root {
+  padding-left: 1rem;
 }
 
-/* Outranks the dark-mode `bg-white` / `bg-slate-800` remaps the toggle's own classes trigger. */
-html.dark .m-appbar-group .m-appbar-action,
-html.dark .m-appbar-group .m-appbar-toggle {
-  background: transparent !important;
-}
-
-.m-appbar-group .m-appbar-action:active,
-.m-appbar-group .m-appbar-toggle:active {
-  background: rgba(120, 120, 128, 0.2) !important;
-}
-
-/* Perfect circles: fixed square box, no padding, and exempt from the 40px min-height floor
-   (which on its own made a 36px-wide button 40px tall - an oval). */
+/* Bar buttons: 40px ghost icon buttons, as IconButton on the desktop. The !important flags
+   outrank the classic border / white fill / dark remaps the reused theme toggle carries. */
 .m-appbar-action,
 .m-appbar-toggle {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
   width: 2.5rem !important;
   height: 2.5rem !important;
   min-width: 2.5rem !important;
   min-height: 2.5rem !important;
   padding: 0 !important;
-  flex-shrink: 0;
-  aspect-ratio: 1;
-  border-radius: 999px !important;
+  border: 0 !important;
+  border-radius: var(--r-sm) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--fg-muted) !important;
+  font-family: var(--type-ui);
+  scale: none !important;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-.m-appbar-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #1d1d1f;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), 0 2px 8px -3px rgba(0, 0, 0, 0.15);
+.m-appbar-action:hover,
+.m-appbar-toggle:hover {
+  background: var(--surface-hover) !important;
+  color: var(--fg) !important;
+}
+
+.m-appbar-action:active,
+.m-appbar-toggle:active {
+  background: var(--surface-active) !important;
+  color: var(--fg) !important;
+  transform: translateY(0.5px);
+}
+
+.m-appbar-action:disabled {
+  opacity: 0.5;
+}
+
+/* The theme toggle brings its own icon box and a tinted sun; on the bar it is one more icon. */
+.m-appbar-toggle > span:first-child {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .m-appbar-toggle svg {
   width: 1.125rem;
   height: 1.125rem;
+  color: currentColor !important;
+  rotate: none !important;
 }
 
-html.dark .m-appbar-toggle {
-  color: #f5f5f7 !important;
+.m-appbar-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-family: var(--type-ui);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.5rem;
+  letter-spacing: -0.012em;
+  color: var(--fg);
 }
 
-/* Tab bar: a floating Liquid Glass capsule. */
-.m-bottomnav {
-  position: fixed;
-  z-index: 40;
+.m-appbar-subtitle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.125rem;
+  color: var(--fg-subtle);
+}
+
+/* The bar's trailing controls: a plain row, no container of its own. */
+.m-appbar-group {
   display: flex;
-  align-items: stretch;
-  background: var(--glass-bg) !important;
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border) !important;
-  box-shadow: var(--glass-highlight), var(--glass-shadow) !important;
-  border-radius: 999px !important;
-  margin-bottom: var(--m-safe-bottom);
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+/* Bottom navigation: the desktop rail laid along the bottom edge. Five equal tabs on a flat
+   surface with a hairline above; the current one carries the rail's brand-soft mark. */
+/* Layout (fixed, flex, lg:hidden) stays in the component so the breakpoint utility still applies. */
+.m-bottomnav {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 0.25rem max(0.25rem, env(safe-area-inset-right)) calc(0.25rem + var(--m-safe-bottom))
+    max(0.25rem, env(safe-area-inset-left));
 }
 
 .m-bottomnav-item {
-  position: relative;
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 52px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 0.25rem 0.125rem;
-  font-size: 0.625rem;
-  font-weight: 600;
-  color: #3c3c43;
+  gap: 0.125rem;
+  padding: 0 0.125rem;
+  border-radius: var(--r-md);
+  /* fg-muted, not fg-subtle: these 11px captions are primary navigation, not secondary meta. */
+  color: var(--fg-muted);
+  transition: color var(--dur-hover) var(--ease-out);
 }
 
-html.dark .m-bottomnav-item {
-  color: #d1d1d6;
+.m-bottomnav-item:hover {
+  color: var(--fg);
 }
 
 .m-bottomnav-item[aria-current='true'],
 .m-bottomnav-item[aria-current='page'] {
-  color: #007aff;
+  color: var(--brand);
 }
 
-html.dark .m-bottomnav-item[aria-current='true'],
-html.dark .m-bottomnav-item[aria-current='page'] {
-  color: #0a84ff;
+/* The icon's pill: empty at rest, brand-soft on the current tab. */
+.m-bottomnav-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-/* Tab labels shrink to fit their pill instead of spilling past it. */
+.m-bottomnav-item:active .m-bottomnav-icon {
+  background: var(--surface-active);
+  transform: scale(0.96);
+}
+
+.m-bottomnav-item[aria-current='true'] .m-bottomnav-icon,
+.m-bottomnav-item[aria-current='page'] .m-bottomnav-icon {
+  background: var(--brand-soft);
+}
+
+/* Tab labels shrink to fit their column instead of spilling past it. */
 .m-bottomnav-label {
   display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-inline: 0.25rem;
-  margin-top: 1px;
-  font-size: 0.625rem !important;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  padding-inline: 0.125rem;
+  font-size: var(--fs-2xs) !important;
+  font-weight: 500;
+  line-height: 1rem;
+  letter-spacing: 0;
 }
 
-@media (min-width: 380px) {
-  .m-bottomnav-label {
-    font-size: 0.6875rem !important;
-  }
+.m-bottomnav-item[aria-current='true'] .m-bottomnav-label,
+.m-bottomnav-item[aria-current='page'] .m-bottomnav-label {
+  font-weight: 600;
 }
 
 @media (max-width: 1023.98px) {
@@ -1428,80 +1385,106 @@ html.dark .m-bottomnav-item[aria-current='page'] {
   }
 }
 
+/* Clears the fixed bottom bar: 1px hairline + 4px + 52px tab + 4px, plus the home-indicator
+   inset, plus a gap so the last row never sits flush against the bar. Keep in step with
+   .m-bottomnav and .m-bottomnav-item above. */
 .m-nav-clearance {
-  padding-bottom: calc(var(--m-bottomnav-h) + var(--m-safe-bottom) + var(--m-gap) + 0.5rem);
+  padding-bottom: calc(61px + var(--m-safe-bottom) + var(--m-gap));
 }
 
-/* Sheets: large-radius cards with a grabber, as in iOS. */
+/* Sheets: the desktop menu surface rising from the bottom edge. */
 .m-sheet-panel {
-  background-color: rgba(242, 242, 247, 0.92);
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
-  backdrop-filter: blur(30px) saturate(190%);
-  border-color: rgba(255, 255, 255, 0.6);
-  color: #1d1d1f;
-}
-
-html.dark .m-sheet-panel {
-  background-color: rgba(28, 28, 30, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  color: #f5f5f7 !important;
+  background-color: var(--surface-raised);
+  border-color: var(--line);
+  color: var(--fg);
 }
 
 .m-sheet-header {
-  background-color: transparent;
-  border-bottom: 0.5px solid rgba(60, 60, 67, 0.16);
-}
-
-html.dark .m-sheet-header {
-  border-bottom-color: rgba(84, 84, 88, 0.5) !important;
+  background-color: var(--surface-raised);
+  border-bottom: 1px solid var(--line);
 }
 
 .m-sheet-item {
-  color: #1d1d1f;
-  border-radius: 0.875rem;
-  transition: background-color 0.15s ease;
+  color: var(--fg);
+  border-radius: var(--r-sm);
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
 }
 
+.m-sheet-item svg,
+.m-sheet-item-active svg {
+  flex-shrink: 0;
+  color: var(--fg-subtle);
+  transition: color var(--dur-hover) var(--ease-out);
+}
+
+/* Outranks the classic white fill / border / shadow a reused control (the theme toggle) carries. */
 .m-sheet-panel button.m-sheet-item,
 .m-sheet-panel a.m-sheet-item {
   background-color: transparent !important;
   border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--fg) !important;
 }
 
 .m-sheet-item:hover,
-.m-sheet-item:active,
 .m-sheet-panel button.m-sheet-item:hover,
+.m-sheet-panel a.m-sheet-item:hover {
+  background-color: var(--surface-hover) !important;
+}
+
+.m-sheet-item:active,
 .m-sheet-panel button.m-sheet-item:active,
-.m-sheet-panel a.m-sheet-item:hover,
 .m-sheet-panel a.m-sheet-item:active {
-  background-color: rgba(120, 120, 128, 0.12) !important;
-}
-
-html.dark .m-sheet-item,
-html.dark .m-sheet-panel button.m-sheet-item,
-html.dark .m-sheet-panel a.m-sheet-item {
-  color: #f5f5f7 !important;
-}
-
-html.dark .m-sheet-item:hover,
-html.dark .m-sheet-item:active,
-html.dark .m-sheet-panel button.m-sheet-item:hover,
-html.dark .m-sheet-panel button.m-sheet-item:active,
-html.dark .m-sheet-panel a.m-sheet-item:hover,
-html.dark .m-sheet-panel a.m-sheet-item:active {
-  background-color: rgba(120, 120, 128, 0.24) !important;
-  color: #ffffff !important;
+  background-color: var(--surface-active) !important;
 }
 
 .m-sheet-item-active {
-  background-color: rgba(0, 122, 255, 0.12);
-  color: #007aff;
-  font-weight: 600;
+  border-radius: var(--r-sm);
+  background-color: var(--brand-soft);
+  color: var(--brand-fg);
+  font-weight: 500;
 }
 
-html.dark .m-sheet-item-active {
-  background-color: rgba(10, 132, 255, 0.22) !important;
-  color: #409cff !important;
+.m-sheet-item-active svg {
+  color: var(--brand);
+}
+
+/* The theme toggle as a sheet row: same height, type and icon slot as its neighbours. */
+.m-sheet-panel button.m-sheet-toggle {
+  display: flex;
+  width: 100%;
+  height: 3rem;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  line-height: 1.375rem;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+
+.m-sheet-panel button.m-sheet-toggle > span:first-child {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.m-sheet-panel button.m-sheet-toggle svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--fg-subtle) !important;
+  transform: none !important;
+  rotate: none !important;
+}
+
+.m-sheet-panel button.m-sheet-toggle:active {
+  scale: none;
 }
 
 @media (max-width: 1023.98px) {
@@ -1511,29 +1494,32 @@ html.dark .m-sheet-item-active {
     max-height: calc(100dvh - var(--m-safe-top) - 2rem);
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-radius: var(--m-radius-sheet) var(--m-radius-sheet) 0 0;
+    border-radius: var(--r-xl, var(--m-radius-sheet)) var(--r-xl, var(--m-radius-sheet)) 0 0;
     padding-bottom: calc(var(--m-gap-loose) + var(--m-safe-bottom));
-    background: #f2f2f7;
-    box-shadow: var(--m-shadow-sheet);
+    /* The CRM's raised surface and its shadow, so a dialog that becomes a sheet on a phone
+       follows the web themes. The literals are only the fallback for a sheet rendered outside
+       a `.crm` ancestor, where the tokens do not resolve. */
+    background: var(--surface-raised, #f2f2f7);
+    box-shadow: var(--shadow-3, var(--m-shadow-sheet));
   }
 
-  /* Grabber */
+  /* Drag handle, as on the menu sheets. */
   [data-mobile-sheet]::before {
     content: '';
     display: block;
     width: 36px;
-    height: 5px;
-    margin: 6px auto 2px;
+    height: 4px;
+    margin: 6px auto 4px;
     border-radius: 999px;
-    background: rgba(60, 60, 67, 0.3);
+    background: var(--line-strong, rgba(60, 60, 67, 0.3));
   }
 
   html.dark [data-mobile-sheet] {
-    background: #1c1c1e;
+    background: var(--surface-raised, #1c1c1e);
   }
 
   html.dark [data-mobile-sheet]::before {
-    background: rgba(235, 235, 245, 0.3);
+    background: var(--line-strong, rgba(235, 235, 245, 0.3));
   }
 
   [data-mobile-sheet-backdrop] {

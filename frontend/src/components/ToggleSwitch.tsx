@@ -1,3 +1,5 @@
+import { cx } from '../crm/ui/cx';
+
 type Props = {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -6,6 +8,11 @@ type Props = {
   disabled?: boolean;
   /** `sm` is for list rows, where the toggle sits beside a name and must not shout. */
   size?: 'sm' | 'md';
+  /**
+   * The colour when on. `brand` by default; `ai` for a switch that turns the AI itself on or off,
+   * since violet means AI and nothing else in this UI.
+   */
+  tone?: 'brand' | 'ai';
 };
 
 /**
@@ -21,11 +28,12 @@ type Props = {
  * conveyed by colour alone - the knob's position says it too, which matters for the roughly one
  * in twelve men who cannot reliably separate the red from the green.
  */
-const ToggleSwitch = ({ checked, onChange, label, disabled = false, size = 'md' }: Props) => {
-  // iOS proportions: a capsule track a little under twice as wide as it is tall.
-  const track = size === 'sm' ? 'h-[20px] w-[34px]' : 'h-[26px] w-[44px]';
-  const knob = size === 'sm' ? 'h-4 w-4' : 'h-[22px] w-[22px]';
-  const travel = size === 'sm' ? 'translate-x-[16px]' : 'translate-x-[20px]';
+const ToggleSwitch = ({ checked, onChange, label, disabled = false, size = 'md', tone = 'brand' }: Props) => {
+  // A capsule track a little under twice as wide as it is tall.
+  const track = size === 'sm' ? 'h-5 w-9' : 'h-6 w-11';
+  const knob = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
+  const travel = size === 'sm' ? 'translate-x-[18px]' : 'translate-x-[22px]';
+  const on = tone === 'ai' ? 'bg-ai' : 'bg-brand-solid';
 
   return (
     <button
@@ -41,15 +49,23 @@ const ToggleSwitch = ({ checked, onChange, label, disabled = false, size = 'md' 
         event.stopPropagation();
         onChange(!checked);
       }}
-      className={`relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-40 ${track} ${
-        checked ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-[#78788029] dark:bg-[#78788052]'
-      }`}
+      // The ::after layer widens the hit area to a comfortable touch target without changing
+      // the drawn size of the switch.
+      className={cx(
+        'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ease-crm',
+        "after:absolute after:-inset-2 after:content-['']",
+        'disabled:cursor-not-allowed disabled:opacity-50',
+        track,
+        checked ? on : 'bg-line-strong hover:bg-[color-mix(in_oklch,var(--line-strong),var(--fg)_12%)]',
+      )}
     >
       <span
         aria-hidden="true"
-        className={`keep-white inline-block transform rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_1px_1px_rgba(0,0,0,0.16)] transition-transform duration-300 ease-[cubic-bezier(0.3,1.3,0.5,1)] ${knob} ${
-          checked ? travel : 'translate-x-[2px]'
-        }`}
+        className={cx(
+          'inline-block rounded-full bg-fg-on-solid shadow-[0_1px_2px_oklch(0_0_0/0.25),0_1px_1px_oklch(0_0_0/0.08)] transition-transform duration-200 ease-crm',
+          knob,
+          checked ? travel : 'translate-x-[2px]',
+        )}
       />
     </button>
   );

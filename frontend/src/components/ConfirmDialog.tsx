@@ -1,6 +1,10 @@
 import { createPortal } from 'react-dom';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useBillingModalFocus } from '../hooks/useBillingModalFocus';
+import { OVERLAY_ROOT, PANEL, PANEL_FOOTER, SCRIM, TOUCH } from '../crm/dialogs-extras/styles';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button } from '../crm/ui/primitives';
 
 interface Props {
   title: string;
@@ -46,36 +50,34 @@ const ConfirmDialog = ({
       aria-label={title}
       aria-modal="true"
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4"
+      className={cx(OVERLAY_ROOT, 'z-[70]')}
     >
-      <div
-        data-mobile-sheet
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900"
-      >
-        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{message}</p>
+      <div className={SCRIM} aria-hidden="true" />
+      <div className={cx(PANEL, 'lg:max-w-sm')}>
+        <div className="flex items-start gap-3 px-5 pb-4 pt-5">
+          {tone === 'danger' ? (
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-negative-soft text-negative">
+              <Icon name="alert" size={16} />
+            </span>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <h3 className="text-heading font-semibold text-fg">{title}</h3>
+            <p className="mt-1 text-dense text-fg-muted">{message}</p>
+          </div>
+        </div>
 
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
+        <div className={cx(PANEL_FOOTER, 'max-sm:[&>button]:flex-1')}>
+          <Button variant="secondary" onClick={onCancel} disabled={busy} className={TOUCH}>
             {cancelLabel}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             onClick={onConfirm}
             disabled={busy}
-            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              tone === 'danger'
-                ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-blue-600 hover:bg-blue-700'
-            }`}
+            className={TOUCH}
           >
             {busy ? 'Working…' : confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>,
