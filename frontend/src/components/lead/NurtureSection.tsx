@@ -4,6 +4,9 @@ import { setNurture } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { useFeature } from '../../lib/features';
+import { InlineError, SectionHeader, SwitchCheckbox } from '../../crm/lead-panel/ui';
+import { Icon } from '../../crm/ui/icons';
+import { Pill } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage } from '../types';
 
 /**
@@ -78,49 +81,45 @@ const NurtureSection = ({
   if (!followUpsAllowed) return null;
 
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase text-slate-500">Follow-ups</span>
-
-        {optedOut ? (
-          // Not a toggle at all. An opted-out lead is never chased, and offering a switch that
-          // cannot do anything would be a lie about what the system will do.
-          <span className="text-xs font-semibold text-rose-700">Off — opted out</span>
-        ) : canManage ? (
-          <label className="flex items-center gap-1.5 text-xs text-slate-600">
-            <input
-              type="checkbox"
+    <div>
+      <SectionHeader
+        title="Follow-ups"
+        actions={
+          optedOut ? (
+            // Not a toggle at all. An opted-out lead is never chased, and offering a switch that
+            // cannot do anything would be a lie about what the system will do.
+            <Pill tone="negative" icon="xCircle">Off — opted out</Pill>
+          ) : canManage ? (
+            <SwitchCheckbox
               checked={enabled}
               disabled={toggling}
               onChange={handleToggle}
-              aria-label="Chase this lead when they go quiet"
-              className="h-3.5 w-3.5 rounded border-slate-300"
+              ariaLabel="Chase this lead when they go quiet"
+              label="Chase when quiet"
             />
-            Chase when quiet
-          </label>
-        ) : (
-          <span className="text-xs text-slate-400">{enabled ? 'On' : 'Off'}</span>
-        )}
-      </div>
+          ) : (
+            <span className="text-meta font-medium text-fg-muted">{enabled ? 'On' : 'Off'}</span>
+          )
+        }
+      />
 
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="text-meta text-fg-subtle">
         {enabled
           ? 'The AI nudges this lead if they go quiet. It still replies either way.'
           : 'The AI won’t chase this lead. It still replies if they message you.'}
       </p>
 
       {!enabled && !optedOut ? (
-        <p className="mt-1 text-[11px] text-slate-400">
-          Turning this back on starts the sequence again from two hours’ time — it won’t send
-          the messages it skipped.
+        <p className="mt-1 flex items-start gap-1.5 text-meta text-fg-subtle">
+          <Icon name="info" size={13} className="mt-[2px] shrink-0" />
+          <span>
+            Turning this back on starts the sequence again from two hours’ time — it won’t send
+            the messages it skipped.
+          </span>
         </p>
       ) : null}
 
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
     </div>
   );
 };

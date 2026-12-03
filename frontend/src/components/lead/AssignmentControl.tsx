@@ -2,6 +2,9 @@ import { type ChangeEvent, useCallback, useEffect, useState } from 'react';
 
 import { assignConversation, listUsers } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP_SELECT } from '../../crm/lead-panel/tap';
+import { PropRow } from '../../crm/lead-panel/ui';
+import { Select } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage, type TeamMember } from '../types';
 
 const UNASSIGNED_VALUE = '';
@@ -59,19 +62,13 @@ const AssignmentControl = ({ conversationId, assignedTo, onAssignmentChange }: P
   };
 
   return (
-    <div>
-      <label
-        htmlFor="lead-assignment"
-        className="mb-1 block text-xs font-semibold uppercase text-slate-500"
-      >
-        Assigned to
-      </label>
-      <select
+    <PropRow label="Assigned to" htmlFor="lead-assignment" error={error}>
+      <Select
         id="lead-assignment"
         value={currentAssignee ?? UNASSIGNED_VALUE}
         onChange={handleChange}
         disabled={saving}
-        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-60"
+        className={TAP_SELECT}
       >
         <option value={UNASSIGNED_VALUE}>Unassigned</option>
         {members.map((member) => (
@@ -79,13 +76,8 @@ const AssignmentControl = ({ conversationId, assignedTo, onAssignmentChange }: P
             {member.name}
           </option>
         ))}
-      </select>
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      </Select>
+    </PropRow>
   );
 };
 

@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import { recordConversationCallOutcome } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button, Dialog, Input } from '../../crm/ui/primitives';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { type AuthValue, type CallOutcome, errorMessage } from '../types';
 
@@ -165,145 +168,129 @@ const CallOutcomeDialog = ({
     }
   };
 
-  return createPortal(
-    <div
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4"
-      onClick={onClose}
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="How did the call go?"
+      description="Vistaar can’t tell what happened after the dialler opened, so this is the only record."
+      width={460}
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose} className={TAP}>
+            Skip for now
+          </Button>
+          <Button variant="primary" disabled={busy || !canSave} onClick={() => void save()} className={TAP}>
+            {busy ? 'Saving…' : 'Save outcome'}
+          </Button>
+        </>
+      }
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="How did the call go?"
-        data-mobile-sheet
-        onClick={(event) => event.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-4 shadow-xl"
-      >
-        <h3 className="text-base font-semibold text-slate-900">How did the call go?</h3>
-        <p className="mt-1 text-xs text-slate-500">
-          Vistaar can’t tell what happened after the dialler opened, so this is the only record.
-        </p>
+      <fieldset>
+        <legend className="text-meta font-medium text-fg-muted">Outcome</legend>
 
-        <fieldset className="mt-4">
-          <legend className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            Outcome
+        <div className="mt-2 grid gap-1.5">
+          {OUTCOMES.map((option) => (
+            <label
+              key={option.value}
+              className={cx(
+                'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-ctl border px-3 py-2 text-dense transition-colors duration-100',
+                outcome === option.value
+                  ? 'border-brand bg-brand-soft font-medium text-fg'
+                  : 'border-line text-fg hover:bg-surface-hover',
+              )}
+            >
+              <input
+                type="radio"
+                name="call-outcome"
+                value={option.value}
+                checked={outcome === option.value}
+                onChange={() => chooseOutcome(option.value)}
+                className="h-4 w-4 shrink-0 accent-brand-solid"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {/* Appears the moment an outcome needing a time is picked, rather than after saving. */}
+      {selected?.needsCallback ? (
+        <label className="mt-4 grid gap-1.5">
+          <span className="text-meta font-medium text-fg-muted">When should we try again?</span>
+          <Input
+            type="datetime-local"
+            aria-label="When should we try again?"
+            value={callbackAt}
+            onChange={(event) => setCallbackAt(event.target.value)}
+            className={TAP}
+          />
+          <span className="text-meta text-fg-subtle">
+            Moves the existing reminder — you won’t get two.
+          </span>
+        </label>
+      ) : null}
+
+      {selected?.offersAiResume ? (
+        <fieldset className="mt-4 rounded-card border border-line bg-surface-sunken px-3 pb-3 pt-1">
+          <legend className="px-1 text-dense font-medium text-fg">
+            Should AI messaging be enabled again?
           </legend>
 
-          <div className="mt-2 grid gap-1.5">
-            {OUTCOMES.map((option) => (
-              <label
-                key={option.value}
-                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
-                  outcome === option.value
-                    ? 'border-slate-800 bg-slate-50 font-medium text-slate-900'
-                    : 'border-slate-300 text-slate-700'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="call-outcome"
-                  value={option.value}
-                  checked={outcome === option.value}
-                  onChange={() => chooseOutcome(option.value)}
-                />
-                {option.label}
-              </label>
-            ))}
+          <div className="mt-1 grid grid-cols-2 gap-1.5">
+            <label
+              className={cx(
+                'flex min-h-10 cursor-pointer items-center gap-2 rounded-ctl border bg-surface px-3 text-dense text-fg',
+                resumeAi === true ? 'border-brand' : 'border-line hover:bg-surface-hover',
+              )}
+            >
+              <input
+                type="radio"
+                name="resume-ai"
+                checked={resumeAi === true}
+                onChange={() => setResumeAi(true)}
+                className="h-4 w-4 shrink-0 accent-brand-solid"
+              />
+              Yes
+            </label>
+            <label
+              className={cx(
+                'flex min-h-10 cursor-pointer items-center gap-2 rounded-ctl border bg-surface px-3 text-dense text-fg',
+                resumeAi === false ? 'border-brand' : 'border-line hover:bg-surface-hover',
+              )}
+            >
+              <input
+                type="radio"
+                name="resume-ai"
+                checked={resumeAi === false}
+                onChange={() => setResumeAi(false)}
+                className="h-4 w-4 shrink-0 accent-brand-solid"
+              />
+              No
+            </label>
           </div>
+
+          {/* The explanation is the point of this block: "resume" means something different
+              after a booking than after a missed call. */}
+          <p className="mt-2 text-meta leading-snug text-fg-muted">
+            {resumeAi === true
+              ? `Yes — ${selected.resumeHint}`
+              : resumeAi === false
+                ? 'No — the assistant stays quiet and you handle this conversation yourself.'
+                : 'Pick one. Vistaar won’t decide this for you.'}
+          </p>
         </fieldset>
+      ) : null}
 
-        {/* Appears the moment an outcome needing a time is picked, rather than after saving. */}
-        {selected?.needsCallback ? (
-          <label className="mt-4 block">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              When should we try again?
-            </span>
-            <input
-              type="datetime-local"
-              aria-label="When should we try again?"
-              value={callbackAt}
-              onChange={(event) => setCallbackAt(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-800"
-            />
-            <span className="mt-1 block text-[11px] text-slate-400">
-              Moves the existing reminder — you won’t get two.
-            </span>
-          </label>
-        ) : null}
+      {selected?.value === 'not_interested' ? (
+        <p className="mt-4 rounded-card bg-surface-sunken px-3 py-2.5 text-meta leading-snug text-fg-muted">
+          The assistant stops messaging this lead and won’t restart on its own. You can still
+          message them yourself.
+        </p>
+      ) : null}
 
-        {selected?.offersAiResume ? (
-          <fieldset className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <legend className="px-1 text-xs font-semibold text-slate-700">
-              Should AI messaging be enabled again?
-            </legend>
-
-            <div className="mt-1 grid gap-1.5">
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800">
-                <input
-                  type="radio"
-                  name="resume-ai"
-                  checked={resumeAi === true}
-                  onChange={() => setResumeAi(true)}
-                />
-                Yes
-              </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800">
-                <input
-                  type="radio"
-                  name="resume-ai"
-                  checked={resumeAi === false}
-                  onChange={() => setResumeAi(false)}
-                />
-                No
-              </label>
-            </div>
-
-            {/* The explanation is the point of this block: "resume" means something different
-                after a booking than after a missed call. */}
-            <p className="mt-2 text-[11px] leading-snug text-slate-500">
-              {resumeAi === true
-                ? `Yes — ${selected.resumeHint}`
-                : resumeAi === false
-                  ? 'No — the assistant stays quiet and you handle this conversation yourself.'
-                  : 'Pick one. Vistaar won’t decide this for you.'}
-            </p>
-          </fieldset>
-        ) : null}
-
-        {selected?.value === 'not_interested' ? (
-          <p className="mt-4 rounded-lg bg-slate-50 p-3 text-[11px] leading-snug text-slate-500">
-            The assistant stops messaging this lead and won’t restart on its own. You can still
-            message them yourself.
-          </p>
-        ) : null}
-
-        {error ? (
-          <p role="alert" className="mt-3 text-xs text-red-600">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-4 grid gap-2">
-          <button
-            type="button"
-            disabled={busy || !canSave}
-            onClick={() => void save()}
-            className="min-h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? 'Saving…' : 'Save outcome'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="min-h-11 text-xs font-medium text-slate-500 hover:text-slate-700 disabled:opacity-60"
-          >
-            Skip for now
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      {error ? <InlineError>{error}</InlineError> : null}
+    </Dialog>
   );
 };
 

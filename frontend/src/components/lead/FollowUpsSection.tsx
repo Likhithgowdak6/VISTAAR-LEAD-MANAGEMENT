@@ -18,15 +18,21 @@ import {
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
-import EmptyState from '../EmptyState';
+import { TAP, TAP_SELECT } from '../../crm/lead-panel/tap';
+import { QuietEmpty, SectionHeader, SkeletonRows } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon, type IconName } from '../../crm/ui/icons';
+import { Button, ErrorState, Field, Input, Pill, Select } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import NotificationPermissionNotice from '../reminders/NotificationPermissionNotice';
 import RescheduleReminderDialog from '../reminders/RescheduleReminderDialog';
 import { type AuthValue, type AuthedRequest, errorMessage, type FollowUpTask } from '../types';
 
 const TYPES = ['call', 'message', 'proposal', 'custom'] as const;
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+
+/** The glyph beside a reminder: what kind of chase it is, at a glance. */
+const TYPE_ICONS: Record<string, IconName> = { call: 'phone', message: 'message', proposal: 'file', custom: 'alarm' };
 
 /**
  * Where a reminder came from, in words an owner would use.
@@ -242,30 +248,23 @@ const FollowUpsSection = ({
         data-testid="reminder-item"
         data-status={task.status}
         data-overdue={tone === 'overdue'}
-        className={`rounded-lg p-2 text-sm ${
-          tone === 'overdue'
-            ? 'border border-red-200 bg-red-50'
-            : tone === 'history'
-              ? 'bg-slate-50 opacity-75'
-              : 'bg-slate-50'
-        }`}
+        className={cx('py-2.5 first:pt-0 last:pb-0', tone === 'history' && 'opacity-70')}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className="font-medium capitalize text-slate-800">
-            {task.title?.trim() || `${task.type} · ${task.priority}`}
+          <span className="flex min-w-0 items-start gap-1.5 text-dense font-medium capitalize text-fg">
+            <Icon name={TYPE_ICONS[task.type] ?? 'alarm'} size={14} className="mt-[3px] shrink-0 text-fg-subtle" />
+            <span className="min-w-0 break-words">{task.title?.trim() || `${task.type} · ${task.priority}`}</span>
           </span>
-          <span
-            className={`shrink-0 text-[11px] capitalize ${
-              tone === 'overdue' ? 'font-semibold text-red-600' : 'text-slate-400'
-            }`}
-          >
-            {tone === 'overdue' ? 'Overdue' : task.status}
-          </span>
+          {tone === 'overdue' ? (
+            <Pill tone="negative">Overdue</Pill>
+          ) : (
+            <span className="shrink-0 text-meta capitalize text-fg-subtle">{task.status}</span>
+          )}
         </div>
 
         {/* A reminder with no due date is a real row in this schema, so it says so rather than
             rendering "due Invalid Date". */}
-        <p className="text-[11px] text-slate-400">
+        <p className={cx('mt-0.5 pl-5 text-meta', tone === 'overdue' ? 'text-negative' : 'text-fg-subtle')}>
           {task.dueAt ? (
             <>
               due <RelativeTime value={task.dueAt} />
@@ -273,168 +272,162 @@ const FollowUpsSection = ({
           ) : (
             'no due time recorded'
           )}
-          {sourceLabel ? <span> · {sourceLabel}</span> : null}
+          {sourceLabel ? <span className="text-fg-subtle"> · {sourceLabel}</span> : null}
         </p>
 
-        {task.note ? <p className="mt-1 text-xs text-slate-600">{task.note}</p> : null}
+        {task.note ? <p className="mt-1 pl-5 text-meta text-fg-muted">{task.note}</p> : null}
 
         {/* What the customer actually said, when that is what produced this reminder. */}
         {task.sourceQuote ? (
-          <p className="mt-1 border-l-2 border-slate-300 pl-2 text-xs italic text-slate-500">
+          <p className="ml-5 mt-1.5 rounded-ctl bg-surface-sunken px-2 py-1 text-meta italic text-fg-muted">
             “{task.sourceQuote}”
           </p>
         ) : null}
 
         {task.status === 'pending' ? (
-          <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] font-medium">
-            <button
-              type="button"
+          <div className="mt-1.5 flex flex-wrap gap-1 pl-3">
+            <Button
+              size="xs"
+              variant="ghost"
+              icon="check"
               disabled={busy}
               onClick={() =>
                 void transition(task.id, (token) => completeFollowUp({ token, taskId: task.id }))
               }
-              className="min-h-11 text-green-600 hover:text-green-700 disabled:opacity-50 sm:min-h-0"
+              className={TAP}
             >
               Complete
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setRescheduling(task)}
-              className="min-h-11 text-blue-600 hover:text-blue-700 disabled:opacity-50 sm:min-h-0"
-            >
+            </Button>
+            <Button size="xs" variant="ghost" icon="clock" disabled={busy} onClick={() => setRescheduling(task)} className={TAP}>
               Reschedule
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleCancel(task)}
-              className="min-h-11 text-slate-500 hover:text-slate-700 disabled:opacity-50 sm:min-h-0"
-            >
+            </Button>
+            <Button size="xs" variant="ghost" icon="x" disabled={busy} onClick={() => handleCancel(task)} className={TAP}>
               Cancel
-            </button>
+            </Button>
           </div>
         ) : null}
       </li>
     );
   };
 
+  const fieldId = (name: string) => `reminder-${name}-${conversationId}`;
+
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase text-slate-500">Reminders &amp; follow-ups</h3>
-        <button
-          type="button"
-          onClick={() => setFormOpen((open) => !open)}
-          aria-expanded={formOpen}
-          className="min-h-11 rounded-lg px-2 text-xs font-medium text-blue-600 hover:text-blue-700 sm:min-h-0"
-        >
-          {formOpen ? 'Close' : '+ Add reminder'}
-        </button>
-      </div>
+      <SectionHeader
+        title="Reminders & follow-ups"
+        actions={
+          <Button
+            size="xs"
+            variant="ghost"
+            icon={formOpen ? undefined : 'plus'}
+            onClick={() => setFormOpen((open) => !open)}
+            aria-expanded={formOpen}
+            className={TAP}
+          >
+            {formOpen ? 'Close' : 'Add reminder'}
+          </Button>
+        }
+      />
 
       {formOpen ? (
-        <form onSubmit={handleCreate} aria-label="Create reminder" className="mb-3 space-y-2">
+        <form onSubmit={handleCreate} aria-label="Create reminder" className="mb-3 space-y-2.5 rounded-card bg-surface-sunken p-3">
           {/* Whether this phone will actually ring, shown while a time is being chosen. */}
           {alarms ? <NotificationPermissionNotice {...alarms} /> : null}
-          <div className="flex gap-2">
-            <select
-              aria-label="Reminder type"
-              value={form.type}
-              onChange={updateField('type')}
-              className="min-h-11 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs capitalize text-slate-700 focus:border-blue-500 focus:outline-none sm:min-h-0"
-            >
-              {TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Reminder priority"
-              value={form.priority}
-              onChange={updateField('priority')}
-              className="min-h-11 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs capitalize text-slate-700 focus:border-blue-500 focus:outline-none sm:min-h-0"
-            >
-              {PRIORITIES.map((priority) => (
-                <option key={priority} value={priority}>
-                  {priority}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Type" htmlFor={fieldId('type')}>
+              <Select
+                id={fieldId('type')}
+                aria-label="Reminder type"
+                value={form.type}
+                onChange={updateField('type')}
+                className={cx('[&_select]:capitalize', TAP_SELECT)}
+              >
+                {TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Priority" htmlFor={fieldId('priority')}>
+              <Select
+                id={fieldId('priority')}
+                aria-label="Reminder priority"
+                value={form.priority}
+                onChange={updateField('priority')}
+                className={cx('[&_select]:capitalize', TAP_SELECT)}
+              >
+                {PRIORITIES.map((priority) => (
+                  <option key={priority} value={priority}>
+                    {priority}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
-          <input
-            aria-label="Reminder due date"
-            type="datetime-local"
-            value={form.dueAt}
-            onChange={updateField('dueAt')}
-            className="min-h-11 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none sm:min-h-0"
-          />
-          <input
-            aria-label="Reminder note"
-            type="text"
-            value={form.note}
-            onChange={updateField('note')}
-            placeholder="What is this about? (optional)"
-            className="min-h-11 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none sm:min-h-0"
-          />
-          <button
-            type="submit"
-            disabled={saving || !form.dueAt}
-            className="min-h-11 w-full rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300 sm:min-h-0"
-          >
+          <Field label="Due" htmlFor={fieldId('due')}>
+            <Input
+              id={fieldId('due')}
+              aria-label="Reminder due date"
+              type="datetime-local"
+              value={form.dueAt}
+              onChange={updateField('dueAt')}
+              className={TAP}
+            />
+          </Field>
+          <Field label="Note" optional htmlFor={fieldId('note')}>
+            <Input
+              id={fieldId('note')}
+              aria-label="Reminder note"
+              type="text"
+              value={form.note}
+              onChange={updateField('note')}
+              placeholder="What is this about?"
+              className={TAP}
+            />
+          </Field>
+          <Button type="submit" variant="primary" disabled={saving || !form.dueAt} className={cx('w-full', TAP)}>
             {saving ? 'Adding…' : 'Add reminder'}
-          </button>
+          </Button>
         </form>
       ) : null}
 
-      {loading ? <Spinner label="Loading reminders…" /> : null}
+      {loading ? <SkeletonRows label="Loading reminders…" /> : null}
 
       {error ? (
         <div className="mb-2">
-          <p role="alert" className="text-xs text-red-600">
-            {error}
-          </p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="min-h-11 text-[11px] font-medium text-blue-600 hover:text-blue-700 sm:min-h-0"
-          >
-            Try again
-          </button>
+          <ErrorState message={error} onRetry={() => void load()} />
         </div>
       ) : null}
 
       {!loading && tasks.length === 0 && !error ? (
-        <EmptyState
-          compact
-          title="No reminders for this lead yet"
-          description="Add one so this conversation does not go quiet."
-        />
+        <QuietEmpty>No reminders for this lead yet. Add one so this conversation does not go quiet.</QuietEmpty>
       ) : null}
 
-      {overdue.length > 0 ? (
-        <ul className="mb-2 space-y-2">{overdue.map((task) => renderTask(task, 'overdue'))}</ul>
-      ) : null}
-
-      {upcoming.length > 0 ? (
-        <ul className="space-y-2">{upcoming.map((task) => renderTask(task, 'upcoming'))}</ul>
+      {overdue.length > 0 || upcoming.length > 0 ? (
+        <ul className="divide-y divide-line">
+          {overdue.map((task) => renderTask(task, 'overdue'))}
+          {upcoming.map((task) => renderTask(task, 'upcoming'))}
+        </ul>
       ) : null}
 
       {/* Closed reminders are history, not work. They stay reachable because "did we already
           chase this?" is a real question, but they do not compete with what is still open. */}
       {history.length > 0 ? (
-        <div className="mt-2">
-          <button
-            type="button"
+        <div className="mt-3">
+          <Button
+            size="xs"
+            variant="ghost"
+            iconRight={historyOpen ? 'chevronUp' : 'chevronDown'}
             onClick={() => setHistoryOpen((open) => !open)}
             aria-expanded={historyOpen}
-            className="min-h-11 text-[11px] font-medium text-slate-500 hover:text-slate-700 sm:min-h-0"
+            className={cx('-ml-2', TAP)}
           >
             {historyOpen ? 'Hide' : 'Show'} completed &amp; cancelled ({history.length})
-          </button>
+          </Button>
           {historyOpen ? (
-            <ul className="mt-2 space-y-2">{history.map((task) => renderTask(task, 'history'))}</ul>
+            <ul className="mt-1 divide-y divide-line">{history.map((task) => renderTask(task, 'history'))}</ul>
           ) : null}
         </div>
       ) : null}

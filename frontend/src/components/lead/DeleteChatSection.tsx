@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { deleteConversation } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError } from '../../crm/lead-panel/ui';
+import { Button, Dialog } from '../../crm/ui/primitives';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { type AuthValue, errorMessage } from '../types';
 
@@ -47,68 +50,52 @@ const DeleteChatSection = ({ conversationId, displayName, onDeleted }: Props) =>
     }
   };
 
+  const name = displayName ?? 'this lead';
+
   return (
-    <div className="rounded-[var(--m-radius-card)] border border-red-200 bg-white p-3.5 dark:border-red-900/50 dark:bg-slate-900">
-      <span className="text-xs font-semibold uppercase tracking-wide text-red-500">Danger zone</span>
-      <p className="mt-1 text-xs text-slate-500">
-        Hides this chat and stops the AI. It comes back if they message you again.
-      </p>
-      <button
-        type="button"
-        onClick={() => setConfirming(true)}
-        className="mt-2 w-full rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
-      >
-        Delete chat
-      </button>
-
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      {confirming ? (
-        <div
-          role="dialog"
-          aria-label={`Delete chat with ${displayName ?? 'this lead'}`}
-          data-mobile-sheet-backdrop
-          className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
-        >
-          <div data-mobile-sheet className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-base font-semibold text-slate-900">
-              Delete chat with {displayName ?? 'this lead'}?
-            </h3>
-
-            <p className="mt-2 text-sm text-slate-600">
-              It disappears from your inbox, the AI stops handling it, and any reply still waiting
-              to send is <strong>cancelled</strong>.
-            </p>
-            <p className="mt-2 text-sm text-slate-500">
-              This does not delete anything on WhatsApp, and the chat reappears if they message you
-              again — so nothing they send is ever lost.
-            </p>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirming(false)}
-                disabled={busy}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirm}
-                disabled={busy}
-                className="rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {busy ? 'Deleting…' : 'Delete chat'}
-              </button>
-            </div>
-          </div>
+    <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <h3 className="text-dense font-semibold text-fg">Delete chat</h3>
+          <p className="mt-0.5 text-meta text-fg-muted">
+            Hides this chat and stops the AI. It comes back if they message you again.
+          </p>
         </div>
-      ) : null}
+        <Button variant="secondary" size="sm" icon="trash" onClick={() => setConfirming(true)} className={TAP}>
+          Delete chat
+        </Button>
+      </div>
+
+      {error && !confirming ? <InlineError>{error}</InlineError> : null}
+
+      <Dialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={`Delete chat with ${name}?`}
+        width={440}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="danger" icon="trash" onClick={handleConfirm} disabled={busy}>
+              {busy ? 'Deleting…' : 'Delete chat'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-dense">
+          <p className="text-fg">
+            It disappears from your inbox, the AI stops handling it, and any reply still waiting
+            to send is <strong className="font-semibold">cancelled</strong>.
+          </p>
+          <p className="text-fg-muted">
+            This does not delete anything on WhatsApp, and the chat reappears if they message you
+            again — so nothing they send is ever lost.
+          </p>
+          {error ? <InlineError>{error}</InlineError> : null}
+        </div>
+      </Dialog>
     </div>
   );
 };

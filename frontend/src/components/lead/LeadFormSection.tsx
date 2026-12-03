@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getLeadSubmissions } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError, SectionHeader, SkeletonRows } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import { type AuthValue, errorMessage, type LeadSubmission } from '../types';
 
 type Props = {
@@ -49,15 +52,11 @@ const LeadFormSection = ({ conversationId }: Props) => {
   }, [load]);
 
   if (loading) {
-    return <Spinner label="Loading lead details…" />;
+    return <SkeletonRows label="Loading lead details…" />;
   }
 
   if (error) {
-    return (
-      <p role="alert" className="text-xs text-red-600">
-        {error}
-      </p>
-    );
+    return <InlineError>{error}</InlineError>;
   }
 
   if (submissions.length === 0) {
@@ -68,12 +67,12 @@ const LeadFormSection = ({ conversationId }: Props) => {
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">Enquiry form</h3>
+      <SectionHeader title="Enquiry form" meta={submissions.length > 1 ? submissions.length : null} />
 
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line">
         {visible.map((submission) => (
-          <li key={submission.id} className="rounded-lg bg-slate-50 p-2">
-            <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
+          <li key={submission.id} className="py-2.5 first:pt-0 last:pb-0">
+            <div className="mb-2 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-subtle">
               {submission.submittedAt ? <RelativeTime value={submission.submittedAt} /> : null}
               {submission.platform ? (
                 <>
@@ -84,16 +83,16 @@ const LeadFormSection = ({ conversationId }: Props) => {
               {submission.campaignName ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="truncate">{submission.campaignName}</span>
+                  <span className="min-w-0 truncate">{submission.campaignName}</span>
                 </>
               ) : null}
             </div>
 
-            <dl className="space-y-1.5">
+            <dl className="space-y-2">
               {(submission.fields ?? []).map((field) => (
                 <div key={field.key}>
-                  <dt className="text-[11px] text-slate-500">{field.label}</dt>
-                  <dd className="break-words text-sm text-slate-800">{field.value}</dd>
+                  <dt className="text-meta text-fg-subtle">{field.label}</dt>
+                  <dd className="break-words text-dense text-fg">{field.value}</dd>
                 </div>
               ))}
             </dl>
@@ -102,17 +101,19 @@ const LeadFormSection = ({ conversationId }: Props) => {
       </ul>
 
       {submissions.length > 1 ? (
-        <button
-          type="button"
+        <Button
+          size="xs"
+          variant="ghost"
+          iconRight={showAll ? 'chevronUp' : 'chevronDown'}
           onClick={() => setShowAll((open) => !open)}
-          className="mt-2 text-xs font-medium text-blue-600 hover:text-blue-700"
+          className={cx('-ml-2 mt-2', TAP)}
         >
           {showAll
             ? 'Show latest only'
             : `Show ${submissions.length - 1} earlier submission${
                 submissions.length > 2 ? 's' : ''
               }`}
-        </button>
+        </Button>
       ) : null}
     </section>
   );

@@ -1,4 +1,7 @@
-import LeadScoreBadge from '../LeadScoreBadge';
+import { SCORE_BANDS } from '../../crm/leads/model';
+import { SectionHeader } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Pill, type Tone } from '../../crm/ui/primitives';
 import {
   getLeadScoreBandStyle,
   LEAD_SCORE_BAND_STOPS,
@@ -14,6 +17,9 @@ type Props = {
   leadScoreSignals?: readonly string[] | null;
 };
 
+/** The band's pill tone: the same hues the lead list's score bars use (crm/leads/model). */
+const BAND_TONE: Record<string, Tone> = { hot: 'negative', warm: 'caution', cold: 'notice', low_intent: 'neutral' };
+
 /**
  * How warm this lead is, and - the part that matters - WHY.
  *
@@ -23,8 +29,8 @@ type Props = {
  * not only where the lead sits but how far it is from the next band - which a bare percentage bar
  * cannot say.
  *
- * The glow is the reading, not an effect: its intensity is derived from the score, so a hot lead
- * is literally the brightest thing in the panel and an unscored one emits nothing at all.
+ * The fill takes the band's own colour, so the meter, the pill beside the title and the score
+ * bars in the lead list all agree; an unscored lead draws no fill at all.
  *
  * Under the meter, the breakdown stays as it was, because it is the actionable half: the ticked
  * signals are what this lead has told us, and the unticked ones are exactly what to ask next.
@@ -34,108 +40,86 @@ const LeadScoreSection = ({ leadScore, leadScoreBand, leadScoreSignals }: Props)
   const fired = new Set(leadScoreSignals ?? []);
   // No band at all means nobody has scored this conversation yet, which is a 0 - and a 0 is
   // low intent by definition. Rendering it as such beats rendering it as a blank.
-  const band = getLeadScoreBandStyle(leadScoreBand ?? 'low_intent');
+  const bandKey = leadScoreBand ?? 'low_intent';
+  const band = getLeadScoreBandStyle(bandKey);
 
   const exposed = Math.max(0, Math.min(100, score)) / LEAD_SCORE_MAX;
-  // 0 at the bottom of the scale, 1 at the top. Kept off zero once there is any score at all,
-  // so a lead on 20 still reads as emitting a little light rather than as switched off.
-  const intensity = exposed === 0 ? 0 : 0.25 + exposed * 0.75;
+  const fill = SCORE_BANDS[bandKey]?.color ?? 'var(--fg-subtle)';
+  // The band pill, as the list shows it: nothing for an unscored lead (the default low-intent
+  // zero), because a pill that says "Low intent" about a lead nobody has read tells no one anything.
+  const showBand = !(bandKey === 'low_intent' && !score);
 
   return (
-    <div className="surface rounded-lg p-3">
-      <div className="flex items-center justify-between">
-        {/* "Lead score" and not "Exposure": the meter below is the metaphor, but the label has to
-            be the thing the owner already calls it - and what every other screen calls it too. */}
-        <span className="eyebrow">Lead score</span>
-        <LeadScoreBadge band={leadScoreBand ?? 'low_intent'} score={score} showScore />
-      </div>
+    <div>
+      {/* "Lead score" and not "Exposure": the meter below is the metaphor, but the label has to
+          be the thing the owner already calls it - and what every other screen calls it too. */}
+      <SectionHeader
+        title="Lead score"
+        actions={
+          showBand ? (
+            <Pill tone={BAND_TONE[bandKey] ?? 'neutral'} title={band.handling}>
+              {band.label}
+              {` · ${score}`}
+            </Pill>
+          ) : null
+        }
+      />
 
       {/* ---- The meter ---------------------------------------------------- */}
-      <div className="mt-3">
-        <div className="relative h-8">
-          {/* The stop scale: hairline ticks at each band threshold. */}
-          <div className="absolute inset-x-0 top-0 flex justify-between">
-            {LEAD_SCORE_BAND_STOPS.map((stop) => (
-              <span
-                key={stop.label}
-                className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-muted"
-              >
-                {stop.label}
-              </span>
-            ))}
-          </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <output className="tnum text-heading font-semibold text-fg">
+          {score}
+          <span className="text-dense font-normal text-fg-subtle">/{LEAD_SCORE_MAX}</span>
+        </output>
+        <span className="truncate text-meta text-fg-muted">{band.handling}</span>
+      </div>
 
-          {/* The track. Ticks are drawn into the background so they cannot drift out of
-              alignment with the fill above them. */}
+      <div className="mt-2" aria-hidden="true">
+        {/* The track, with a hairline tick at each band threshold so the fill can be read
+            against the stops rather than as a bare percentage. */}
+        <div className="relative h-1.5 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-line">
           <div
-            className="absolute inset-x-0 bottom-1 h-1.5 overflow-hidden rounded-full border border-hairline bg-ink"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(90deg, rgb(255 255 255 / 8%) 0 1px, transparent 1px 10%)',
-            }}
-          >
-            {/* The exposed portion, graded cool -> warm across the scale: an underexposed frame
-                sits in the fill light, a properly lit one in the key. */}
-            <div
-              className="h-full rounded-full transition-[width] duration-500 ease-out"
-              style={{
-                width: `${exposed * 100}%`,
-                background: 'linear-gradient(90deg, var(--color-fill-deep), var(--color-key))',
-                opacity: 0.9,
-              }}
-            />
-          </div>
-
-          {/* The indicator: the meter's needle, glowing in proportion to the reading. */}
-          <div
-            aria-hidden="true"
-            className="absolute bottom-0 h-3.5 w-[3px] -translate-x-1/2 rounded-full bg-key transition-[left] duration-500 ease-out"
-            style={{
-              left: `${exposed * 100}%`,
-              boxShadow: `0 0 ${6 + intensity * 12}px ${intensity * 2}px rgb(255 158 74 / ${Math.round(
-                intensity * 75,
-              )}%)`,
-              opacity: exposed === 0 ? 0.3 : 1,
-            }}
+            className="h-full rounded-full transition-[width] duration-500 ease-crm"
+            style={{ width: `${exposed * 100}%`, background: fill }}
           />
+          {LEAD_SCORE_BAND_STOPS.filter((stop) => stop.at > 0).map((stop) => (
+            <span key={stop.label} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${stop.at}%` }} />
+          ))}
         </div>
-
-        <p className="mt-1.5 flex items-baseline justify-between gap-2">
-          <output className="text-sm font-semibold text-bone">
-            {score}
-            <span className="text-muted">/{LEAD_SCORE_MAX}</span>
-          </output>
-          <span className="text-[0.6875rem] text-bone-dim">{band.handling}</span>
-        </p>
+        {/* The stop scale, each label sitting at its own threshold. */}
+        <div className="relative mt-1 h-4">
+          {LEAD_SCORE_BAND_STOPS.map((stop) => (
+            <span
+              key={stop.label}
+              className="absolute top-0 text-caption text-fg-subtle"
+              style={{ left: `${stop.at}%`, transform: stop.at > 0 ? 'translateX(-50%)' : undefined }}
+            >
+              {stop.label}
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* ---- Why ---------------------------------------------------------- */}
-      <ul className="mt-3 space-y-1 border-t border-hairline pt-2.5">
+      <ul className="mt-2.5 space-y-1 border-t border-line pt-2.5">
         {LEAD_SCORE_SIGNALS.map((signal) => {
           const hit = fired.has(signal.key);
 
           return (
             <li
               key={signal.key}
-              className={`flex items-center justify-between gap-2 text-xs ${
-                hit ? 'text-bone-dim' : 'text-muted'
-              }`}
+              className={cx('flex min-h-6 items-center justify-between gap-2 text-meta', hit ? 'text-fg' : 'text-fg-muted')}
             >
               {/* The tick stays a character rather than becoming a coloured dot: it survives
                   a screen reader, and it is the difference between "fired" and "still to ask"
-                  being readable without relying on colour. Lit type, not a lit pip. */}
+                  being readable without relying on colour. */}
               <span>
-                <span
-                  className={hit ? 'text-key [text-shadow:0_0_8px_rgb(255_158_74/70%)]' : ''}
-                  aria-hidden="true"
-                >
+                <span className={cx('inline-block w-3.5 font-semibold', hit ? 'text-positive' : 'text-fg-subtle')} aria-hidden="true">
                   {hit ? '✓' : '○'}
                 </span>{' '}
                 {signal.label}
               </span>
-              <span
-                className={`font-mono text-[0.6875rem] ${hit ? 'text-key-soft' : 'text-muted'}`}
-              >
+              <span className={cx('tnum shrink-0 text-meta', hit ? 'font-medium text-fg-muted' : 'text-fg-subtle')}>
                 {hit ? `+${signal.points}` : `+${signal.points} if asked`}
               </span>
             </li>

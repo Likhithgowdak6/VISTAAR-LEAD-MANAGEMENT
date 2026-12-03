@@ -2,6 +2,11 @@ import { type ChangeEvent, useCallback, useEffect, useState } from 'react';
 
 import { changeStage, listStages } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { describeStage } from '../../crm/leads/model';
+import { TAP_SELECT } from '../../crm/lead-panel/tap';
+import { PropRow } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Select } from '../../crm/ui/primitives';
 import { BUILTIN_STAGES, mergeStages } from '../../lib/stages';
 import { type AuthValue, errorMessage, type StageOption } from '../types';
 
@@ -55,33 +60,21 @@ const StageControl = ({ conversationId, stage, onStageChange }: Props) => {
     }
   };
 
+  const value = stage ?? (BUILTIN_STAGES[0] as { key: string }).key;
+
   return (
-    <div>
-      <label
-        htmlFor="lead-stage"
-        className="mb-1 block text-xs font-semibold uppercase text-slate-500"
-      >
-        Stage
-      </label>
-      <select
-        id="lead-stage"
-        value={stage ?? (BUILTIN_STAGES[0] as { key: string }).key}
-        onChange={handleChange}
-        disabled={saving}
-        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-60"
-      >
-        {options.map((option) => (
-          <option key={option.key} value={option.key}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <PropRow label="Stage" htmlFor="lead-stage" error={error}>
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: describeStage(options, value).color }} />
+        <Select id="lead-stage" value={value} onChange={handleChange} disabled={saving} className={cx('min-w-0 flex-1', TAP_SELECT)}>
+          {options.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </PropRow>
   );
 };
 

@@ -3,6 +3,11 @@ import { useRef, useState } from 'react';
 import { generateTemplates, sendMessage } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { buildRawDetails } from '../../lib/template-context';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError, SectionHeader } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Textarea } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -179,104 +184,106 @@ const MessageTemplatesSection = ({ conversationId, aiCategory, aiFacts }: Props)
   const stale = options.length > 0 && generatedFor !== conversationId;
 
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <span className="text-xs font-semibold uppercase text-slate-500">Message templates</span>
+    <div>
+      <SectionHeader title="Message templates" />
 
-      <label htmlFor="offer-description" className="mt-2 block text-xs text-slate-600">
-        What would you like to offer?
-      </label>
-      <textarea
-        id="offer-description"
-        value={offer}
-        onChange={(event) => setOffer(event.target.value)}
-        placeholder="Wedding photography package with candid photography, traditional photography, and an album."
-        rows={3}
-        className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
-      />
-      <p className="mt-1 text-[0.6875rem] leading-snug text-slate-500">
-        Include the price if you want it quoted — the writer never invents one.
-      </p>
+      <div className="grid gap-1.5">
+        <label htmlFor="offer-description" className="text-meta font-medium text-fg-muted">
+          What would you like to offer?
+        </label>
+        <Textarea
+          id="offer-description"
+          value={offer}
+          onChange={(event) => setOffer(event.target.value)}
+          placeholder="Wedding photography package with candid photography, traditional photography, and an album."
+          rows={3}
+        />
+        <p className="text-meta text-fg-subtle">
+          Include the price if you want it quoted — the writer never invents one.
+        </p>
+      </div>
 
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="sparkles"
         onClick={handleGenerate}
         disabled={generating || offer.trim() === ''}
-        className="mt-2 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className={cx('mt-2.5', TAP)}
       >
         {generating ? 'Writing…' : 'Generate templates'}
-      </button>
+      </Button>
 
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
 
       {stale ? (
-        <p className="mt-2 text-xs text-amber-700">
-          These were written for a different lead. Generate again before sending.
+        <p className="mt-2 flex items-start gap-1.5 text-meta text-caution">
+          <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
+          <span>These were written for a different lead. Generate again before sending.</span>
         </p>
       ) : null}
 
       {options.length > 0 ? (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line">
           {options.map((option, index) => {
             const isOpen = expanded === index;
             const isEditing = editingIndex === index;
 
             return (
-              <li key={option.title + String(index)} className="rounded-md border border-slate-200">
+              <li key={option.title + String(index)}>
                 <button
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : index)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between px-2.5 py-1.5 text-left"
+                  className="focus-inset flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors duration-100 hover:bg-surface-hover"
                 >
-                  <span className="text-xs font-semibold text-slate-800">
+                  <span className="min-w-0 text-dense font-medium text-fg">
                     Option {index + 1} · {option.title}
                   </span>
-                  <span aria-hidden="true" className="text-xs text-slate-400">
-                    {isOpen ? '−' : '+'}
-                  </span>
+                  <Icon name={isOpen ? 'chevronUp' : 'chevronDown'} size={14} className="shrink-0 text-fg-subtle" />
                 </button>
 
                 {isOpen ? (
-                  <div className="border-t border-slate-200 p-2.5">
+                  <div className="border-t border-line bg-surface-sunken/60 px-3 py-2.5">
                     {isEditing ? (
-                      <textarea
+                      <Textarea
                         aria-label={`Option ${index + 1} message`}
                         value={option.body}
                         onChange={(event) => updateBody(index, event.target.value)}
                         rows={6}
-                        className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
                       />
                     ) : (
-                      <p className="whitespace-pre-wrap text-xs text-slate-700">{option.body}</p>
+                      <p className="whitespace-pre-wrap text-dense text-fg">{option.body}</p>
                     )}
 
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        type="button"
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={isEditing ? 'check' : 'pencil'}
                         onClick={() => setEditingIndex(isEditing ? null : index)}
-                        className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className={TAP}
                       >
                         {isEditing ? 'Done' : 'Edit'}
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon="send"
                         onClick={() => void handleSend(index)}
                         disabled={sendingIndex !== null || stale || option.body.trim() === ''}
-                        className="rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                        className={TAP}
                       >
                         {sendingIndex === index ? 'Sending…' : 'Send'}
-                      </button>
+                      </Button>
 
                       {sentIndex === index ? (
-                        <span role="status" className="text-xs text-green-700">
+                        <span role="status" className="inline-flex items-center gap-1 text-meta font-medium text-positive">
                           {/* Queued, not delivered - the outbound runner decides that, and quiet
                               hours or a dead socket can still hold it. Saying "Sent" here would
                               claim something this component cannot know. */}
+                          <Icon name="clock" size={13} />
                           Queued for sending
                         </span>
                       ) : null}

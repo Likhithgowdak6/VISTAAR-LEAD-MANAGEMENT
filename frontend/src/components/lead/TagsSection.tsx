@@ -3,7 +3,10 @@ import { type ChangeEvent, useCallback, useEffect, useState } from 'react';
 import { attachTag, detachTag, listTags } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
-import Spinner from '../Spinner';
+import { InlineError, SectionHeader } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Skeleton } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage, type Tag } from '../types';
 
 type Props = {
@@ -74,55 +77,59 @@ const TagsSection = ({ conversationId, tagIds, onTagsChange }: Props) => {
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">Tags</h3>
+      <SectionHeader
+        title="Tags"
+        actions={
+          canManage && availableTags.length > 0 ? (
+            <select aria-label="Add tag" value="" onChange={handleAttach} className="crm-chip-select max-sm:h-10!">
+              <option value="">Add a tag…</option>
+              {availableTags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </select>
+          ) : null
+        }
+      />
 
-      {loading ? <Spinner label="Loading tags…" /> : null}
+      {loading ? (
+        <div role="status" aria-label="Loading tags…" className="flex gap-1.5">
+          <Skeleton className="h-6 w-16 rounded-[6px]" />
+          <Skeleton className="h-6 w-20 rounded-[6px]" />
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-1.5">
         {attachedTags.map((tag) => (
           <span
             key={tag.id}
-            className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
+            className={cx(
+              'inline-flex h-6 max-w-full items-center gap-1.5 rounded-[6px] bg-surface pl-2 text-meta font-medium text-fg ring-1 ring-inset ring-line max-sm:h-8',
+              !canManage && 'pr-2',
+            )}
           >
-            {tag.name}
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: tag.color || 'var(--fg-subtle)' }} />
+            <span className="truncate">{tag.name}</span>
             {canManage ? (
               <button
                 type="button"
                 aria-label={`Remove ${tag.name}`}
+                title={`Remove ${tag.name}`}
                 onClick={() => handleDetach(tag.id)}
-                className="text-slate-400 hover:text-red-500"
+                className="grid h-full w-6 shrink-0 place-items-center rounded-r-[6px] text-fg-subtle transition-colors hover:bg-negative-soft hover:text-negative max-sm:w-8"
               >
-                ×
+                <Icon name="x" size={12} />
               </button>
             ) : null}
           </span>
         ))}
         {attachedTags.length === 0 && !loading ? (
-          <span className="text-xs text-slate-400">No tags</span>
+          <span className="text-meta text-fg-subtle">No tags</span>
         ) : null}
       </div>
 
-      {canManage && availableTags.length > 0 ? (
-        <select
-          aria-label="Add tag"
-          value=""
-          onChange={handleAttach}
-          className="mt-2 w-full rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-        >
-          <option value="">Add a tag…</option>
-          {availableTags.map((tag) => (
-            <option key={tag.id} value={tag.id}>
-              {tag.name}
-            </option>
-          ))}
-        </select>
-      ) : null}
-
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
     </section>
   );
 };

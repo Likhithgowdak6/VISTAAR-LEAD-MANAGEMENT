@@ -1,38 +1,54 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { getConversation, listStages, listTags } from '../api/endpoints';
+import { changeStage, getConversation, listStages } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import Spinner from '../components/Spinner';
-import StageBadge from '../components/StageBadge';
+import CallDetailDialog from '../components/calls/CallDetailDialog';
+import ActivitySection from '../components/lead/ActivitySection';
+import AiAutomationSection from '../components/lead/AiAutomationSection';
+import AssignmentControl from '../components/lead/AssignmentControl';
 import CallAction from '../components/lead/CallAction';
+import DeleteChatSection from '../components/lead/DeleteChatSection';
+import FollowUpsSection from '../components/lead/FollowUpsSection';
 import LeadFormSection from '../components/lead/LeadFormSection';
+import LeadScoreSection from '../components/lead/LeadScoreSection';
+import NotesSection from '../components/lead/NotesSection';
+import NurtureSection from '../components/lead/NurtureSection';
+import RevealPhone from '../components/lead/RevealPhone';
+import ServiceSection from '../components/lead/ServiceSection';
+import TagsSection from '../components/lead/TagsSection';
 import MobileAppBar from '../components/mobile/MobileAppBar';
+import { describeStage, endStages, enquiryLine, eventDay, pipelineOrder, relative } from '../crm/leads/model';
+import { AiChip, LeadAvatar, ScoreChip, WaitingChip } from '../crm/leads/parts';
+import { cx } from '../crm/ui/cx';
+import { Icon, type IconName } from '../crm/ui/icons';
+import { Button, ErrorState, IconButton, Menu, Skeleton, StageMark } from '../crm/ui/primitives';
 import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
-import { mergeStages, findStageByKey } from '../lib/stages';
+import { useIsMobileViewport } from '../hooks/useMobileBackLayer';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { mergeStages } from '../lib/stages';
 import {
   type AuthValue,
   type Conversation,
   errorMessage,
   type StageOption,
-  type Tag,
 } from '../components/types';
 import { type Contact } from '../types/models';
 
 /**
- * One lead's profile: who they are, what they asked about, and the two things you do next.
+ * One lead's record: who they are, where they stand, and everything you can do about them.
  *
- * THE ENQUIRY SUMMARY IS NOT GENERATED HERE, and that is the important constraint. Everything
- * shown is already stored: `summary` is what the CRM has written down about the lead,
- * `lastMessagePreview` is the newest thing said, and LeadFormSection renders the answers the
- * lead typed into the Meta enquiry form - if there was one. No model is called to write prose
- * for this screen. When all of those are empty the screen SAYS SO rather than inventing a
- * plausible sentence, because a confident summary of a lead nobody has spoken to is worse than
- * an honest blank.
+ * NOTHING ON THIS SCREEN IS GENERATED FOR IT. `summary` is what the CRM has written down about
+ * the lead, `lastMessagePreview` is the newest thing said, and LeadFormSection renders the
+ * answers they typed into a Meta form. When all of those are empty the screen says so rather
+ * than inventing a plausible sentence.
  *
- * TWO ACTIONS, NOT A TOOLBAR. Message hands back to the shell, which opens the inbox on this
- * exact conversation - the same call the inbox's own list makes, so the thread, its deep link
- * and its unread state all behave identically. Call is the existing CallAction, unchanged:
- * ACTION_DIAL into the system dialler, the call record, and the manual outcome prompt.
+ * THE SECTIONS ARE THE INBOX'S OWN (components/lead/*), not copies: notes, follow-ups, tags, AI
+ * automation, nurture, assignment and activity talk to the same endpoints and enforce the same
+ * permissions whether the lead is opened here or beside its conversation. Turning the AI on or
+ * off here is the same switch with the same server-side rules, not a second path.
+ *
+ * "Open conversation" hands back to the shell, which opens the inbox on this exact thread - the
+ * same call the inbox's own list makes.
  */
 
 interface Props {
@@ -40,35 +56,66 @@ interface Props {
   /** Opens the inbox on THIS conversation. Owned by the shell, as every lead open is. */
   onMessage: (conversationId: string) => void;
   onBack: () => void;
+  /** Called after the lead's stage or other list-visible fields change, so the list can refresh. */
+  onChanged?: (conversation: Conversation) => void;
+  onDeleted?: () => void;
 }
 
-const LeadDetailPage = ({ conversationId, onMessage, onBack }: Props) => {
-  const { authedRequest } = useAuth() as AuthValue;
+type Tab = 'overview' | 'notes' | 'ai' | 'activity';
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'overview', label: 'Overview', icon: 'user' },
+  { id: 'notes', label: 'Notes & follow-ups', icon: 'note' },
+  { id: 'ai', label: 'AI', icon: 'sparkles' },
+  { id: 'activity', label: 'Activity', icon: 'history' },
+];
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-9 items-center gap-3 py-1">
+      <dt className="w-[104px] shrink-0 text-meta text-fg-subtle">{label}</dt>
+      <dd className="min-w-0 flex-1 text-dense text-fg">{children}</dd>
+    </div>
+  );
+}
+
+function Block({ title, children, className }: { title?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cx('px-5 py-4', className)}>
+      {title ? <h3 className="mb-2.5 text-meta font-semibold text-fg-muted">{title}</h3> : null}
+      {children}
+    </section>
+  );
+}
+
+const LeadDetailPage = ({ conversationId, onMessage, onBack, onChanged, onDeleted }: Props) => {
+  const { authedRequest, permissions } = useAuth() as AuthValue;
+  const mobile = useIsMobileViewport();
+  const canAssign = hasPermission(permissions, PERMISSIONS.CONVERSATIONS_ASSIGN);
+  const canDelete = hasPermission(permissions, PERMISSIONS.CONVERSATIONS_DELETE);
 
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [contact, setContact] = useState<Contact | null>(null);
   const [stages, setStages] = useState<StageOption[]>(mergeStages());
-  const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [activityKey, setActivityKey] = useState(0);
+  const [openCallId, setOpenCallId] = useState<string | null>(null);
+  const [stageSaving, setStageSaving] = useState(false);
+  const [stageError, setStageError] = useState<string | null>(null);
+  const bumpActivity = () => setActivityKey((value) => value + 1);
 
-  const { style: swipeStyle, isSwiping } = useEdgeSwipeBack({
-    onBack,
-    enabled: true,
-  });
+  const { style: swipeStyle, isSwiping } = useEdgeSwipeBack({ onBack, enabled: mobile });
 
   const load = useCallback(async () => {
     try {
-      const [detail, stagePayload, tagPayload] = await Promise.all([
+      const [detail, stagePayload] = await Promise.all([
         authedRequest((token) => getConversation({ token, conversationId })),
         authedRequest((token) => listStages({ token })).catch(() => null),
-        authedRequest((token) => listTags({ token })).catch(() => null),
       ]);
-
       setConversation(detail?.data?.conversation ?? null);
       setContact(detail?.data?.contact ?? null);
       setStages(mergeStages(stagePayload?.data ?? []));
-      setTags(tagPayload?.data ?? []);
       setError(null);
     } catch (loadError: unknown) {
       setError(errorMessage(loadError, 'Unable to load this lead.'));
@@ -82,109 +129,183 @@ const LeadDetailPage = ({ conversationId, onMessage, onBack }: Props) => {
     load();
   }, [load]);
 
-  const stage = conversation ? findStageByKey(stages, conversation.stage) : null;
-  const tagsById = new Map(tags.map((tag) => [tag.id, tag]));
-  const enquiry = conversation?.summary ?? conversation?.lastMessagePreview ?? null;
+  /** Refetches after a section changes something the header shows (AI state, tags, score). */
+  const refresh = () => { bumpActivity(); void load(); };
+
+  async function moveTo(key: string) {
+    if (!conversation || key === conversation.stage || stageSaving) return;
+    setStageSaving(true);
+    setStageError(null);
+    try {
+      const response = await authedRequest((token) => changeStage({ token, conversationId: conversation.id, stage: key }));
+      if (!response.data) throw new Error('Stage change was not confirmed.');
+      setConversation(response.data);
+      onChanged?.(response.data);
+      bumpActivity();
+    } catch (moveError) {
+      setStageError(errorMessage(moveError, 'Couldn’t change the stage.'));
+    } finally {
+      setStageSaving(false);
+    }
+  }
+
+  const stage = conversation ? describeStage(stages, conversation.stage) : null;
+  const stageItems = [...pipelineOrder(stages), ...endStages(stages)].map((option) => ({
+    label: option.label,
+    swatch: describeStage(stages, option.key).color,
+    checked: option.key === conversation?.stage,
+    onSelect: () => void moveTo(option.key),
+  }));
+  const enquiry = conversation ? enquiryLine(conversation) : null;
+  const event = eventDay(conversation?.eventDate ?? null);
+  const followUp = conversation?.nextFollowUpAt ? new Date(conversation.nextFollowUpAt) : null;
 
   return (
-    <div
-      className={`flex h-full flex-col ${isSwiping ? 'select-none pointer-events-none' : ''}`}
-      style={swipeStyle}
-    >
-      <MobileAppBar
-        onBack={onBack}
-        backLabel="Back to leads"
-        title={conversation?.displayName ?? 'Lead'}
-        asHeading
-      />
+    <div className={cx('crm flex h-full min-h-0 flex-col bg-surface', isSwiping && 'pointer-events-none select-none')} style={mobile ? swipeStyle : undefined}>
+      {mobile ? (
+        <MobileAppBar onBack={onBack} backLabel="Back to leads" title={conversation?.displayName ?? 'Lead'} asHeading />
+      ) : (
+        <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3">
+          <span className="flex items-center gap-1.5 pl-1 text-meta text-fg-subtle"><Icon name="users" size={13} /> Lead</span>
+          <div className="ml-auto flex items-center gap-0.5">
+            {conversation ? <IconButton icon="message" label="Open conversation" size="sm" onClick={() => onMessage(conversation.id)} /> : null}
+            <IconButton icon="x" label="Close lead" size="sm" onClick={onBack} />
+          </div>
+        </div>
+      )}
 
-      {/* `m-nav-clearance` because the bottom nav stays visible over this screen - unlike a
-          message thread, which hides it so the composer owns the bottom edge. Without the
-          padding the last section sits under the nav bar. */}
-      <div className="m-nav-clearance min-h-0 flex-1 overflow-y-auto p-4">
-        {loading ? <Spinner label="Loading lead…" /> : null}
-
-        {error && !loading ? (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
+      <div className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain', mobile && 'm-nav-clearance')}>
+        {loading ? (
+          <div className="space-y-4 p-5" role="status" aria-label="Loading lead">
+            <div className="flex items-center gap-3"><Skeleton className="h-11 w-11 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-40 rounded" /><Skeleton className="h-3 w-28 rounded" /></div></div>
+            <Skeleton className="h-9 w-full rounded-ctl" />
+            {[0, 1, 2, 3].map((index) => <Skeleton key={index} className="h-3 rounded" style={{ width: `${80 - index * 12}%` }} />)}
+          </div>
         ) : null}
+
+        {error && !loading ? <div className="p-5"><ErrorState message={error} onRetry={() => { setLoading(true); void load(); }} /></div> : null}
 
         {!loading && !conversation && !error ? (
-          <p className="text-sm text-muted">
-            This lead is no longer here. It may have been deleted.
-          </p>
+          <div className="p-8 text-center text-dense text-fg-muted">This lead is no longer here. It may have been deleted.</div>
         ) : null}
 
-        {conversation ? (
-          <div className="flex flex-col gap-5">
-            <section className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => onMessage(conversation.id)}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-panel px-3 text-sm font-medium text-bone hover:bg-panel/60"
-              >
-                <span aria-hidden="true">💬</span>
-                Message
-              </button>
-
-              {/* The existing component, not a second call path. Renders nothing without
-                  client_pii.reveal, which is the same permission that shows the number. */}
-              <CallAction
-                conversationId={conversation.id}
-                contactId={contact?.id ?? null}
-              />
-            </section>
-
-            <section>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Stage</p>
-              <div className="mt-1">
-                <StageBadge
-                  stage={conversation.stage}
-                  label={stage?.label}
-                  color={stage?.color}
-                />
-              </div>
-            </section>
-
-            <section>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Tags</p>
-              {conversation.tags.length > 0 ? (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {conversation.tags.map((tagId) => {
-                    const tag = tagsById.get(tagId);
-
-                    return tag ? (
-                      <span
-                        key={tagId}
-                        className="rounded-full border border-hairline px-2 py-0.5 text-[0.6875rem] text-bone-dim"
-                      >
-                        {tag.name}
-                      </span>
-                    ) : null;
-                  })}
+        {conversation && stage ? (
+          <div className="anim-fade">
+            <header className="px-5 pb-4 pt-5">
+              <div className="flex items-start gap-3.5">
+                <LeadAvatar lead={conversation} size={44} />
+                <div className="min-w-0 flex-1 pt-0.5">
+                  {!mobile ? <h2 className="truncate text-heading font-semibold tracking-[-0.01em] text-fg">{conversation.displayName || 'Unnamed lead'}</h2> : null}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-subtle">
+                    <span>{conversation.channel === 'instagram' ? 'Instagram' : 'WhatsApp'}</span>
+                    {conversation.createdAt ? <><span aria-hidden="true">·</span><span>Lead since {new Date(conversation.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></> : null}
+                    {conversation.lastMessageAt ? <><span aria-hidden="true">·</span><span>Last message {relative(conversation.lastMessageAt)?.toLowerCase()}</span></> : null}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <WaitingChip lead={conversation} />
+                    <AiChip lead={conversation} />
+                    {conversation.needsAttention && conversation.aiResponseStatus !== 'awaiting_ai_reply' ? (
+                      <span className="inline-flex items-center gap-1 text-meta font-medium text-caution"><Icon name="alertCircle" size={12} /> Needs attention</span>
+                    ) : null}
+                  </div>
                 </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button variant="primary" size="sm" icon="message" onClick={() => onMessage(conversation.id)}>Open conversation</Button>
+                {/* The existing call path, unchanged: dialler handover, call record, outcome prompt.
+                    Renders nothing without the permission that also reveals the number. */}
+                <CallAction conversationId={conversation.id} contactId={contact?.id ?? null} onCallRecorded={bumpActivity} />
+              </div>
+            </header>
+
+            <dl className="border-y border-line px-5 py-2">
+              <Fact label="Stage">
+                <Menu label="Change stage" width={220} items={stageItems}
+                  trigger={({ toggle, ref, ...aria }) => (
+                    <button ref={ref} type="button" onClick={toggle} {...aria} disabled={stageSaving}
+                      className="-mx-1.5 inline-flex max-w-full items-center gap-2 rounded-ctl px-1.5 py-1 hover:bg-surface-hover disabled:opacity-60">
+                      <StageMark name={stage.label} index={stage.index} total={stage.total} color={stage.color} />
+                      <Icon name="chevronsUpDown" size={13} className="text-fg-subtle" />
+                    </button>
+                  )} />
+                {stageError ? <p role="alert" className="mt-1 text-meta text-negative">{stageError}</p> : null}
+              </Fact>
+              <Fact label="Intent">
+                {conversation.leadScore > 0 ? <ScoreChip lead={conversation} /> : <span className="text-fg-subtle">Not scored yet</span>}
+              </Fact>
+              <Fact label="Event date">
+                {event ? (
+                  <span className="tnum">{event.label}{event.distance ? <span className="ml-1.5 text-fg-subtle">{event.distance}</span> : null}{event.past ? <span className="ml-1.5 text-fg-subtle">passed</span> : null}</span>
+                ) : <span className="text-fg-subtle">Not given yet</span>}
+              </Fact>
+              {followUp && !Number.isNaN(followUp.getTime()) ? (
+                <Fact label="Next follow-up">
+                  <span className="tnum">{followUp.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                </Fact>
+              ) : null}
+              {contact?.id ? (
+                <Fact label="Phone"><RevealPhone contactId={contact.id} /></Fact>
+              ) : null}
+            </dl>
+
+            <div role="tablist" aria-label="Lead sections" className="no-scrollbar sticky top-0 z-[2] flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line bg-surface px-4">
+              {TABS.map((item) => (
+                <button key={item.id} type="button" role="tab" id={`lead-tab-${item.id}`} aria-selected={tab === item.id} aria-controls={`lead-panel-${item.id}`}
+                  onClick={() => setTab(item.id)}
+                  className={cx('relative inline-flex h-10 shrink-0 items-center gap-1.5 px-2 text-dense transition-colors duration-100',
+                    tab === item.id ? 'font-medium text-fg' : 'text-fg-muted hover:text-fg')}>
+                  <Icon name={item.icon} size={14} className={tab === item.id ? 'text-brand' : 'text-fg-subtle'} />
+                  {item.label}
+                  {tab === item.id ? <span className="absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-brand" aria-hidden="true" /> : null}
+                </button>
+              ))}
+            </div>
+
+            <div role="tabpanel" id={`lead-panel-${tab}`} aria-labelledby={`lead-tab-${tab}`} className="crm-classic-sections divide-y divide-line">
+              {tab === 'overview' ? (
+                <>
+                  <Block title="Enquiry">
+                    {/* Stored text, verbatim. Never a generated sentence - see the note at the top. */}
+                    <p className={cx('whitespace-pre-wrap text-body leading-relaxed', enquiry ? 'text-fg' : 'italic text-fg-subtle')}>
+                      {enquiry ?? 'No enquiry details available'}
+                    </p>
+                  </Block>
+                  <Block><LeadScoreSection leadScore={conversation.leadScore ?? 0} leadScoreBand={conversation.leadScoreBand ?? 'low_intent'} leadScoreSignals={conversation.leadScoreSignals ?? []} /></Block>
+                  <Block><TagsSection conversationId={conversation.id} tagIds={conversation.tags} onTagsChange={refresh} /></Block>
+                  {/* Renders nothing unless this lead came in through a Meta form. */}
+                  <Block className="empty:hidden"><LeadFormSection conversationId={conversation.id} /></Block>
+                  {canAssign ? <Block><AssignmentControl conversationId={conversation.id} assignedTo={conversation.assignedTo} onAssignmentChange={refresh} /></Block> : null}
+                </>
+              ) : tab === 'notes' ? (
+                <>
+                  <Block><NotesSection conversationId={conversation.id} /></Block>
+                  <Block><FollowUpsSection conversationId={conversation.id} onRemindersChanged={refresh} /></Block>
+                </>
+              ) : tab === 'ai' ? (
+                <>
+                  <Block><ServiceSection conversationId={conversation.id} aiCategory={conversation.aiCategory ?? null} onCategoryChange={refresh} /></Block>
+                  <Block>
+                    <AiAutomationSection conversationId={conversation.id} aiAutomationEnabled={conversation.aiAutomationEnabled ?? false}
+                      aiAutomationPausedReason={conversation.aiAutomationPausedReason ?? null} optedOutAt={conversation.optedOutAt ?? null} onAutomationChange={refresh} />
+                  </Block>
+                  <Block>
+                    <NurtureSection conversationId={conversation.id} nurtureEnabled={conversation.nurtureEnabled ?? true} optedOutAt={conversation.optedOutAt ?? null} onNurtureChange={refresh} />
+                  </Block>
+                </>
               ) : (
-                <p className="mt-1 text-sm text-muted">No tags</p>
+                <>
+                  <Block><ActivitySection conversationId={conversation.id} refreshKey={activityKey} onOpenCall={setOpenCallId} /></Block>
+                  {canDelete ? (
+                    <Block><DeleteChatSection conversationId={conversation.id} displayName={conversation.displayName} onDeleted={onDeleted ?? onBack} /></Block>
+                  ) : null}
+                </>
               )}
-            </section>
-
-            <section>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                Enquiry
-              </p>
-              {/* Stored text, verbatim. Never a generated sentence - see the note at the top. */}
-              <p className="mt-1 whitespace-pre-wrap text-sm leading-snug text-bone-dim">
-                {enquiry ?? 'No enquiry details available'}
-              </p>
-            </section>
-
-            {/* Renders nothing unless this lead came in through a Meta form, in which case it
-                shows the answers they actually typed. */}
-            <LeadFormSection conversationId={conversation.id} />
+            </div>
           </div>
         ) : null}
       </div>
+      {openCallId ? <CallDetailDialog callId={openCallId} onClose={() => setOpenCallId(null)} /> : null}
     </div>
   );
 };

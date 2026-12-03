@@ -4,6 +4,11 @@ import { checkAiOutcome, getAiApproval, resolveAiApproval, setAiAutomation } fro
 import { useAuth } from '../../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { useRealtime } from '../../realtime/RealtimeProvider';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError, SectionHeader, SwitchCheckbox } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button, Pill, Textarea } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
 import {
   type AiBrainApproval,
@@ -151,128 +156,134 @@ const AiAutomationSection = ({
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase text-slate-500">AI assistant</span>
-        {optedOut ? (
-          <span className="text-xs font-semibold text-rose-700">Off — opted out</span>
-        ) : canManage ? (
-          <label className="flex items-center gap-1.5 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={enabled}
-              disabled={toggling}
-              onChange={handleToggle}
-              className="h-3.5 w-3.5 rounded border-slate-300"
-            />
-            Auto-qualify
-          </label>
-        ) : (
-          <span className="text-xs text-slate-400">{enabled ? 'On' : 'Off'}</span>
-        )}
-      </div>
+    <div>
+      <SectionHeader
+        title="AI assistant"
+        actions={
+          optedOut ? (
+            <Pill tone="negative" icon="xCircle">Off — opted out</Pill>
+          ) : canManage ? (
+            <SwitchCheckbox checked={enabled} disabled={toggling} onChange={handleToggle} label="Auto-qualify" />
+          ) : (
+            <span className="text-meta font-medium text-fg-muted">{enabled ? 'On' : 'Off'}</span>
+          )
+        }
+      />
 
-      <p className="mt-1 text-xs text-slate-400">
+      <p className="text-meta text-fg-subtle">
         Auto-sends qualifying questions only. Every sales reply and proposal still needs your
         approval below.
       </p>
 
       {optedOut ? (
-        <div className="mt-2 rounded-md border border-rose-200 bg-rose-50 p-2.5">
-          <p className="text-xs font-semibold text-rose-800">🚫 This lead asked to stop</p>
-          <p className="mt-1 text-xs text-rose-700">
+        <div className="mt-2.5 rounded-card bg-negative-soft px-3 py-2.5">
+          <p className="flex items-center gap-1.5 text-dense font-semibold text-negative">
+            <Icon name="xCircle" size={14} className="shrink-0" />
+            This lead asked to stop
+          </p>
+          <p className="mt-1 text-meta text-fg">
             They opted out{' '}
             {optedOutAt ? <RelativeTime value={optedOutAt} /> : null}. No automated message —
             qualifying question, follow-up or nudge — will ever go to them again, and this cannot
             be switched back on here.
           </p>
-          <p className="mt-1 text-xs text-rose-700">
+          <p className="mt-1 text-meta text-fg-muted">
             You can still reply to them yourself in the message box.
           </p>
         </div>
       ) : pausedReason ? (
-        <p className="mt-2 text-xs text-amber-700">Paused: {pausedReason}</p>
+        <p className="mt-2 flex items-start gap-1.5 text-meta text-caution">
+          <Icon name="pause" size={13} className="mt-[2px] shrink-0" />
+          <span>Paused: {pausedReason}</span>
+        </p>
       ) : null}
 
       {approval ? (
-        <div className="mt-3 rounded-md bg-amber-50 p-2.5">
-          <p className="text-xs font-semibold text-amber-800">AI drafted a reply — needs review</p>
-          <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{approval.draft}</p>
+        <div className="mt-3 rounded-card border border-line bg-surface-sunken p-3">
+          <p className="flex items-center gap-1.5 text-meta font-semibold text-ai">
+            <Icon name="sparkles" size={13} className="shrink-0" />
+            AI drafted a reply — needs review
+          </p>
+          <p className="mt-1.5 whitespace-pre-wrap text-dense text-fg">{approval.draft}</p>
 
           {canResolve ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <Button
+                variant="primary"
+                size="sm"
+                icon="send"
                 onClick={() => handleResolve('approve')}
                 disabled={busy}
-                className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                className={TAP}
               >
                 Approve &amp; send
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="pencil"
                 onClick={() => setShowInstruction((open) => !open)}
                 disabled={busy}
-                className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                aria-expanded={showInstruction}
+                className={TAP}
               >
                 Ask AI to revise
-              </button>
-              <button
-                type="button"
-                onClick={() => handleResolve('skip')}
-                disabled={busy}
-                className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => handleResolve('skip')} disabled={busy} className={TAP}>
                 Skip
-              </button>
+              </Button>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-meta text-fg-subtle">
               You need message-sending permission to act on this.
             </p>
           )}
 
           {showInstruction ? (
-            <div className="mt-2">
-              <textarea
+            <div className="mt-2.5 space-y-1.5">
+              <Textarea
+                aria-label="Instruction for the AI"
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
                 placeholder="e.g. mention the festive discount"
                 rows={2}
-                className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                className="min-h-16 resize-none"
               />
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => handleResolve('edit')}
                 disabled={busy || instruction.trim() === ''}
-                className="mt-1.5 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className={TAP}
               >
                 Send instruction
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
       ) : null}
 
       {canManage ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
+          icon="sparkles"
           onClick={handleCheckOutcome}
           disabled={checkingOutcome}
-          className="mt-3 text-xs font-medium text-blue-600 hover:underline disabled:opacity-50"
+          className={cx('-ml-2 mt-2', TAP)}
         >
           {checkingOutcome ? 'Checking…' : 'Ask AI: won, lost, or still open?'}
-        </button>
+        </Button>
       ) : null}
 
       {lastOutcome ? (
-        <p className="mt-2 text-xs text-slate-600">
-          AI read this as <span className="font-semibold">{lastOutcome.decision}</span>
+        <p className="mt-1.5 text-meta text-fg-muted">
+          AI read this as <span className="font-semibold text-fg">{lastOutcome.decision}</span>
           {lastOutcome.reasoning ? `: ${lastOutcome.reasoning}` : ''}
         </p>
       ) : null}
 
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <InlineError alert={false}>{error}</InlineError> : null}
     </div>
   );
 };

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import { getCall } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import { Dialog, ErrorState, Pill, Skeleton, type Tone } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import { type AuthValue, type CallRecord, errorMessage } from '../types';
 
 /**
@@ -44,11 +43,20 @@ const formatDuration = (seconds: number | null): string => {
 };
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div>
-    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
-    <p className="text-sm text-slate-700">{children}</p>
+  <div className="flex min-h-9 items-baseline gap-3 py-1.5">
+    <dt className="w-24 shrink-0 text-meta text-fg-subtle">{label}</dt>
+    <dd className="min-w-0 flex-1 text-dense text-fg">{children}</dd>
   </div>
 );
+
+/** The outcome's tone: green only for a call that connected, never for one that merely opened. */
+const STATUS_TONES: Record<string, Tone> = {
+  initiated: 'notice',
+  completed: 'positive',
+  failed: 'caution',
+  cancelled: 'neutral',
+  unknown: 'neutral',
+};
 
 const CallDetailDialog = ({ callId, onClose }: Props) => {
   const { authedRequest } = useAuth() as AuthValue;
@@ -76,78 +84,62 @@ const CallDetailDialog = ({ callId, onClose }: Props) => {
     load();
   }, [load]);
 
-  return createPortal(
-    <div
-      data-mobile-sheet-backdrop
-      className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Call details"
-        data-mobile-sheet
-        onClick={(event) => event.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 shadow-xl"
-      >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-base font-semibold text-slate-900">Call</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Close
-          </button>
+  return (
+    <Dialog open onClose={onClose} title="Call details" width={440}>
+      {loading ? (
+        <div role="status" aria-label="Loading call…" className="space-y-3">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="flex items-center gap-3">
+              <Skeleton className="h-3 w-20 rounded" />
+              <Skeleton className="h-3 flex-1 rounded" style={{ maxWidth: `${70 - index * 10}%` }} />
+            </div>
+          ))}
         </div>
+      ) : null}
 
-        {loading ? <Spinner label="Loading call…" /> : null}
+      {error ? <ErrorState message={error} /> : null}
 
-        {error ? (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
+      {!loading && !call && !error ? (
+        <p className="text-dense text-fg-muted">
+          This call is no longer here. It may have been deleted, or it belongs to a different
+          lead.
+        </p>
+      ) : null}
 
-        {!loading && !call && !error ? (
-          <p className="text-sm text-slate-600">
-            This call is no longer here. It may have been deleted, or it belongs to a different
-            lead.
-          </p>
-        ) : null}
+      {call ? (
+        <dl className="divide-y divide-line">
+          <Row label="Outcome">
+            <Pill tone={STATUS_TONES[call.status] ?? 'neutral'}>{STATUS_LABELS[call.status] ?? call.status}</Pill>
+          </Row>
 
-        {call ? (
-          <div className="space-y-3">
-            <Row label="Outcome">{STATUS_LABELS[call.status] ?? call.status}</Row>
+          <Row label="When">
+            {call.startedAt ? (
+              <>
+                <span className="tnum">{new Date(call.startedAt).toLocaleString()}</span>
+                <span className="text-fg-muted">
+                  {' '}(<RelativeTime value={call.startedAt} />)
+                </span>
+              </>
+            ) : (
+              '—'
+            )}
+          </Row>
 
-            <Row label="When">
-              {call.startedAt ? (
-                <>
-                  {new Date(call.startedAt).toLocaleString()} (
-                  <RelativeTime value={call.startedAt} />)
-                </>
-              ) : (
-                '—'
-              )}
-            </Row>
+          <Row label="Direction">{call.direction === 'inbound' ? 'Incoming' : 'Outgoing'}</Row>
 
-            <Row label="Direction">{call.direction === 'inbound' ? 'Incoming' : 'Outgoing'}</Row>
-
-            <Row label="Length">
-              {call.status === 'completed' ? (
-                <>
-                  {formatDuration(call.durationSeconds)}
-                  <span className="text-slate-400"> · as reported by the agent</span>
-                </>
-              ) : (
-                '—'
-              )}
-            </Row>
-          </div>
-        ) : null}
-      </div>
-    </div>,
-    document.body,
+          <Row label="Length">
+            {call.status === 'completed' ? (
+              <>
+                <span className="tnum">{formatDuration(call.durationSeconds)}</span>
+                <span className="text-fg-subtle"> · as reported by the agent</span>
+              </>
+            ) : (
+              '—'
+            )}
+          </Row>
+        </dl>
+      ) : null}
+    </Dialog>
   );
 };
 

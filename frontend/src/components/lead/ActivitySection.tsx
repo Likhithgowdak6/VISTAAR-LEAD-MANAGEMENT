@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getActivity } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
-import EmptyState from '../EmptyState';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError, QuietEmpty, SectionHeader, SkeletonRows } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import { type ActivityEntry, type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -44,23 +46,15 @@ const ActivitySection = ({ conversationId, refreshKey, onOpenCall }: Props) => {
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">Activity</h3>
+      <SectionHeader title="Activity" />
 
-      {loading ? <Spinner label="Loading activity…" /> : null}
-      {error ? (
-        <p role="alert" className="text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {loading ? <SkeletonRows label="Loading activity…" rows={3} /> : null}
+      {error ? <InlineError className="mb-2">{error}</InlineError> : null}
       {!loading && activity.length === 0 ? (
-        <EmptyState
-          compact
-          title="No activity yet"
-          description="Actions on this lead will appear here."
-        />
+        <QuietEmpty>No activity yet. Actions on this lead will appear here.</QuietEmpty>
       ) : null}
 
-      <ul className="space-y-2">
+      <ul>
         {activity.map((entry) => {
           /*
            * Call entries carry their call id, so the timeline can offer a way into the detail.
@@ -76,22 +70,27 @@ const ActivitySection = ({ conversationId, refreshKey, onOpenCall }: Props) => {
               : null;
 
           return (
-            <li key={entry.id} className="border-l-2 border-slate-200 pl-2 text-sm">
-              <p className="text-slate-700">{entry.summary}</p>
-              <p className="text-[11px] text-slate-400">
+            <li key={entry.id} className="group relative pb-3 pl-5 last:pb-0">
+              {/* The timeline: a dot per entry on a hairline that stops at the last one. */}
+              <span aria-hidden="true" className="absolute left-[3px] top-[7px] h-[7px] w-[7px] rounded-full bg-line-strong" />
+              <span aria-hidden="true" className="absolute bottom-0 left-[6px] top-[18px] w-px bg-line group-last:hidden" />
+              <p className="text-dense text-fg">{entry.summary}</p>
+              <p className="tnum text-meta text-fg-subtle">
                 <RelativeTime value={entry.createdAt} />
                 {/* Only ever shown for a call somebody said connected - the server stores no
                     duration otherwise, so there is nothing here to invent. */}
                 {durationSeconds ? <span> · {Math.round(durationSeconds / 60)} min</span> : null}
               </p>
               {callId && onOpenCall ? (
-                <button
-                  type="button"
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  icon="phone"
                   onClick={() => onOpenCall(callId)}
-                  className="min-h-11 text-[11px] font-medium text-blue-600 hover:text-blue-700 sm:min-h-0"
+                  className={cx('-ml-2 mt-0.5', TAP)}
                 >
                   View call
-                </button>
+                </Button>
               ) : null}
             </li>
           );

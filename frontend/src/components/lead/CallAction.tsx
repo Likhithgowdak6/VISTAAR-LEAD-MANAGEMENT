@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { revealPhone, startCall } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError } from '../../crm/lead-panel/ui';
+import { Button } from '../../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { NotDiallableError, openDialler } from '../../lib/native-dialer';
 import CallOutcomeDialog from '../calls/CallOutcomeDialog';
@@ -158,27 +161,25 @@ const CallAction = ({ conversationId, contactId, onCallRecorded }: Props) => {
 
   return (
     <div>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="phone"
         onClick={() => void handleCall()}
         disabled={busy || !contactId}
+        loading={busy}
         aria-label="Call this lead"
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className={TAP}
       >
-        <span aria-hidden="true">📞</span>
         {busy ? 'Opening dialler…' : 'Call'}
-      </button>
+      </Button>
 
       {/* Said plainly rather than leaving a disabled button with no explanation. */}
       {!contactId ? (
-        <p className="mt-1 text-[11px] text-slate-400">No contact on file for this lead.</p>
+        <p className="mt-1 text-meta text-fg-subtle">No contact on file for this lead.</p>
       ) : null}
 
-      {error ? (
-        <p role="alert" className="mt-1 text-[11px] text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
 
       {pendingCall ? (
         <CallOutcomeDialog

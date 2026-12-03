@@ -2,6 +2,9 @@ import { type ChangeEvent, useCallback, useEffect, useState } from 'react';
 
 import { changeAiCategory, listAiCategories } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP_SELECT } from '../../crm/lead-panel/tap';
+import { PropRow } from '../../crm/lead-panel/ui';
+import { Select } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -81,42 +84,24 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
   const unclassified = category === UNKNOWN;
 
   return (
-    <div>
-      <label
-        htmlFor="lead-service"
-        className="mb-1 block text-xs font-semibold uppercase text-slate-500"
-      >
-        Service
-      </label>
-      <select
-        id="lead-service"
-        value={category}
-        onChange={handleChange}
-        disabled={saving}
-        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-60"
-      >
+    <PropRow
+      label="Service"
+      htmlFor="lead-service"
+      error={error}
+      hint={
+        unclassified
+          ? 'Using the general playbook until the lead says what the occasion is. Set it yourself to steer the AI’s questions now.'
+          : 'Decides which questions the AI asks and which brief it follows.'
+      }
+    >
+      <Select id="lead-service" value={category} onChange={handleChange} disabled={saving} className={TAP_SELECT}>
         {options.map((key) => (
           <option key={key} value={key}>
             {key === UNKNOWN ? 'Not identified yet' : labelFor(key)}
           </option>
         ))}
-      </select>
-      {unclassified ? (
-        <p className="mt-1 text-xs text-slate-400">
-          Using the general playbook until the lead says what the occasion is. Set it yourself to
-          steer the AI&apos;s questions now.
-        </p>
-      ) : (
-        <p className="mt-1 text-xs text-slate-400">
-          Decides which questions the AI asks and which brief it follows.
-        </p>
-      )}
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      </Select>
+    </PropRow>
   );
 };
 

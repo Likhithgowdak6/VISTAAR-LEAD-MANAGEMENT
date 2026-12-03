@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { generateAiProposal, renderAiProposal, reviseAiProposal } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError, SectionHeader } from '../../crm/lead-panel/ui';
+import { Button, Textarea } from '../../crm/ui/primitives';
 import { type AiBrainProposalContent, type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -112,74 +115,59 @@ const AiProposalSection = ({ conversationId, displayName }: Props) => {
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <span className="text-xs font-semibold uppercase text-slate-500">Proposal</span>
+    <div>
+      <SectionHeader title="Proposal" />
 
       {!content ? (
-        <div className="mt-2">
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={busy}
-            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {busy ? 'Drafting…' : 'Draft proposal'}
-          </button>
-        </div>
+        <Button variant="secondary" size="sm" icon="file" onClick={handleGenerate} disabled={busy} loading={busy} className={TAP}>
+          {busy ? 'Drafting…' : 'Draft proposal'}
+        </Button>
       ) : (
-        <div className="mt-2 space-y-2">
-          <div className="rounded-md bg-slate-50 p-2.5">
-            <p className="text-sm font-semibold text-slate-900">
+        <div className="space-y-2.5">
+          <div className="rounded-card border border-line bg-surface-sunken px-3 py-2.5">
+            <p className="text-dense font-semibold text-fg">
               {asText(content.title) || 'Proposal'}
             </p>
             {content.total_amount !== undefined ? (
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="tnum mt-0.5 text-meta text-fg-muted">
                 Total: {String(content.total_amount)}
               </p>
             ) : null}
             {asText(content.intro) ? (
-              <p className="mt-1 line-clamp-3 text-xs text-slate-600">{asText(content.intro)}</p>
+              <p className="mt-1 line-clamp-3 text-meta text-fg-muted">{asText(content.intro)}</p>
             ) : null}
           </div>
 
-          <textarea
+          <Textarea
+            aria-label="Revision instruction"
             value={instruction}
             onChange={(event) => setInstruction(event.target.value)}
             placeholder="e.g. add a discovery-call line item"
             rows={2}
-            className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+            className="min-h-16 resize-none"
           />
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handleRevise}
               disabled={busy || instruction.trim() === ''}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className={TAP}
             >
               Revise
-            </button>
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={busy}
-              className="rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="primary" size="sm" icon="download" onClick={handleDownload} disabled={busy} className={TAP}>
               Download
-            </button>
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={busy}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="ghost" size="sm" icon="refresh" onClick={handleGenerate} disabled={busy} className={TAP}>
               Start over
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <InlineError alert={false}>{error}</InlineError> : null}
     </div>
   );
 };

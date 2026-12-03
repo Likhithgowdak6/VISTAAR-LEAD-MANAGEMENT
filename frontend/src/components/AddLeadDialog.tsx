@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 
 import { createManualLead, listAiCategories, listSendableAccounts } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { useBillingModalFocus as useModalFocus } from '../hooks/useBillingModalFocus';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
+import { OVERLAY_ROOT, PANEL, PANEL_BODY, PANEL_FOOTER, SCRIM, TOUCH } from '../crm/dialogs-extras/styles';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, Field, Input, Select } from '../crm/ui/primitives';
 import ToggleSwitch from './ToggleSwitch';
 import { type AuthValue, errorMessage, type SendableAccount } from './types';
 
@@ -51,6 +56,7 @@ const AddLeadDialog = ({ onClose, onCreated }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const dialogRef = useModalFocus(onClose, busy);
 
   useEffect(() => {
     authedRequest((token) => listSendableAccounts({ token }))
@@ -118,188 +124,123 @@ const AddLeadDialog = ({ onClose, onCreated }: Props) => {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-60';
-  const labelClass = 'mb-1 block text-xs font-semibold uppercase text-slate-500';
+  const control = 'max-sm:h-10';
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label="Add a lead"
+      aria-modal="true"
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4"
+      className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
-      <div
-        data-mobile-sheet
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-      >
-        <h3 className="text-base font-semibold text-slate-900">Add a lead</h3>
-        <p className="mt-1 text-xs text-slate-500">
-          For someone who reached you off WhatsApp — a call, an expo, a referral.
-        </p>
-
-        <div className="mt-4 space-y-3">
-          <div>
-            <label htmlFor="add-lead-phone" className={labelClass}>
-              Phone number
-            </label>
-            <input
-              id="add-lead-phone"
-              type="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="98765 43210"
-              disabled={busy}
-              className={inputClass}
-            />
-            <p className="mt-1 text-xs text-slate-400">
-              Indian numbers don&apos;t need +91. Include the country code for anywhere else.
+      <div className={SCRIM} aria-hidden="true" />
+      <div className={cx(PANEL, 'lg:max-w-md')}>
+        <div className="flex items-start gap-3 border-b border-line px-5 pb-4 pt-5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true">
+            <Icon name="userPlus" size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-heading font-semibold text-fg">Add a lead</h3>
+            <p className="mt-0.5 text-dense text-fg-muted">
+              For someone who reached you off WhatsApp — a call, an expo, a referral.
             </p>
           </div>
+        </div>
 
-          <div>
-            <label htmlFor="add-lead-name" className={labelClass}>
-              Name <span className="normal-case text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="add-lead-name"
-              type="text"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="Priya"
-              disabled={busy}
-              className={inputClass}
-            />
-          </div>
+        <div className={cx(PANEL_BODY, 'grid gap-4')}>
+          <Field label="Phone number" htmlFor="add-lead-phone"
+            hint="Indian numbers don't need +91. Include the country code for anywhere else.">
+            <Input id="add-lead-phone" type="tel" inputMode="tel" autoComplete="off" value={phone}
+              onChange={(event) => setPhone(event.target.value)} placeholder="98765 43210"
+              disabled={busy} className={control} />
+          </Field>
+
+          <Field label="Name" optional htmlFor="add-lead-name">
+            <Input id="add-lead-name" type="text" value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)} placeholder="Priya"
+              disabled={busy} className={control} />
+          </Field>
 
           {accounts.length > 1 ? (
-            <div>
-              <label htmlFor="add-lead-account" className={labelClass}>
-                Your number
-              </label>
-              <select
-                id="add-lead-account"
-                value={whatsappAccountId}
-                onChange={(event) => setWhatsappAccountId(event.target.value)}
-                disabled={busy}
-                className={inputClass}
-              >
+            <Field label="Your number" htmlFor="add-lead-account">
+              <Select id="add-lead-account" value={whatsappAccountId}
+                onChange={(event) => setWhatsappAccountId(event.target.value)} disabled={busy}>
                 <option value="">Choose…</option>
                 {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
+                  <option key={account.id} value={account.id}>{account.name}</option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
           ) : null}
 
-          <div>
-            <label htmlFor="add-lead-service" className={labelClass}>
-              What do they need?
-            </label>
-            <select
-              id="add-lead-service"
-              value={aiCategory}
-              onChange={(event) => setAiCategory(event.target.value)}
-              disabled={busy}
-              className={inputClass}
-            >
+          <Field label="What do they need?" htmlFor="add-lead-service"
+            hint="Decides which questions the AI asks first. Leave it if you don't know — it will work it out.">
+            <Select id="add-lead-service" value={aiCategory}
+              onChange={(event) => setAiCategory(event.target.value)} disabled={busy}>
               <option value="unknown">Not sure yet</option>
               {categories
                 .filter((key) => key !== 'unknown')
                 .map((key) => (
-                  <option key={key} value={key}>
-                    {labelFor(key)}
-                  </option>
+                  <option key={key} value={key}>{labelFor(key)}</option>
                 ))}
-            </select>
-            <p className="mt-1 text-xs text-slate-400">
-              Decides which questions the AI asks first. Leave it if you don&apos;t know — it will
-              work it out.
-            </p>
-          </div>
+            </Select>
+          </Field>
 
-          <div>
-            <label htmlFor="add-lead-date" className={labelClass}>
-              Event date <span className="normal-case text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="add-lead-date"
-              type="text"
-              value={eventDate}
-              onChange={(event) => setEventDate(event.target.value)}
-              placeholder="12 Dec 2026"
-              disabled={busy}
-              className={inputClass}
-            />
-            <p className="mt-1 text-xs text-slate-400">
-              Turns on the countdown reminders and stops follow-ups after the day.
-            </p>
-          </div>
+          <Field label="Event date" optional htmlFor="add-lead-date"
+            hint="Turns on the countdown reminders and stops follow-ups after the day.">
+            <Input id="add-lead-date" type="text" value={eventDate}
+              onChange={(event) => setEventDate(event.target.value)} placeholder="12 Dec 2026"
+              disabled={busy} className={control} />
+          </Field>
 
-          <div>
-            <label htmlFor="add-lead-note" className={labelClass}>
-              How do you know them? <span className="normal-case text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="add-lead-note"
-              type="text"
-              value={originNote}
+          <Field label="How do you know them?" optional htmlFor="add-lead-note"
+            hint="The AI opens with this so they can place you. Without it, it introduces the studio plainly rather than inventing a reason.">
+            <Input id="add-lead-note" type="text" value={originNote}
               onChange={(event) => setOriginNote(event.target.value)}
-              placeholder="Met at the wedding expo on Sunday"
-              disabled={busy}
-              className={inputClass}
-            />
-            <p className="mt-1 text-xs text-slate-400">
-              The AI opens with this so they can place you. Without it, it introduces the studio
-              plainly rather than inventing a reason.
-            </p>
-          </div>
+              placeholder="Met at the wedding expo on Sunday" disabled={busy} className={control} />
+          </Field>
 
-          <div className="rounded-lg border border-slate-200 p-3">
-            <div className="flex items-start justify-between gap-3">
+          <div className={cx(
+            'flex items-start justify-between gap-3 rounded-card border p-3 transition-colors duration-150',
+            greetNow ? 'border-[color-mix(in_oklch,var(--ai)_30%,transparent)] bg-ai-soft' : 'border-line bg-surface-sunken/40',
+          )}>
+            <div className="flex min-w-0 gap-2.5">
+              <Icon name="sparkles" size={16} className={cx('mt-0.5 shrink-0', greetNow ? 'text-ai' : 'text-fg-subtle')} />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-800">Message them now</p>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="text-dense font-medium text-fg">Message them now</p>
+                <p className="mt-0.5 text-meta text-fg-muted">
                   The AI sends an opening message in about 5 minutes. Leave this off to just save
                   the lead and message them yourself.
                 </p>
               </div>
-              <ToggleSwitch
-                checked={greetNow}
-                onChange={setGreetNow}
-                disabled={busy}
-                label="Message them now"
-              />
             </div>
+            <ToggleSwitch checked={greetNow} onChange={setGreetNow} disabled={busy} label="Message them now" />
           </div>
+
+          {notice ? (
+            <p className="flex items-start gap-2 rounded-ctl bg-notice-soft px-3 py-2 text-dense text-notice">
+              <Icon name="info" size={15} className="mt-0.5 shrink-0" />
+              {notice}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="flex items-start gap-2 rounded-ctl bg-negative-soft px-3 py-2 text-dense text-negative">
+              <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0" />
+              {error}
+            </p>
+          ) : null}
         </div>
 
-        {notice ? <p className="mt-3 text-xs text-slate-500">{notice}</p> : null}
-        {error ? (
-          <p role="alert" className="mt-3 text-xs text-red-600">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
+        <div className={cx(PANEL_FOOTER, 'max-sm:[&>button]:flex-1')}>
+          <Button variant="secondary" onClick={onClose} disabled={busy} className={TOUCH}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={busy}
-            className="rounded-lg border border-blue-600 bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={busy} loading={busy}
+            icon={greetNow && !busy ? 'send' : undefined} className={TOUCH}>
             {busy ? 'Adding…' : greetNow ? 'Add and message' : 'Add lead'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

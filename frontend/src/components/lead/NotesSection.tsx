@@ -4,9 +4,11 @@ import { createNote, deleteNote, listNotes } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { allowedNoteVisibilityForRole, NOTE_VISIBILITY } from '../../lib/permissions';
 import { type NoteVisibility } from '../../types';
-import EmptyState from '../EmptyState';
+import { TAP, TAP_SELECT } from '../../crm/lead-panel/tap';
+import { InlineError, QuietEmpty, SectionHeader, SkeletonRows } from '../../crm/lead-panel/ui';
+import { cx } from '../../crm/ui/cx';
+import { Button, IconButton, Select, Textarea } from '../../crm/ui/primitives';
 import RelativeTime from '../RelativeTime';
-import Spinner from '../Spinner';
 import { type AuthValue, errorMessage, type Note } from '../types';
 
 type Props = {
@@ -74,66 +76,56 @@ const NotesSection = ({ conversationId }: Props) => {
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">Notes</h3>
+      <SectionHeader title="Notes" meta={!loading && notes.length > 0 ? notes.length : null} />
 
       <form onSubmit={handleAdd} aria-label="Add note" className="mb-3 space-y-2">
-        <textarea
+        <Textarea
           aria-label="Note"
           rows={2}
           value={body}
           onChange={(event) => setBody(event.target.value)}
           placeholder="Add a note…"
-          className="w-full resize-none rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+          className="min-h-16 resize-none"
         />
-        <div className="flex items-center gap-2">
-          <select
+        <div className="flex items-center justify-end gap-2">
+          <Select
             aria-label="Note visibility"
             value={visibility}
             onChange={(event) => setVisibility(event.target.value as NoteVisibility)}
-            className="rounded-lg border border-slate-300 px-2 py-1 text-xs capitalize text-slate-700 focus:border-blue-500 focus:outline-none"
+            className={cx('w-32 [&_select]:capitalize', TAP_SELECT)}
           >
             {allowedVisibilities.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
-          </select>
-          <button
-            type="submit"
-            disabled={saving || body.trim() === ''}
-            className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
-          >
+          </Select>
+          <Button type="submit" variant="primary" disabled={saving || body.trim() === ''} className={TAP}>
             {saving ? 'Adding…' : 'Add'}
-          </button>
+          </Button>
         </div>
       </form>
 
-      {loading ? <Spinner label="Loading notes…" /> : null}
-      {error ? (
-        <p role="alert" className="text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-      {!loading && notes.length === 0 ? (
-        <EmptyState compact title="No notes" description="Add the first note above." />
-      ) : null}
+      {loading ? <SkeletonRows label="Loading notes…" /> : null}
+      {error ? <InlineError className="mb-2">{error}</InlineError> : null}
+      {!loading && notes.length === 0 ? <QuietEmpty>No notes yet. Add the first note above.</QuietEmpty> : null}
 
-      <ul className="space-y-2">
+      <ul className="divide-y divide-line">
         {notes.map((note) => (
-          <li key={note.id} className="rounded-lg bg-slate-50 p-2">
-            <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{note.body}</p>
-            <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+          <li key={note.id} className="group py-2.5 first:pt-0 last:pb-0">
+            <p className="whitespace-pre-wrap break-words text-dense text-fg">{note.body}</p>
+            <div className="mt-1 flex min-h-6 items-center justify-between gap-2 text-meta text-fg-subtle">
               <span className="capitalize">
                 {note.visibility} · <RelativeTime value={note.createdAt} />
               </span>
               {note.createdBy === user?.id ? (
-                <button
-                  type="button"
+                <IconButton
+                  icon="trash"
+                  label="Delete"
+                  size="xs"
                   onClick={() => handleDelete(note.id)}
-                  className="font-medium text-red-500 hover:text-red-600"
-                >
-                  Delete
-                </button>
+                  className="max-sm:h-10 max-sm:w-10"
+                />
               ) : null}
             </div>
           </li>

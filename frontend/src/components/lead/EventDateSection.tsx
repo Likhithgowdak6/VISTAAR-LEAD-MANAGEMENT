@@ -1,3 +1,5 @@
+import { PropRow } from '../../crm/lead-panel/ui';
+
 type Props = {
   /** ISO timestamp of the lead's event, or null when they have not given a date we can read. */
   eventDate?: string | null;
@@ -73,17 +75,15 @@ const EventDateSection = ({ eventDate }: Props) => {
     return null;
   }
 
-  const tone =
-    remaining < 0 ? 'text-slate-400' : remaining <= 7 ? 'text-amber-700' : 'text-slate-500';
+  const tone = remaining < 0 ? 'text-fg-subtle' : remaining <= 7 ? 'text-caution' : 'text-fg-muted';
 
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
-      <span className="text-xs font-semibold uppercase text-slate-500">Event date</span>
-      <p className="mt-1 text-sm font-medium text-slate-800">
-        <time dateTime={eventDate}>{formatted}</time>
+    <PropRow label="Event date">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-dense">
+        <time dateTime={eventDate} className="tnum font-medium text-fg">{formatted}</time>
+        <span className={`text-meta ${tone}`}>{describeRemaining(remaining)}</span>
       </p>
-      <p className={`mt-0.5 text-xs ${tone}`}>{describeRemaining(remaining)}</p>
-    </div>
+    </PropRow>
   );
 };
 

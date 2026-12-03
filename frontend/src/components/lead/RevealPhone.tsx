@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 import { revealPhone } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TAP } from '../../crm/lead-panel/tap';
+import { InlineError } from '../../crm/lead-panel/ui';
+import { Button } from '../../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { type AuthValue, errorMessage } from '../types';
 
@@ -60,42 +63,37 @@ const RevealPhone = ({ contactId }: Props) => {
     return 'Reveal phone';
   };
 
+  // No label of its own: the host names the row ("Phone"), so it reads right both in the inbox
+  // panel and in the lead record's facts list.
   return (
     <div>
-      <p className="mb-1 text-xs font-semibold uppercase text-slate-500">Phone</p>
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
         {showing ? (
-          <p
-            className={
-              missing ? 'text-sm text-slate-400 italic' : 'text-sm font-medium text-slate-900'
-            }
-          >
+          <p className={missing ? 'text-dense italic text-fg-subtle' : 'tnum text-dense font-medium text-fg'}>
             {missing ? 'No phone on file' : phone}
           </p>
         ) : null}
-        <button
-          type="button"
+        <Button
+          size="xs"
+          variant={showing ? 'ghost' : 'secondary'}
+          icon={showing ? 'eyeOff' : 'eye'}
           onClick={handleToggle}
-          disabled={loading}
+          loading={loading}
           aria-pressed={showing}
-          className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className={TAP}
         >
           {buttonLabel()}
-        </button>
+        </Button>
       </div>
       {showing && missing ? (
-        <p className="mt-1 text-[11px] text-slate-400">
+        <p className="mt-1 text-meta text-fg-subtle">
           This lead reached you from a WhatsApp ID that hides the number.
         </p>
       ) : null}
       {showing && !missing ? (
-        <p className="mt-1 text-[11px] text-slate-400">Revealed — this access is audited.</p>
+        <p className="mt-1 text-meta text-fg-subtle">Revealed — this access is audited.</p>
       ) : null}
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
     </div>
   );
 };
