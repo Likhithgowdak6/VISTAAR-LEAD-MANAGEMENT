@@ -4,6 +4,10 @@ import { createPortal } from 'react-dom';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { getInitials } from '../lib/format';
 import ThemeToggle from './ThemeToggle';
+import { cx } from '../crm/ui/cx';
+import { Icon, type IconName } from '../crm/ui/icons';
+import { IconButton } from '../crm/ui/primitives';
+import { NAV_GROUPS, workspaceDestinations } from '../crm/workspace/navigation';
 
 /** Everything inside the sheet a Tab can land on. Queried live - the list changes with role. */
 const FOCUSABLE =
@@ -139,6 +143,23 @@ const MobileSectionMenu = <TView extends string>({
     close();
   };
 
+  // The desktop rail's grouping (daily work, intelligence, workspace admin), read from the shared
+  // destination list by view. Runs of consecutive items form a group, so the order of `items`
+  // is kept exactly; a view the list does not know stays with its neighbours.
+  const sections: { id: string; label: string | null; entries: { item: MobileNavItem<TView>; icon: IconName }[] }[] = [];
+  for (const item of items) {
+    const destination = workspaceDestinations.find(({ view }) => view === item.view);
+    const groupId = destination?.group ?? sections[sections.length - 1]?.id ?? 'work';
+    const entry = { item, icon: destination?.icon ?? ('circle' as IconName) };
+    const current = sections[sections.length - 1];
+    if (current && current.id === groupId) {
+      current.entries.push(entry);
+    } else {
+      const label = NAV_GROUPS.find(({ id }) => id === groupId)?.label ?? null;
+      sections.push({ id: groupId, label, entries: [entry] });
+    }
+  }
+
   return (
     <>
       {/* PORTALLED TO THE BODY, and it has to be. The trigger lives inside the masthead, which
@@ -147,13 +168,13 @@ const MobileSectionMenu = <TView extends string>({
           against the 65px header instead of the viewport: the sheet appeared pinned under the
           wordmark with no backdrop and no visible section list. */}
       {createPortal(
-        <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden">
+        <div className="crm fixed inset-0 z-50 flex flex-col justify-end bg-transparent lg:hidden">
           {/* Tapping away closes, which is the gesture people try before the back swipe. */}
           <button
             type="button"
             aria-label="Close menu"
             onClick={close}
-            className="absolute inset-0 bg-black/60"
+            className="anim-fade absolute inset-0 bg-overlay"
           />
 
           {/* max-h + scroll so nine sections plus the account block still fit a 320px-tall
@@ -165,85 +186,90 @@ const MobileSectionMenu = <TView extends string>({
             aria-label="Sections"
             // -1 so the panel can hold focus on open without becoming a Tab stop of its own.
             tabIndex={-1}
-            className="m-sheet-panel relative max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-3xl border-t pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl focus:outline-none"
+            className="m-sheet-panel anim-sheet-up relative max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[var(--r-xl)] border border-b-0 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-3)] focus:outline-none focus-visible:outline-none"
           >
-            {/* Top Sheet Drag Indicator Pill */}
-            <div className="flex justify-center pt-2.5 pb-1">
-              <span className="h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700" />
-            </div>
-
-            <div className="m-sheet-header sticky top-0 z-10 flex items-center gap-3 backdrop-blur-md px-5 py-3">
-              {/* The initials moved here with the rest of the account block when the masthead
-                  trigger gave way to the bottom bar - this sheet is now the only place on a
-                  phone that answers "who am I signed in as". */}
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 font-mono text-xs font-bold text-white shadow-sm shadow-blue-500/25">
-                {getInitials(userName)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">
-                  {userName ?? 'Signed in'}
-                </p>
-                {organizationName ? (
-                  <p className="truncate font-mono text-[0.625rem] font-semibold uppercase tracking-wider opacity-70">
-                    {organizationName}
-                  </p>
-                ) : null}
+            <div className="m-sheet-header sticky top-0 z-10">
+              {/* Drag handle: the affordance that says this panel came up from the bottom. */}
+              <div aria-hidden="true" className="flex justify-center pb-1 pt-2">
+                <span className="h-1 w-9 rounded-full bg-line-strong" />
               </div>
-              <button
-                type="button"
-                onClick={close}
-                aria-label="Close menu"
-                className="m-sheet-item shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider active:scale-95 transition-all"
-              >
-                Close
-              </button>
+
+              <div className="flex items-center gap-3 pb-2.5 pl-4 pr-2 pt-1">
+                {/* The initials moved here with the rest of the account block when the masthead
+                    trigger gave way to the bottom bar - this sheet is now the only place on a
+                    phone that answers "who am I signed in as". */}
+                <span
+                  aria-hidden="true"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-meta font-semibold text-brand-fg"
+                >
+                  {getInitials(userName)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body font-semibold text-fg">
+                    {userName ?? 'Signed in'}
+                  </p>
+                  {organizationName ? (
+                    <p className="truncate text-meta text-fg-subtle">
+                      {organizationName}
+                    </p>
+                  ) : null}
+                </div>
+                <IconButton icon="x" label="Close menu" size="lg" onClick={close} />
+              </div>
             </div>
 
-            <nav aria-label="All sections" className="flex flex-col p-2.5 space-y-0.5">
-              {items.map((item) => {
-                const isActive = item.view === activeView;
+            <nav aria-label="All sections" className="px-2 pb-1 pt-1">
+              {sections.map((section, index) => (
+                <div
+                  key={`${section.id}-${index}`}
+                  className={cx(index > 0 && 'mt-1 border-t border-line pt-1')}
+                >
+                  {section.label ? (
+                    <p className="px-3 pb-1 pt-2 text-meta font-medium text-fg-subtle">{section.label}</p>
+                  ) : null}
+                  {section.entries.map(({ item, icon }) => {
+                    const isActive = item.view === activeView;
 
-                return (
-                  <button
-                    key={item.view}
-                    type="button"
-                    onClick={() => choose(item.view)}
-                    aria-current={isActive}
-                    className={`flex min-h-12 items-center gap-3.5 rounded-xl px-3.5 text-left text-sm font-medium transition-all duration-150 ${
-                      isActive ? 'm-sheet-item-active' : 'm-sheet-item'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="hidden"
-                    />
-                    <span className="flex-1 truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+                    return (
+                      <button
+                        key={item.view}
+                        type="button"
+                        onClick={() => choose(item.view)}
+                        aria-current={isActive}
+                        className={cx(
+                          'flex h-12 w-full items-center gap-3 rounded-ctl px-3 text-left text-body',
+                          isActive ? 'm-sheet-item-active' : 'm-sheet-item',
+                        )}
+                      >
+                        <Icon name={icon} size={18} />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
 
-            <div className="flex flex-col gap-1 border-t border-slate-200/80 dark:border-slate-800/80 p-3">
-              <ThemeToggle
-                showLabel
-                className="m-sheet-item min-h-12 w-full justify-start rounded-xl border-none px-3.5 text-sm font-medium shadow-none"
-              />
+            <div className="mx-2 border-t border-line pt-1">
+              <ThemeToggle showLabel className="m-sheet-item m-sheet-toggle" />
               <button
                 type="button"
                 onClick={() => {
                   close();
                   onChangePassword();
                 }}
-                className="m-sheet-item flex min-h-12 items-center rounded-xl px-3.5 text-left text-sm font-medium"
+                className="m-sheet-item flex h-12 w-full items-center gap-3 rounded-ctl px-3 text-left text-body"
               >
-                Change password
+                <Icon name="key" size={18} />
+                <span className="min-w-0 flex-1 truncate">Change password</span>
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="flex min-h-12 items-center rounded-xl px-3.5 text-left text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100 dark:active:bg-red-950/60"
+                className="flex h-12 w-full items-center gap-3 rounded-ctl px-3 text-left text-body font-medium text-negative transition-colors duration-150 hover:bg-negative-soft active:bg-negative-soft"
               >
-                Sign out
+                <Icon name="logOut" size={18} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">Sign out</span>
               </button>
             </div>
           </div>

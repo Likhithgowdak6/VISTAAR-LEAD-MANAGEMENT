@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
 
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+
 interface Props {
   title: string;
   /** A word or two of what is inside, so the row is useful while still closed. */
@@ -35,27 +38,18 @@ const MobileDisclosure = ({ title, hint, defaultOpen = false, children }: Props)
     <details
       open={defaultOpen}
       onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
-      className="overflow-hidden rounded-[var(--m-radius-card)] border border-hairline bg-panel"
+      className="overflow-hidden rounded-panel border border-line bg-surface"
     >
-      <summary className="flex min-h-[var(--m-tap)] cursor-pointer list-none items-center gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
-        <span className="flex-1 text-sm font-semibold text-bone">{title}</span>
-        {hint ? <span className="truncate text-xs text-muted">{hint}</span> : null}
-        <svg
-          viewBox="0 0 20 20"
-          aria-hidden="true"
-          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
-          fill="none"
-        >
-          <path
-            d="m5.5 8 4.5 4.5L14.5 8"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-hover active:bg-surface-active [&::-webkit-details-marker]:hidden">
+        <span className="flex-1 text-body font-semibold text-fg">{title}</span>
+        {hint ? <span className="min-w-0 truncate text-meta text-fg-subtle">{hint}</span> : null}
+        <Icon
+          name="chevronDown"
+          size={16}
+          className={cx('shrink-0 text-fg-subtle transition-transform duration-150', open && 'rotate-180')}
+        />
       </summary>
-      <div className="flex flex-col gap-5 border-t border-hairline p-3">{children}</div>
+      <div className="flex flex-col gap-5 border-t border-line p-4">{children}</div>
     </details>
   );
 };

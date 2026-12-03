@@ -1,5 +1,6 @@
 import { useTheme } from '../context/ThemeContext';
 import { hapticImpact } from '../lib/haptics';
+import { Icon } from '../crm/ui/icons';
 
 export interface ThemeToggleProps {
   className?: string;
@@ -21,47 +22,15 @@ export const ThemeToggle = ({ className = '', showLabel = false }: ThemeTogglePr
       onClick={handleToggle}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={`group relative inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-700 shadow-xs transition-all duration-200 hover:border-blue-400 hover:bg-blue-50/50 hover:text-blue-600 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-slate-700 ${className}`}
+      // `crm` scopes the design tokens, so the toggle looks the same wherever it is mounted,
+      // including the operator pages that sit outside the workspace shell.
+      className={`crm pressable group inline-flex h-8 items-center gap-1.5 rounded-ctl border border-line bg-surface px-2 text-meta font-medium text-fg-muted shadow-[var(--shadow-1)] hover:border-line-strong hover:text-fg ${className}`}
     >
-      <span className="relative flex h-4 w-4 items-center justify-center">
-        {isDark ? (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-3.5 w-3.5 text-amber-400 transition-transform duration-300 group-hover:rotate-45"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
-          </svg>
-        ) : (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-3.5 w-3.5 text-slate-600 transition-transform duration-300 group-hover:-rotate-12 group-hover:text-blue-600"
-            aria-hidden="true"
-          >
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-          </svg>
-        )}
-      </span>
+      <Icon
+        name={isDark ? 'sun' : 'moon'}
+        size={15}
+        className={`transition-transform duration-300 ${isDark ? 'text-caution group-hover:rotate-45' : 'group-hover:-rotate-12'}`}
+      />
       {showLabel ? (
         <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
       ) : (

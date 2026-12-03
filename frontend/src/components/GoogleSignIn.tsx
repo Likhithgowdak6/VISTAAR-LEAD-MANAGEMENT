@@ -61,14 +61,15 @@ export default function GoogleSignIn({ clientId, inviteCode }: { clientId: strin
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to open workspace.'); }
     finally { setBusy(false); }
   };
-  return <div className="mb-5 space-y-3">
-    <div ref={container} className="flex justify-center" aria-label="Continue with Google" />
-    {busy ? <p role="status" className="text-center text-xs text-slate-500">Signing in...</p> : null}
-    {choices.length ? <div className="space-y-2"><p className="text-sm text-slate-500">Choose your workspace</p>
+  return <div className="grid gap-3">
+    <div ref={container} className="flex min-h-10 justify-center" aria-label="Continue with Google" />
+    {busy ? <p role="status" className="text-center text-meta text-fg-muted">Signing in...</p> : null}
+    {choices.length ? <div className="grid gap-2"><p className="text-dense font-medium text-fg">Choose your workspace</p>
       {choices.map((choice) => <button key={choice.id} type="button" disabled={busy} onClick={() => void choose(choice.id)}
-        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900">{choice.name}</button>)}
+        className="pressable flex h-10 w-full items-center justify-between gap-2 rounded-ctl border border-line bg-surface px-3 text-left text-dense font-medium text-fg transition-colors hover:border-line-strong hover:bg-surface-hover disabled:opacity-50">
+        <span className="min-w-0 truncate">{choice.name}</span><span aria-hidden="true" className="text-fg-subtle">&rarr;</span></button>)}
     </div> : null}
-    {error ? <><p role="alert" className="text-xs text-red-600">{error}</p><button type="button"
-      onClick={() => { setError(''); setChoices([]); setAttempt((value) => value + 1); }} className="text-xs text-blue-600">Try Google again</button></> : null}
+    {error ? <div className="grid justify-items-start gap-1.5"><p role="alert" className="text-meta text-negative">{error}</p><button type="button"
+      onClick={() => { setError(''); setChoices([]); setAttempt((value) => value + 1); }} className="text-meta font-medium text-brand underline-offset-4 hover:underline">Try Google again</button></div> : null}
   </div>;
 }

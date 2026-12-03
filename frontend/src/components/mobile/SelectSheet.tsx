@@ -3,9 +3,13 @@ import { createPortal } from 'react-dom';
 
 import { hapticSelection } from '../../lib/haptics';
 import { pushBackLayer, removeBackLayer, type BackLayer } from '../../lib/mobile-back-stack';
+import { cx } from '../../crm/ui/cx';
+import { Icon } from '../../crm/ui/icons';
+import { Button } from '../../crm/ui/primitives';
 
 /**
- * iOS-style option picker for every `<select>` in the app, on phone-sized screens.
+ * The option picker for every `<select>` in the app, on phone-sized screens: the CRM's menu
+ * surface rising from the bottom edge, in the same tokens as the rest of the app.
  *
  * WHY A HOST INSTEAD OF A <Select> COMPONENT. The app has ~30 native selects across 19 files,
  * each controlled by React with its own onChange, and the tests drive them as real comboboxes.
@@ -69,18 +73,6 @@ const commitValue = (select: HTMLSelectElement, value: string) => {
   select.dispatchEvent(new Event('input', { bubbles: true }));
   select.dispatchEvent(new Event('change', { bubbles: true }));
 };
-
-const Check = () => (
-  <svg viewBox="0 0 20 20" aria-hidden="true" className="h-5 w-5 shrink-0" fill="none">
-    <path
-      d="M4.5 10.5 8.25 14 15.5 6"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 const SelectSheetHost = () => {
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -175,34 +167,27 @@ const SelectSheetHost = () => {
   };
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-[70] flex items-end bg-black/40 animate-fade-in"
-      onClick={close}
-      role="presentation"
-    >
+    <div className="crm fixed inset-0 z-[var(--z-toast)] flex items-end bg-transparent" onClick={close} role="presentation">
+      {/* The backdrop is its own layer so it can fade while the sheet rises; a tap on it bubbles
+          to the root above and closes, as before. */}
+      <div aria-hidden="true" className="anim-fade absolute inset-0 bg-overlay" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={sheet.title}
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[78dvh] w-full flex-col rounded-t-[2rem] bg-[#f2f2f7] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-12px_40px_-8px_rgba(0,0,0,0.25)] animate-slide-up dark:bg-[#1c1c1e]"
+        className="anim-sheet-up relative flex max-h-[78dvh] w-full flex-col rounded-t-[var(--r-xl)] border border-b-0 border-line bg-surface-raised pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-3)]"
       >
-        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-9 rounded-full bg-black/20 dark:bg-white/25" />
+        <div aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong" />
 
-        <div className="flex items-center gap-3 px-5 pb-3 pt-3">
-          <p className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-[#1d1d1f] dark:text-white">
-            {sheet.title}
-          </p>
-          <button
-            type="button"
-            onClick={close}
-            className="h-9 shrink-0 rounded-full bg-[#7676801f] px-4 text-[0.9375rem] font-semibold text-[#007aff] dark:bg-[#76768033] dark:text-[#0a84ff]"
-          >
+        <div className="flex shrink-0 items-center gap-3 border-b border-line py-1.5 pl-4 pr-2">
+          <p className="min-w-0 flex-1 truncate text-heading font-semibold text-fg">{sheet.title}</p>
+          <Button variant="ghost" size="lg" onClick={close} className="shrink-0">
             Cancel
-          </button>
+          </Button>
         </div>
 
-        <div className="mx-3 min-h-0 overflow-y-auto overscroll-contain rounded-[1.25rem] bg-[#fff] dark:bg-[#2c2c2e]">
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-2 py-1.5">
           <div role="listbox" aria-label={sheet.title}>
             {sheet.options.map((option, index) => {
               const selected = option.value === sheet.value;
@@ -213,7 +198,7 @@ const SelectSheetHost = () => {
                 startsGroup ? (
                   <p
                     key={`group-${option.group}`}
-                    className="bg-[#f2f2f7] px-4 pb-1.5 pt-3 text-[0.8125rem] font-semibold text-[#6e6e73] dark:bg-[#1c1c1e] dark:text-[#8e8e93]"
+                    className="px-3 pb-1 pt-3 text-meta font-medium text-fg-subtle"
                   >
                     {option.group}
                   </p>
@@ -228,16 +213,15 @@ const SelectSheetHost = () => {
                     aria-selected={selected}
                     disabled={option.disabled}
                     onClick={() => choose(option)}
-                    className={`flex h-[3.25rem] w-full items-center gap-3 px-4 text-left text-[1rem] transition-colors active:bg-[#7676801f] disabled:opacity-35 dark:active:bg-[#76768033] ${
-                      index > 0 && !header ? 'border-t border-black/[0.08] dark:border-white/10' : ''
-                    } ${
+                    className={cx(
+                      'flex h-12 w-full items-center gap-3 rounded-ctl px-3 text-left text-body transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
                       selected
-                        ? 'font-semibold text-[#007aff] dark:text-[#0a84ff]'
-                        : 'text-[#1d1d1f] dark:text-white'
-                    }`}
+                        ? 'bg-brand-soft font-medium text-brand-fg'
+                        : 'text-fg hover:bg-surface-hover active:bg-surface-active',
+                    )}
                   >
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    {selected ? <Check /> : null}
+                    {selected ? <Icon name="check" size={18} className="shrink-0 text-brand" /> : null}
                   </button>
                 </div>
               );

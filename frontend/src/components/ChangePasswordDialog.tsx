@@ -4,6 +4,11 @@ import { changePassword } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { type AuthUser, type AuthValue, errorMessage } from './types';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
+import { FormField } from '../crm/dialogs-extras/parts';
+import { OVERLAY_ROOT, PANEL, PANEL_BODY, PANEL_FOOTER, SCRIM, TOUCH } from '../crm/dialogs-extras/styles';
+import { cx } from '../crm/ui/cx';
+import { Icon } from '../crm/ui/icons';
+import { Button, Input } from '../crm/ui/primitives';
 
 /** Mirrors PASSWORD_POLICY.MIN_LENGTH in the backend's password.service.ts - change both together. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -88,31 +93,31 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none';
-  const labelClass = 'mb-1 block text-xs font-medium text-slate-600';
-
   if (done) {
     return (
       <div
         role="dialog"
         aria-label="Password changed"
         data-mobile-sheet-backdrop
-        className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4"
+        className={cx(OVERLAY_ROOT, 'z-[60]')}
       >
-        <div data-mobile-sheet className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-          <h3 className="text-base font-semibold text-slate-900">Password changed</h3>
-          <p className="mt-2 text-sm text-slate-600">
-            Use the new one next time you sign in. Sessions already open elsewhere are not signed
-            out.
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            Done
-          </button>
+        <div className={SCRIM} aria-hidden="true" />
+        <div className={cx(PANEL, 'lg:max-w-sm')}>
+          <div className="px-5 pb-4 pt-5">
+            <span className="mb-3 grid h-9 w-9 place-items-center rounded-full bg-positive-soft text-positive">
+              <Icon name="checkCircle" size={18} />
+            </span>
+            <h3 className="text-heading font-semibold text-fg">Password changed</h3>
+            <p className="mt-1 text-dense text-fg-muted">
+              Use the new one next time you sign in. Sessions already open elsewhere are not signed
+              out.
+            </p>
+          </div>
+          <div className={PANEL_FOOTER}>
+            <Button variant="primary" onClick={onClose} className={cx('w-full', TOUCH)}>
+              Done
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -123,21 +128,22 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
       role="dialog"
       aria-label="Change your password"
       data-mobile-sheet-backdrop
-      className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/40 p-4"
+      className={cx(OVERLAY_ROOT, 'z-[60]')}
     >
-      <form
-        onSubmit={handleSubmit}
-        data-mobile-sheet
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
-      >
-        <h3 className="text-base font-semibold text-slate-900">Change your password</h3>
+      <div className={SCRIM} aria-hidden="true" />
+      <form onSubmit={handleSubmit} className={cx(PANEL, 'lg:max-w-sm')}>
+        <header className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-4">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line">
+            <Icon name="key" size={15} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-heading font-semibold text-fg">Change your password</h3>
+          </div>
+        </header>
 
-        <div className="mt-4 space-y-3">
-          <div>
-            <label htmlFor="cpd-current" className={labelClass}>
-              Current password
-            </label>
-            <input
+        <div className={cx(PANEL_BODY, 'grid gap-4')}>
+          <FormField label="Current password" htmlFor="cpd-current">
+            <Input
               id="cpd-current"
               type="password"
               required
@@ -145,15 +151,17 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
               value={form.currentPassword}
               onChange={update('currentPassword')}
               disabled={saving}
-              className={inputClass}
+              className={TOUCH}
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label htmlFor="cpd-new" className={labelClass}>
-              New password
-            </label>
-            <input
+          <FormField
+            label="New password"
+            htmlFor="cpd-new"
+            hint={<>At least {MIN_PASSWORD_LENGTH} characters.</>}
+            invalid={reused ? 'That is your current password. Choose a different one.' : null}
+          >
+            <Input
               id="cpd-new"
               type="password"
               required
@@ -162,23 +170,17 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
               value={form.newPassword}
               onChange={update('newPassword')}
               disabled={saving}
-              className={inputClass}
+              aria-invalid={reused || undefined}
+              className={TOUCH}
             />
-            <p className="mt-1 text-xs text-slate-500">
-              At least {MIN_PASSWORD_LENGTH} characters.
-            </p>
-            {reused ? (
-              <p className="mt-1 text-xs text-red-600">
-                That is your current password. Choose a different one.
-              </p>
-            ) : null}
-          </div>
+          </FormField>
 
-          <div>
-            <label htmlFor="cpd-confirm" className={labelClass}>
-              Confirm new password
-            </label>
-            <input
+          <FormField
+            label="Confirm new password"
+            htmlFor="cpd-confirm"
+            invalid={mismatch ? 'Passwords do not match.' : null}
+          >
+            <Input
               id="cpd-confirm"
               type="password"
               required
@@ -186,34 +188,31 @@ const ChangePasswordDialog = ({ onClose }: Props) => {
               value={form.confirmPassword}
               onChange={update('confirmPassword')}
               disabled={saving}
-              className={inputClass}
+              aria-invalid={mismatch || undefined}
+              className={TOUCH}
             />
-            {mismatch ? <p className="mt-1 text-xs text-red-600">Passwords do not match.</p> : null}
-          </div>
+          </FormField>
+
+          {error ? (
+            <p role="alert" className="flex items-start gap-2 rounded-card bg-negative-soft px-3 py-2 text-dense text-fg">
+              <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0 text-negative" />
+              {error}
+            </p>
+          ) : null}
         </div>
 
-        {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-600">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
+        <div className={PANEL_FOOTER}>
+          <Button variant="secondary" onClick={onClose} disabled={saving} className={TOUCH}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            variant="primary"
             disabled={saving || mismatch || tooShort || reused || form.currentPassword === ''}
-            className="rounded-lg border border-blue-600 bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className={TOUCH}
           >
             {saving ? 'Saving…' : 'Change password'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

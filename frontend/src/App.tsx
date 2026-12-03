@@ -68,7 +68,7 @@ const AuthenticatedApp = () => {
     // No hint of a session: show the public site at once instead of a spinner.
     if (landing && !hasSessionHint()) return publicHome(false);
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100">
+      <main className="crm flex min-h-screen items-center justify-center bg-canvas">
         <Spinner label="Loading…" />
       </main>
     );

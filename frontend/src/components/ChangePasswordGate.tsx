@@ -3,6 +3,9 @@ import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { changePassword } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { type AuthUser, type AuthValue, errorMessage } from './types';
+import { FormField } from '../crm/dialogs-extras/parts';
+import { Icon } from '../crm/ui/icons';
+import { Button, Input } from '../crm/ui/primitives';
 
 /** Mirrors PASSWORD_POLICY.MIN_LENGTH in the backend's password.service.ts - change both together. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -72,94 +75,86 @@ const ChangePasswordGate = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
+    <div className="crm flex min-h-dvh items-center justify-center bg-canvas px-4 py-10">
       <form
         onSubmit={handleSubmit}
         aria-label="Change your password"
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-sm"
+        className="anim-rise w-full max-w-sm rounded-panel border border-line bg-surface p-6 shadow-[var(--shadow-2)] sm:p-7"
       >
-        <h1 className="text-lg font-bold text-slate-900">Choose a new password</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <span className="mb-4 grid h-10 w-10 place-items-center rounded-card bg-brand-soft text-brand-fg">
+          <Icon name="lock" size={18} />
+        </span>
+        <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Choose a new password</h1>
+        <p className="mt-1 text-dense text-fg-muted">
           {user?.name ? `Hi ${user.name}. ` : ''}
           Your account uses a temporary password. Set your own to continue.
         </p>
 
-        <div className="mt-4 space-y-3">
-          <div>
-            <label
-              htmlFor="current-password"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Current (temporary) password
-            </label>
-            <input
+        <div className="mt-6 grid gap-4">
+          <FormField label="Current (temporary) password" htmlFor="current-password">
+            <Input
               id="current-password"
               type="password"
               required
               value={form.currentPassword}
               onChange={update('currentPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="h-10"
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label htmlFor="new-password" className="mb-1 block text-xs font-medium text-slate-600">
-              New password
-            </label>
-            <input
+          <FormField
+            label="New password"
+            htmlFor="new-password"
+            hint={<>At least {MIN_PASSWORD_LENGTH} characters.</>}
+          >
+            <Input
               id="new-password"
               type="password"
               required
               minLength={MIN_PASSWORD_LENGTH}
               value={form.newPassword}
               onChange={update('newPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              className="h-10"
             />
-            <p className="mt-1 text-xs text-slate-500">
-              At least {MIN_PASSWORD_LENGTH} characters.
-            </p>
-          </div>
+          </FormField>
 
-          <div>
-            <label
-              htmlFor="confirm-password"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              Confirm new password
-            </label>
-            <input
+          <FormField
+            label="Confirm new password"
+            htmlFor="confirm-password"
+            invalid={mismatch ? 'Passwords do not match.' : null}
+          >
+            <Input
               id="confirm-password"
               type="password"
               required
               value={form.confirmPassword}
               onChange={update('confirmPassword')}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+              aria-invalid={mismatch || undefined}
+              className="h-10"
             />
-            {mismatch ? <p className="mt-1 text-xs text-red-600">Passwords do not match.</p> : null}
-          </div>
+          </FormField>
         </div>
 
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-600">
+          <p role="alert" className="mt-4 flex items-start gap-2 rounded-card bg-negative-soft px-3 py-2 text-dense text-fg">
+            <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0 text-negative" />
             {error}
           </p>
         ) : null}
 
-        <button
+        <Button
           type="submit"
+          variant="primary"
+          size="lg"
           disabled={saving || mismatch || tooShort || form.currentPassword === ''}
-          className="mt-4 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:bg-blue-300"
+          className="mt-6 w-full"
         >
           {saving ? 'Saving…' : 'Set password and continue'}
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          onClick={logout}
-          className="mt-2 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
+        <Button variant="ghost" size="lg" icon="logOut" onClick={logout} className="mt-2 w-full">
           Sign out
-        </button>
+        </Button>
       </form>
     </div>
   );

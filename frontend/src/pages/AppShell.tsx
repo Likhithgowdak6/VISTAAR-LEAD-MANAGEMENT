@@ -1,60 +1,44 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import ChangePasswordDialog from '../components/ChangePasswordDialog';
+import AddLeadDialog from '../components/AddLeadDialog';
 import { useIsMobileViewport, useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useReminderAlarms } from '../hooks/useReminderAlarms';
 import { usePushRegistration } from '../hooks/usePushRegistration';
 import ChangePasswordGate from '../components/ChangePasswordGate';
 import { type AiResponseStatus, type EnquiryClass } from '../types/analytics';
-import AnalyticsPage from './AnalyticsPage';
-import AssistantPage from './AssistantPage';
 import ConversationList from '../components/ConversationList';
 import ConversationView from '../components/ConversationView';
-import EmptyState from '../components/EmptyState';
-import { InboxSidebar, type InboxFolder } from '../components/inbox/InboxSidebar';
-import { listAccounts } from '../api/endpoints';
-import { type WhatsAppAccount } from '../components/types';
 import ReminderDetailDialog from '../components/reminders/ReminderDetailDialog';
-import MobileSectionMenu, { type MobileNavItem } from '../components/MobileSectionMenu';
+import MobileSectionMenu from '../components/MobileSectionMenu';
 import MobileAppBar from '../components/mobile/MobileAppBar';
 import MobileBottomNav from '../components/mobile/MobileBottomNav';
 import { useAuth } from '../auth/AuthContext';
-import { getInitials } from '../lib/format';
 import { onDeepLinkOpened } from '../lib/capacitor-deep-link';
 import { clearDeepLinkTarget, readDeepLinkTarget } from '../lib/deep-link';
 import { readMetaConnectReturn } from '../lib/meta-connect';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { useFeatures } from '../lib/features';
-import AiKnowledgePage from './AiKnowledgePage';
-import CalendarPage from './CalendarPage';
-import LeadSourcesPage from './LeadSourcesPage';
-import BillingPage from './BillingPage';
-import SettingsPage from './SettingsPage';
-import StagesAndTagsPage from './StagesAndTagsPage';
-import TasksPage from './TasksPage';
-import TeamAndAccountsPage from './TeamAndAccountsPage';
 import LeadsPage from './LeadsPage';
 import LeadDetailPage from './LeadDetailPage';
-import ThemeToggle from '../components/ThemeToggle';
+import { WorkspaceChrome } from '../crm/workspace/WorkspaceChrome';
+import { EmptyState, Sheet } from '../crm/ui/primitives';
+import { useMediaQuery } from '../crm/ui/useMediaQuery';
+import { pathForView, viewForPath, workspaceDestinations, type WorkspaceView as AppView } from '../crm/workspace/navigation';
 import OfflineBanner from '../components/mobile/OfflineBanner';
+import Spinner from '../components/Spinner';
 
-type AppView =
-  | 'leads'
-  | 'inbox'
-  | 'assistant'
-  | 'calendar'
-  | 'tasks'
-  | 'analytics'
-  | 'team-and-accounts'
-  | 'accounts'
-  | 'team'
-  | 'stages-and-tags'
-  | 'stages'
-  | 'tags'
-  | 'ai-knowledge'
-  | 'lead-sources'
-  | 'billing'
-  | 'settings';
+const Overview = lazy(() => import('../crm/workspace/Overview').then(({ Overview }) => ({ default: Overview })));
+const AnalyticsPage = lazy(() => import('./AnalyticsPage'));
+const AssistantPage = lazy(() => import('./AssistantPage'));
+const AiKnowledgePage = lazy(() => import('./AiKnowledgePage'));
+const CalendarPage = lazy(() => import('./CalendarPage'));
+const LeadSourcesPage = lazy(() => import('./LeadSourcesPage'));
+const BillingPage = lazy(() => import('./BillingPage'));
+const SettingsPage = lazy(() => import('./SettingsPage'));
+const StagesAndTagsPage = lazy(() => import('./StagesAndTagsPage'));
+const TasksPage = lazy(() => import('./TasksPage'));
+const TeamAndAccountsPage = lazy(() => import('./TeamAndAccountsPage'));
 
 type AuthUser = {
   id: string;
@@ -78,32 +62,6 @@ type AuthValue = {
   authedRequest: <T>(makeRequest: (token: string | null) => Promise<T>) => Promise<T>;
   isAuthenticated: boolean;
 };
-
-type NavButtonProps = {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-};
-
-/**
- * Nav reads as a strip of labelled channels rather than a row of buttons: letterspaced caps, and
- * the active one lit by the key light from underneath. The underline is the indicator - a filled
- * pill would compete with the primary action.
- */
-const NavButton = ({ active, onClick, children }: NavButtonProps) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-current={active}
-    className={`relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-semibold tracking-[-0.01em] transition-all duration-200 active:scale-95 ${
-      active
-        ? 'glass-pill text-slate-900 dark:text-white'
-        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-    }`}
-  >
-    {children}
-  </button>
-);
 
 /**
  * One section screen: its bar, its scroll area, and room for the bottom nav.
@@ -138,7 +96,7 @@ const SectionScreen = ({
     <div
       className={`min-h-0 flex-1 overflow-y-auto animate-fade-in ${mobile ? 'm-nav-clearance m-has-appbar' : ''}`}
     >
-      {children}
+      <Suspense fallback={<Spinner label={`Loading ${title.toLowerCase()}…`} />}>{children}</Suspense>
     </div>
   </>
 );
@@ -182,9 +140,52 @@ const AppShell = () => {
 
     if (organization?.onboardingRequired) return 'settings';
 
+    if (readMetaConnectReturn()) return 'lead-sources';
+
+    // The address names a screen (a reload, a bookmark, a shared link): open that one.
+    const fromPath = typeof window === 'undefined' ? null : viewForPath(window.location.pathname);
+    if (fromPath) return fromPath;
+
     // Leads is the landing screen. The inbox is one tap away and entirely unchanged.
-    return readMetaConnectReturn() ? 'lead-sources' : 'leads';
+    return 'leads';
   });
+
+  /**
+   * THE ADDRESS FOLLOWS THE SCREEN, so a reload stays put and Back steps between screens.
+   *
+   * Only the path is owned here. The first sync REPLACES the entry and keeps the query, because
+   * a notification link, the Meta return and the Google Calendar return all arrive as query
+   * parameters that their own readers clear once handled. Later changes PUSH a clean path. Paths
+   * outside the workspace (/login, /pricing, /admin) are never written: viewForPath only knows
+   * workspace destinations.
+   */
+  const syncedPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.pushState) return;
+    const path = pathForView(view);
+    if (window.location.pathname === path) {
+      syncedPath.current = path;
+      return;
+    }
+    if (syncedPath.current === null) {
+      window.history.replaceState(window.history.state, '', path + window.location.search + window.location.hash);
+    } else {
+      window.history.pushState(null, '', path);
+    }
+    syncedPath.current = path;
+  }, [view]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = viewForPath(window.location.pathname);
+      if (next) {
+        syncedPath.current = window.location.pathname;
+        setView(next);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   /**
    * The lead whose profile is open, if any. Separate from `selectedId`, which is the open
@@ -192,6 +193,9 @@ const AppShell = () => {
    * Message on a profile hands over to the thread without closing anything behind it.
    */
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  /** Bumped when the open lead changes something its row shows, so the list refetches. */
+  const [leadsRefreshKey, setLeadsRefreshKey] = useState(0);
+  const wideLeadDock = useMediaQuery('(min-width: 1180px)');
   const [selectedId, setSelectedId] = useState<string | null>(
     () => deepLink?.conversationId ?? null,
   );
@@ -220,20 +224,8 @@ const AppShell = () => {
    */
   const [remindersRefreshKey, setRemindersRefreshKey] = useState(0);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [inboxFolder, setInboxFolder] = useState<InboxFolder>('all');
+  const [creatingLead, setCreatingLead] = useState(false);
   const [inboxChannel, setInboxChannel] = useState<'whatsapp' | 'instagram'>('whatsapp');
-  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
-  const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      authedRequest((token) => listAccounts({ token }))
-        .then((payload) => {
-          setAccounts((payload.data ?? []).filter((a) => a.status !== 'removed'));
-        })
-        .catch(() => {});
-    }
-  }, [isAuthenticated, authedRequest]);
   /** The More sheet. Owned here rather than inside the bar so the sheet outlives a tab change. */
   const [moreOpen, setMoreOpen] = useState(false);
   // Decides which chrome renders - the desktop masthead, or the phone's app bar plus bottom
@@ -516,6 +508,7 @@ const AppShell = () => {
   // deep links - the view switch falls through to the inbox because the flag is false.
   const can = useFeatures();
   const canReadAccounts = hasPermission(permissions, PERMISSIONS.ACCOUNTS_READ);
+  const canCreateLead = hasPermission(permissions, PERMISSIONS.MESSAGES_SEND);
   const canReadUsers = hasPermission(permissions, PERMISSIONS.USERS_READ);
   const canManageStages = hasPermission(permissions, PERMISSIONS.CRM_STAGE_MANAGE);
   const canManageTags = hasPermission(permissions, PERMISSIONS.CRM_TAGS_MANAGE);
@@ -597,25 +590,24 @@ const AppShell = () => {
     [],
   );
 
-  const navItems: MobileNavItem<AppView>[] = [
-    { view: 'leads', label: 'Leads' },
-    { view: 'inbox', label: 'Inbox' },
-    // No permission gate of its own: the assistant answers through the same permission-checked
-    // tools as the rest of the CRM, so anybody who can read a conversation can ask about the
-    // ones they can read. A separate gate here would be a second rule to keep in step.
-    { view: 'assistant', label: 'Assistant' },
-    { view: 'calendar', label: 'Calendar' },
-    ...(canManageTasks ? ([{ view: 'tasks', label: 'Tasks' }] as const) : []),
-    { view: 'analytics', label: 'Analytics' },
-    ...(canReadUsers || canReadAccounts
-      ? ([{ view: 'team-and-accounts', label: 'Team & Accounts' }] as const)
-      : []),
-    ...(canManageStages || canManageTags ? ([{ view: 'stages-and-tags', label: 'Stages & Tags' }] as const) : []),
-    ...(canManageLeadSources ? ([{ view: 'lead-sources', label: 'Lead sources' }] as const) : []),
-    ...(canManageAiKnowledge ? ([{ view: 'ai-knowledge', label: 'Knowledge' }] as const) : []),
-    ...(canReadInvoices ? ([{ view: 'billing', label: 'Billing' }] as const) : []),
-    ...(canManageSettings ? ([{ view: 'settings', label: 'Settings' }] as const) : []),
-  ];
+  const visibility: Partial<Record<AppView, boolean>> = {
+    tasks: canManageTasks,
+    'team-and-accounts': canReadUsers || canReadAccounts,
+    'stages-and-tags': canManageStages || canManageTags,
+    'lead-sources': canManageLeadSources,
+    'ai-knowledge': canManageAiKnowledge,
+    billing: canReadInvoices,
+    settings: canManageSettings,
+  };
+  const navItems = workspaceDestinations.filter(({ view: destination }) => visibility[destination] !== false);
+  const startLead = canCreateLead ? () => setCreatingLead(true) : undefined;
+  const closeLead = () => setSelectedLeadId(null);
+  const leadDetails = selectedLeadId ? (
+    <LeadDetailPage key={selectedLeadId} conversationId={selectedLeadId}
+      onMessage={openLeadConversation} onBack={closeLead}
+      onChanged={() => setLeadsRefreshKey((key) => key + 1)}
+      onDeleted={() => { closeLead(); setLeadsRefreshKey((key) => key + 1); }} />
+  ) : null;
 
   // A temporary password must be replaced before anything else is reachable. The backend
   // enforces this too, so this is UX rather than the security boundary.
@@ -624,146 +616,59 @@ const AppShell = () => {
   }
 
   return (
-    // `app-shell` swaps 100vh for 100dvh below lg only; see index.css on why the composer
-    // ended up under the browser chrome without it.
-    <div className="app-shell flex h-screen flex-col bg-transparent text-slate-900 dark:text-slate-100 antialiased">
+    <div className="crm app-shell flex h-dvh flex-col text-fg antialiased">
+      <WorkspaceChrome
+        view={view}
+        mobile={isMobileViewport}
+        destinations={navItems}
+        workspaceName={organization?.name}
+        userName={user?.name}
+        canReadConversations={isAuthenticated}
+        onNavigate={setView}
+        onOpenLead={(id) => { setSelectedLeadId(id); setView('leads'); }}
+        onCreateLead={startLead}
+        onChangePassword={() => setChangingPassword(true)}
+        onSignOut={handleSignOut}
+      >
       <OfflineBanner />
-      {/* THE MASTHEAD IS DESKTOP-ONLY NOW.
-          It needs ~790px for nine letterspaced labels plus the account controls. On a phone
-          navigation has moved to the bottom bar, where the thumb is, and each screen carries
-          its own MobileAppBar - so rendering this at all below `lg` would be a second,
-          competing set of navigation at the far end of the screen from the hand holding it.
-          From `lg` it is exactly what it always was.
-
-          CHOSEN IN JS, NOT HIDDEN BY CSS. Rendering both and letting `lg:hidden` pick put two
-          buttons called "Inbox" in the accessibility tree and broke two existing tests: jsdom
-          applies no stylesheet media queries, so `findByRole('button', { name: 'Inbox' })`
-          matched both and threw. `useIsMobileViewport` reports desktop wherever `matchMedia`
-          is absent, so every existing test sees the markup it always saw. */}
-      {!isMobileViewport ? (
-        <header className="glass relative z-20 mx-3 mt-[calc(0.75rem+env(safe-area-inset-top))] mb-3 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[1.75rem] px-3 py-2 sm:mx-4">
-          <div className="order-1 flex shrink-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[0.6rem] bg-blue-600 text-white shadow-sm shadow-blue-500/30">
-              <span className="text-[15px] font-bold tracking-tight">V</span>
-            </div>
-            <span className="wordmark text-[17px] font-semibold text-slate-900">Vistaar</span>
-          </div>
-          {organization?.name ? (
-            <span className="order-1 hidden shrink-0 items-center rounded-full bg-[#7676801f] px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-[#76768033] dark:text-slate-300 xl:inline-flex">
-              {organization.name}
-            </span>
-          ) : null}
-          <>
-            <nav
-              aria-label="Sections"
-              className="no-scrollbar order-3 flex w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-[#7676801f] p-1 dark:bg-[#76768033] lg:order-2 lg:mx-auto lg:w-auto lg:flex-initial"
-            >
-              <NavButton active={view === 'analytics'} onClick={() => setView('analytics')}>
-                Analytics
-              </NavButton>
-              <NavButton active={view === 'leads'} onClick={() => setView('leads')}>
-                Leads
-              </NavButton>
-              <NavButton active={view === 'inbox'} onClick={() => setView('inbox')}>
-                Inbox
-              </NavButton>
-              <NavButton active={view === 'assistant'} onClick={() => setView('assistant')}>
-                Assistant
-              </NavButton>
-              <NavButton active={view === 'calendar'} onClick={() => setView('calendar')}>
-                Calendar
-              </NavButton>
-              {canManageTasks ? (
-                <NavButton active={view === 'tasks'} onClick={() => setView('tasks')}>
-                  Tasks
-                </NavButton>
-              ) : null}
-              {canReadUsers || canReadAccounts ? (
-                <NavButton
-                  active={
-                    view === 'team-and-accounts' || view === 'team' || view === 'accounts'
-                  }
-                  onClick={() => setView('team-and-accounts')}
-                >
-                  Team &amp; Accounts
-                </NavButton>
-              ) : null}
-              {canManageStages || canManageTags ? (
-                <NavButton
-                  active={view === 'stages-and-tags' || view === 'stages' || view === 'tags'}
-                  onClick={() => setView('stages-and-tags')}
-                >
-                  Stages &amp; Tags
-                </NavButton>
-              ) : null}
-              {canManageLeadSources ? (
-                <NavButton active={view === 'lead-sources'} onClick={() => setView('lead-sources')}>
-                  Lead sources
-                </NavButton>
-              ) : null}
-              {canManageAiKnowledge ? (
-                <NavButton active={view === 'ai-knowledge'} onClick={() => setView('ai-knowledge')}>
-                  Knowledge
-                </NavButton>
-              ) : null}
-              {canReadInvoices ? (
-                <NavButton active={view === 'billing'} onClick={() => setView('billing')}>
-                  Billing
-                </NavButton>
-              ) : null}
-              {canManageSettings ? (
-                <NavButton active={view === 'settings'} onClick={() => setView('settings')}>
-                  Settings
-                </NavButton>
-              ) : null}
-            </nav>
-            <div className="order-2 ml-auto flex shrink-0 items-center gap-2.5 lg:order-3">
-              <ThemeToggle />
-              <div className="flex items-center gap-2 pl-1">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[11px] font-semibold text-white shadow-xs">
-                  {getInitials(user?.name)}
-                </span>
-                <span className="hidden text-[13px] font-medium text-slate-700 md:inline">{user?.name}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setChangingPassword(true)}
-                className="rounded-full px-3 py-1.5 text-[13px] font-medium text-blue-600 transition hover:bg-[#7676801f] active:scale-95 dark:text-blue-400"
-              >
-                Password
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="rounded-full px-3 py-1.5 text-[13px] font-medium text-red-500 transition hover:bg-red-500/10 active:scale-95 dark:text-red-400"
-              >
-                Sign out
-              </button>
-            </div>
-          </>
-        </header>
-      ) : null}
 
       {changingPassword ? (
         <ChangePasswordDialog onClose={() => setChangingPassword(false)} />
       ) : null}
+      {creatingLead && canCreateLead ? (
+        <AddLeadDialog onClose={() => setCreatingLead(false)} onCreated={(id) => {
+          setCreatingLead(false);
+          setSelectedLeadId(id);
+          setView('leads');
+        }} />
+      ) : null}
 
-      {view === 'leads' ? (
-        /* The list stays mounted under the profile? NO - and deliberately not. Unlike the
-           inbox, where the list and thread sit side by side from `lg`, a lead profile replaces
-           the list at every width: it is a page about one record, not a detail pane. Remounting
-           the list on back costs one request and keeps this branch honest about what is on
-           screen. */
-        selectedLeadId ? (
-          <LeadDetailPage
-            conversationId={selectedLeadId}
-            onMessage={openLeadConversation}
-            onBack={() => setSelectedLeadId(null)}
-          />
-        ) : (
-          <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Leads" isTab>
-            <LeadsPage onOpenLead={setSelectedLeadId} />
-          </SectionScreen>
+      {view === 'overview' ? (
+        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Home">
+          <Overview name={user?.name} showReminders={canManageTasks} onNavigate={setView} onOpenConversation={openConversation} />
+        </SectionScreen>
+      ) : view === 'leads' ? (
+        isMobileViewport && leadDetails ? leadDetails : (
+          <>
+            <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Leads" isTab>
+              {/* On a wide screen the lead docks beside the list, which stays usable; narrower
+                  screens slide it over the list as a sheet. */}
+              <div className="flex h-full min-h-0">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <LeadsPage onOpenLead={setSelectedLeadId} onCreateLead={startLead}
+                    activeLeadId={selectedLeadId} refreshKey={leadsRefreshKey} />
+                </div>
+                {leadDetails && wideLeadDock ? (
+                  <aside aria-label="Lead details" className="crm anim-sheet-right flex w-[440px] shrink-0 flex-col border-l border-line bg-surface">
+                    {leadDetails}
+                  </aside>
+                ) : null}
+              </div>
+            </SectionScreen>
+            {leadDetails && !wideLeadDock ? (
+              <Sheet open onClose={closeLead} label="Lead details" width={480}>{leadDetails}</Sheet>
+            ) : null}
+          </>
         )
       ) : view === 'assistant' ? (
         <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Assistant" isTab>
@@ -778,7 +683,7 @@ const AppShell = () => {
         // `team` and `accounts` are kept as entry points so existing links and anything that
         // still calls setView('accounts') land on the right tab instead of falling through to
         // the default view.
-        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Team & Accounts">
+        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Team & accounts">
           <TeamAndAccountsPage defaultTab={view === 'accounts' ? 'accounts' : 'team'} />
         </SectionScreen>
       ) : view === 'calendar' ? (
@@ -786,7 +691,7 @@ const AppShell = () => {
           <CalendarPage />
         </SectionScreen>
       ) : (view === 'stages-and-tags' || view === 'stages' || view === 'tags') && (canManageStages || canManageTags) ? (
-        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Stages & Tags">
+        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Stages & tags">
           <StagesAndTagsPage defaultTab={view === 'tags' ? 'tags' : 'stages'} />
         </SectionScreen>
       ) : view === 'ai-knowledge' && canManageAiKnowledge ? (
@@ -798,7 +703,7 @@ const AppShell = () => {
           <LeadSourcesPage />
         </SectionScreen>
       ) : view === 'analytics' ? (
-        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Dashboard" isTab>
+        <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Analytics" isTab>
           <AnalyticsPage onOpenConversation={openConversation} onDrillDown={openInboxWithFilters} />
         </SectionScreen>
       ) : view === 'billing' && canReadInvoices ? (
@@ -810,24 +715,10 @@ const AppShell = () => {
           <SettingsPage onNavigate={setView} />
         </SectionScreen>
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden bg-transparent animate-fade-in lg:gap-3 lg:px-4 lg:pb-4">
-          {!isMobileViewport ? (
-            <InboxSidebar
-              activeFolder={inboxFolder}
-              onSelectFolder={(folder) => {
-                setInboxFolder(folder);
-                if (folder === 'needs_attention') {
-                  setDrillDown({ seq: Date.now(), filters: { needsAttention: true } });
-                } else if (folder === 'all') {
-                  setDrillDown({ seq: Date.now(), filters: {} });
-                }
-              }}
-              channels={(canUseInstagram ? inboxChannel : 'whatsapp') === 'whatsapp' ? accounts.map((a) => ({ id: a.id, name: a.name, status: a.status })) : []}
-              selectedChannelId={selectedChannelId}
-              onSelectChannel={setSelectedChannelId}
-              className="hidden lg:flex"
-            />
-          ) : null}
+        <div className="crm-inbox-frame flex min-h-0 flex-1 overflow-hidden bg-transparent animate-fade-in">
+          {/* The old folder column is gone: only "All" and "Needs attention" in it did anything,
+              and both are the list's own filters. "Assigned to me", "Unassigned", "Starred",
+              "Scheduled", "Collaborations" and the number picker set state nothing read. */}
           {/* Below lg the inbox is a drill-down, not three columns: list, then thread, then
               details. Side by side it gave the thread 18px at laptop widths. From lg the list
               becomes a fixed rail and both panes are visible at once again.
@@ -836,7 +727,7 @@ const AppShell = () => {
               the list is hidden and the thread owns the bottom of the screen, where the
               composer - not the nav bar - sits. */}
           <div
-            className={`flex flex-col min-h-0 w-full lg:block lg:w-[22rem] lg:shrink-0 xl:w-[24rem] bg-white dark:bg-slate-900 lg:overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-black/5 lg:shadow-[0_6px_24px_-10px_rgba(0,0,0,0.12)] dark:lg:border-white/10 ${
+            className={`crm-inbox-list flex flex-col min-h-0 w-full lg:block lg:shrink-0 bg-surface lg:overflow-hidden ${
               selectedId ? 'hidden' : 'block'
             } ${isMobileViewport && !selectedId ? 'm-nav-clearance' : ''}`}
           >
@@ -902,10 +793,11 @@ const AppShell = () => {
           ) : (
             /* Hidden on small: with no thread open the list already fills the screen, and an
                empty "select a conversation" panel below it would just be dead space. */
-            <div className="hidden flex-1 lg:flex flex-col items-center justify-center rounded-[1.5rem] bg-white/50 p-8 animate-fade-in">
+            <div className="crm crm-inbox-placeholder hidden flex-1 flex-col items-center justify-center bg-canvas p-8 lg:flex">
               <EmptyState
+                icon="message"
                 title="Select a conversation"
-                description="Choose a conversation from the list to view its thread."
+                body="Pick a lead on the left to read the thread, reply, or hand it back to the AI."
               />
             </div>
           )}
@@ -974,6 +866,7 @@ const AppShell = () => {
           onSignOut={handleSignOut}
         />
       ) : null}
+      </WorkspaceChrome>
     </div>
   );
 };

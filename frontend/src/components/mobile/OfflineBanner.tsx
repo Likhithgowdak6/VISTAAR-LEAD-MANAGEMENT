@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hapticNotification } from '../../lib/haptics';
+import { Icon } from '../../crm/ui/icons';
 
 export const OfflineBanner = () => {
   const [online, setOnline] = useState(() =>
@@ -41,18 +42,14 @@ export const OfflineBanner = () => {
     <div
       role="alert"
       aria-live="polite"
-      className={`fixed top-2.5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-md transition-all duration-300 ${
-        justRestored
-          ? 'bg-emerald-500/90 text-white shadow-emerald-500/20'
-          : 'bg-rose-500/90 text-white shadow-rose-500/20'
-      }`}
+      className="crm fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-surface-raised py-1.5 pl-2.5 pr-3.5 text-meta font-medium text-fg shadow-[var(--shadow-2)]"
     >
-      <span
-        className={`h-2 w-2 rounded-full ${
-          justRestored ? 'bg-white' : 'animate-ping bg-white'
-        }`}
-      />
-      <span>
+      {justRestored ? (
+        <Icon name="checkCircle" size={16} className="shrink-0 text-positive" />
+      ) : (
+        <Icon name="alertCircle" size={16} className="shrink-0 text-negative" />
+      )}
+      <span className="min-w-0 truncate">
         {justRestored ? 'Connection restored' : 'Offline — waiting for connection…'}
       </span>
     </div>
