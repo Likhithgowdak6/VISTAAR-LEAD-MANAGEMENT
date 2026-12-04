@@ -27,6 +27,7 @@ from app import db
 from app.config import settings
 from app.encryption import LEAD_SUBMISSION_PAYLOAD, decrypt_json
 from app.errors import install_error_handlers
+from app.platform_admin import seed_plans
 from app.request_context import RequestContextMiddleware
 from app.routers import landing_inquiries, platform_operations, public_plans, saas, website_enquiries
 from tests.test_platform_admin import register
@@ -330,3 +331,20 @@ def test_public_plans_show_the_admins_edits_and_nothing_internal(client, databas
                    "features": ["leads", "whatsapp", "instagram"],
                    "limits": {"users": 12, "whatsappAccounts": 3, "aiRequests": 6000},
                    "prices": {"monthlyPaise": 809900, "yearlyPaise": None}, "implementationPaise": 1999900}
+
+
+def test_seed_prices_backfill_only_untouched_unpriced_plans(client, database):
+    run(database.saas_plans.insert_many([
+        {"key": "basic", "name": "Basic", "revision": 0,
+         "prices": {"monthlyPaise": None, "yearlyPaise": None}},
+        {"key": "mid", "name": "Custom", "revision": 2,
+         "prices": {"monthlyPaise": 799900, "yearlyPaise": None}},
+    ]))
+    run(seed_plans(database))
+    run(seed_plans(database))
+    basic = run(database.saas_plans.find_one({"key": "basic"}))
+    assert basic["prices"]["monthlyPaise"] == 499900 and basic["revision"] == 1
+    mid = run(database.saas_plans.find_one({"key": "mid"}))
+    assert mid["prices"]["monthlyPaise"] == 799900 and mid["revision"] == 2
+    public = client.get("/api/v1/public/plans").json()["data"]["plans"]
+    assert next(plan for plan in public if plan["key"] == "mid")["prices"]["monthlyPaise"] is None
