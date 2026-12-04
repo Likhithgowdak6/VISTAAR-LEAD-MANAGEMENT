@@ -29,6 +29,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app import db
+from app.subscription_pricing import SUBSCRIPTION_PRICING
 from app.features import (
     CORE_FEATURES,
     FEATURE_KEYS,
@@ -519,6 +520,17 @@ async def workspace_override_impact(database, org: dict, plan: dict | None, prop
 # Plan editing
 # --------------------------------------------------------------------------------------------
 
+def _validate_subscription_prices(key: str, current: dict, proposed: dict) -> None:
+    existing = current.get("prices") or {}
+    pricing = SUBSCRIPTION_PRICING[key]
+    for period, label in (("monthlyPaise", "Monthly"), ("yearlyPaise", "Yearly")):
+        price = (proposed.get("prices") or {}).get(period)
+        minimum = pricing.minimum_price(period)
+        if price and price != existing.get(period) and price < minimum:
+            raise error(422, "PLAN_MARGIN_TOO_LOW",
+                        f"{label} price must be at least ₹{minimum // 100:,} for a 50% estimated gross margin.")
+
+
 async def plan_impact(database, key: str, proposed: dict, now: datetime) -> dict:
     """
     Which workspaces gain or lose each feature if this plan is saved, and which keep their
@@ -527,6 +539,7 @@ async def plan_impact(database, key: str, proposed: dict, now: datetime) -> dict
     """
     plans = await plans_by_key(database)
     current = plans[key]
+    _validate_subscription_prices(key, current, proposed)
     candidate = {**current, **proposed}
     orgs = await database.organizations.find({"saasPlan": key}, ORG_FIELDS).to_list(length=None)
     rows = {r["id"]: r for r in await workspace_rows(database, now, {"saasPlan": key})} if orgs else {}
@@ -582,6 +595,7 @@ async def save_plan_definition(database, key: str, proposed: dict, expected_revi
             current = await database[PLANS].find_one({"key": key}, session=session)
         if current.get("revision", 0) != expected_revision:
             raise error(409, "PLAN_CHANGED", "Someone else changed this plan. Reload to see the latest version.")
+        _validate_subscription_prices(key, current, proposed)
         updated = await database[PLANS].find_one_and_update(
             {"_id": current["_id"], "revision": expected_revision},
             {"$set": {**proposed, "updatedAt": now, "updatedBy": actor.user_id}, "$inc": {"revision": 1}},
