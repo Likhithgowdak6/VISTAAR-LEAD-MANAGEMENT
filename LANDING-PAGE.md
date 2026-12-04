@@ -75,6 +75,11 @@ The default subscription catalog uses the business blueprint's estimated direct 
 | Mid | ₹9,999 | ₹1,07,999 | ₹19,999 | ₹4,000 |
 | Max | ₹19,999 | ₹2,15,999 | ₹39,999 | ₹7,500 |
 
+All amounts are before GST. The subscription price floor is twice the estimated direct cost for
+the billing period, which targets a 50% gross margin before shared overhead. The one-time
+implementation fees are quoted separately. Actual support, hosting, provider fees and sales
+commissions can change the realized margin. The estimates live in `crm-api/app/subscription_pricing.py`.
+
 The builder and plan finder compare requirements with plan limits and feature dependencies.
 When no published plan fits, they offer a custom enquiry. Enquiries send the selected plan
 and requirements so the team can quote from its current pricing.
