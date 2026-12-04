@@ -80,6 +80,10 @@ the billing period, which targets a 50% gross margin before shared overhead. The
 implementation fees are quoted separately. Actual support, hosting, provider fees and sales
 commissions can change the realized margin. The estimates live in `crm-api/app/subscription_pricing.py`.
 
+On first startup with these prices, unedited catalog rows with both prices unset receive the new
+defaults. Edited catalog rows and recorded subscription terms are retained. Existing catalog
+prices below the floor are shown as contact-for-pricing until updated in Admin → Plans.
+
 The builder and plan finder compare requirements with plan limits and feature dependencies.
 When no published plan fits, they offer a custom enquiry. Enquiries send the selected plan
 and requirements so the team can quote from its current pricing.
