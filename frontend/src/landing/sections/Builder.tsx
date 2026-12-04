@@ -115,10 +115,13 @@ export default function Builder() {
         {catalog.status === 'loading' ? (
           <span className="mt-2 block h-6 w-28 animate-pulse rounded-lg" style={{ background: 'var(--paper-2)' }} />
         ) : price?.kind === 'priced' ? (
-          <p className="mt-1 flex items-baseline gap-1">
-            <Counter value={price.perMonthPaise} format={(n) => rupees(Math.round(n))} className="text-xl font-semibold" />
-            <span className="text-sm" style={{ color: 'var(--paper-ink-2)' }}>/month{billing === 'yearly' ? ` · ${rupees(price.totalPaise)} a year` : ''}</span>
-          </p>
+          <>
+            <p className="mt-1 flex items-baseline gap-1">
+              <Counter value={price.perMonthPaise} format={(n) => rupees(Math.round(n))} className="text-xl font-semibold" />
+              <span className="text-sm" style={{ color: 'var(--paper-ink-2)' }}>/month{billing === 'yearly' ? ` · ${rupees(price.totalPaise)} a year` : ''}</span>
+            </p>
+            {plan?.implementationPaise ? <p className="text-sm">{rupees(plan.implementationPaise)} one-time implementation</p> : null}
+          </>
         ) : (
           <p className="mt-1 text-sm font-semibold">Contact us for pricing</p>
         )}
