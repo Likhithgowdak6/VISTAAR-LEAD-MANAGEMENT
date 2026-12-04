@@ -267,6 +267,6 @@ export function requirementsSummary(needs: Requirements, recommendation: Recomme
 }
 
 export const PRICING_FINE_PRINT =
-  'Prices are confirmed when your workspace is set up. Fees Meta charges for the official WhatsApp Cloud API are separate.';
+  'Prices exclude GST and are confirmed during setup. Meta messaging fees are separate.';
 
 export type { PlanKey };
