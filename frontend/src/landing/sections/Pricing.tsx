@@ -84,6 +84,9 @@ function PlanCard({ plan, previous, index, featured }: { plan: PublicPlan; previ
                 ? `${rupees(price.totalPaise)} billed yearly${price.savingsPaise ? ` · you save ${rupees(price.savingsPaise)}` : ''}`
                 : plan.prices.yearlyPaise !== null ? `or ${rupees(plan.prices.yearlyPaise)} a year` : 'Billed monthly'}
             </p>
+            {plan.implementationPaise ? (
+              <p className={cx('mt-1 text-xs', muted)} style={mutedStyle}>{rupees(plan.implementationPaise)} one-time implementation</p>
+            ) : null}
           </>
         ) : (
           <>
