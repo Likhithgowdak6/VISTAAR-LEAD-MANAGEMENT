@@ -108,7 +108,7 @@ async def ensure_platform_indexes(database: Any = None) -> None:
 
 
 async def seed_plans(database: Any = None) -> None:
-    """Insert-only. An edited plan is never reset to the catalog default by a restart."""
+    """Insert new plans and publish prices for untouched legacy seed rows."""
     database = database if database is not None else db.get_database()
     now = db.utc_now()
     for plan in default_plan_documents():
@@ -117,6 +117,10 @@ async def seed_plans(database: Any = None) -> None:
                 {"key": plan["key"]}, {"$setOnInsert": {**plan, "createdAt": now, "updatedAt": now}}, upsert=True)
         except DuplicateKeyError:
             pass
+        await database[PLANS].update_one(
+            {"key": plan["key"], "revision": 0, "prices.monthlyPaise": None, "prices.yearlyPaise": None},
+            {"$set": {"prices": plan["prices"], "updatedAt": now}, "$inc": {"revision": 1}},
+        )
 
 
 def oid(value: Any) -> ObjectId:
