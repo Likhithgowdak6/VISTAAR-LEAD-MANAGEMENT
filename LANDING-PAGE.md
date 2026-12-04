@@ -67,6 +67,14 @@ The routing is in `frontend/src/App.tsx` (`isLandingPath`, `isPricingPath`, `HOM
 The site reads Basic, Mid and Max from the public plans endpoint at /api/v1/public/plans.
 It uses the public names, feature flags, limits and monthly or yearly prices set in Admin → Plans.
 Prices are stored as integer paise. A missing price displays “Contact us for pricing”.
+The default subscription catalog uses the business blueprint's estimated direct costs per workspace.
+
+| Plan | Monthly | Yearly prepaid | One-time implementation | Estimated direct monthly cost |
+| --- | ---: | ---: | ---: | ---: |
+| Basic | ₹4,999 | ₹56,999 | ₹9,999 | ₹2,300 |
+| Mid | ₹9,999 | ₹1,07,999 | ₹19,999 | ₹4,000 |
+| Max | ₹19,999 | ₹2,15,999 | ₹39,999 | ₹7,500 |
+
 The builder and plan finder compare requirements with plan limits and feature dependencies.
 When no published plan fits, they offer a custom enquiry. Enquiries send the selected plan
 and requirements so the team can quote from its current pricing.
