@@ -301,13 +301,18 @@ def test_a_workspace_owner_cannot_read_website_enquiries(client, operator):
 # The public plans
 # ----------------------------------------------------------------------------------------------
 
-def test_public_plans_default_to_the_catalog_with_no_prices(client):
+def test_public_plans_default_to_the_subscription_prices(client):
     response = client.get("/api/v1/public/plans")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "public, max-age=300"
     data = response.json()["data"]
     assert [p["name"] for p in data["plans"]] == ["Basic", "Mid", "Max"]
-    assert all(p["prices"] == {"monthlyPaise": None, "yearlyPaise": None} for p in data["plans"])
+    assert [p["prices"] for p in data["plans"]] == [
+        {"monthlyPaise": 499900, "yearlyPaise": 5699900},
+        {"monthlyPaise": 999900, "yearlyPaise": 10799900},
+        {"monthlyPaise": 1999900, "yearlyPaise": 21599900},
+    ]
+    assert [p["implementationPaise"] for p in data["plans"]] == [999900, 1999900, 3999900]
     basic = data["plans"][0]
     assert basic["limits"] == {"users": 5, "whatsappAccounts": 1, "aiRequests": 1000}
     assert "website_enquiries" not in basic["features"] and "leads" in basic["features"]

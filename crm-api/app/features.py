@@ -35,6 +35,7 @@ from typing import Any, Iterable
 from bson import ObjectId
 
 from app import db
+from app.subscription_pricing import SUBSCRIPTION_PRICING
 
 _CATALOG_PATH = Path(__file__).with_name("feature_catalog.json")
 CATALOG: dict[str, Any] = json.loads(_CATALOG_PATH.read_text(encoding="utf-8"))
@@ -76,7 +77,7 @@ REASON_LABELS = {
 
 
 def default_plan_documents() -> list[dict[str, Any]]:
-    """The editable plan rows seeded on first use. Prices start empty: setting them is the owner's job."""
+    """The editable plan rows seeded on first use."""
     return [
         {
             "key": plan["key"],
@@ -85,7 +86,8 @@ def default_plan_documents() -> list[dict[str, Any]]:
             "order": plan["order"],
             "features": list(plan["features"]),
             "limits": dict(plan["limits"]),
-            "prices": {"monthlyPaise": None, "yearlyPaise": None},
+            "prices": {"monthlyPaise": SUBSCRIPTION_PRICING[plan["key"]].monthly_paise,
+                       "yearlyPaise": SUBSCRIPTION_PRICING[plan["key"]].yearly_paise},
             "revision": 0,
         }
         for plan in DEFAULT_PLANS
