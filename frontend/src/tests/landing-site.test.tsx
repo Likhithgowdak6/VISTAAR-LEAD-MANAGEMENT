@@ -9,7 +9,7 @@ import { ApiError } from '../api/client';
 import { navigation } from '../landing/access';
 import * as landingApi from '../landing/api';
 import { DEFAULT_REQUIREMENTS } from '../landing/pricing/engine';
-import { DEFAULT_CATALOG } from '../landing/pricing/plans';
+import { DEFAULT_CATALOG, parseCatalog } from '../landing/pricing/plans';
 import GetStarted from '../landing/GetStarted';
 import Builder from '../landing/sections/Builder';
 import Contact from '../landing/sections/Contact';
@@ -34,6 +34,17 @@ afterEach(() => {
 const toggle = (name: string) => fireEvent.click(screen.getByRole('switch', { name: new RegExp('^' + name) }));
 
 describe('plan builder', () => {
+  it('shows the one-time implementation fee alongside the subscription price', () => {
+    const catalog = parseCatalog({ ...DEFAULT_CATALOG, plans: DEFAULT_CATALOG.plans.map((plan) =>
+      plan.key === 'basic' ? { ...plan, prices: { monthlyPaise: 499900, yearlyPaise: 5699900 },
+        implementationPaise: 999900 } : plan),
+    });
+    expect(catalog).not.toBeNull();
+    act(() => landingStore.setCatalog(catalog!));
+    render(<Builder />);
+    expect(screen.getAllByText(/₹9,999 one-time implementation/).length).toBeGreaterThan(0);
+  });
+
   it('recommends the smallest eligible plan and saves needs across a reload', () => {
     act(() => landingStore.setCatalog({ ...DEFAULT_CATALOG, status: 'fallback' }));
     render(<Builder />);
