@@ -336,6 +336,19 @@ def test_plan_impact_preview_matches_the_saved_result(client, database, operator
     assert stale.status_code == 409
 
 
+def test_plan_pricing_cannot_undercut_the_monthly_or_annual_margin(client, operator):
+    plan = client.get("/api/v1/platform/plans", headers=operator.headers).json()["data"]["plans"][0]
+    proposal = {k: plan[k] for k in ("name", "tagline", "limits", "features")}
+    proposal["expectedRevision"] = plan["revision"]
+    path = "/api/v1/platform/plans/basic"
+    for prices in ({"monthlyPaise": 459999}, {"yearlyPaise": 5519999}):
+        proposal["prices"] = prices
+        assert client.post(path + "/preview", headers=operator.headers, json=proposal).status_code == 422
+        assert client.put(path, headers=operator.headers, json=proposal).status_code == 422
+    proposal["prices"] = {"monthlyPaise": 460000, "yearlyPaise": 5520000}
+    assert client.put(path, headers=operator.headers, json=proposal).status_code == 200
+
+
 # ----------------------------------------------------------------------------------------------
 # Directories, overrides and data hygiene
 # ----------------------------------------------------------------------------------------------
