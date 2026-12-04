@@ -318,10 +318,10 @@ def test_public_plans_show_the_admins_edits_and_nothing_internal(client, databas
     run(database.saas_plans.insert_one({
         "key": "mid", "name": "Mid", "tagline": "Edited", "order": 2, "features": ["leads", "whatsapp", "instagram"],
         "limits": {"users": 12, "whatsappAccounts": 3, "aiRequests": 6000},
-        "prices": {"monthlyPaise": 599900, "yearlyPaise": 0}, "revision": 7, "updatedBy": "ops",
+        "prices": {"monthlyPaise": 809900, "yearlyPaise": 0}, "revision": 7, "updatedBy": "ops",
         "workspaces": 41, "overrides": {"x": 1}}))
     mid = client.get("/api/v1/public/plans").json()["data"]["plans"][1]
     assert mid == {"key": "mid", "name": "Mid", "tagline": "Edited", "order": 2,
                    "features": ["leads", "whatsapp", "instagram"],
                    "limits": {"users": 12, "whatsappAccounts": 3, "aiRequests": 6000},
-                   "prices": {"monthlyPaise": 599900, "yearlyPaise": None}}  # a zero price is not published
+                   "prices": {"monthlyPaise": 809900, "yearlyPaise": None}, "implementationPaise": 1999900}

@@ -10,8 +10,7 @@ PUBLIC FIELDS ONLY: name, tagline, order, included features, the three limits an
 Revisions, editors, timestamps, workspace counts, workspace overrides and anything else about who
 is on which plan stay behind the operator-only admin API.
 
-A PRICE IS PUBLISHED ONLY WHEN THE OWNER HAS SET ONE. A missing (or zero) price is returned as
-null, and the website shows "Contact us for pricing" for it.
+The website shows "Contact us for pricing" when a price is missing or below the configured margin floor.
 """
 
 from typing import Any
@@ -19,18 +18,20 @@ from typing import Any
 from fastapi import APIRouter, Response
 
 from app.features import FEATURES, FEATURE_KEYS, load_plans
+from app.subscription_pricing import SUBSCRIPTION_PRICING
 
 router = APIRouter()
 
 LIMIT_KEYS = ("users", "whatsappAccounts", "aiRequests")
 
 
-def _price(value: Any) -> int | None:
-    return value if type(value) is int and value > 0 else None
+def _price(value: Any, minimum: int) -> int | None:
+    return value if type(value) is int and value >= minimum else None
 
 
 def public_plan(plan: dict) -> dict:
     prices = plan.get("prices") or {}
+    pricing = SUBSCRIPTION_PRICING[plan["key"]]
     limits = plan.get("limits") or {}
     included = set(plan.get("features") or ())
     return {
@@ -40,7 +41,9 @@ def public_plan(plan: dict) -> dict:
         "order": int(plan.get("order") or 0),
         "features": [key for key in FEATURE_KEYS if key in included],
         "limits": {key: limits.get(key) if type(limits.get(key)) is int else None for key in LIMIT_KEYS},
-        "prices": {"monthlyPaise": _price(prices.get("monthlyPaise")), "yearlyPaise": _price(prices.get("yearlyPaise"))},
+        "prices": {period: _price(prices.get(period), pricing.minimum_price(period))
+                   for period in ("monthlyPaise", "yearlyPaise")},
+        "implementationPaise": pricing.implementation_paise,
     }
 
 
