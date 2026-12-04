@@ -8,7 +8,7 @@
  *
  * Until the request answers - or if it fails - the site shows the catalog defaults that ship with
  * the app (lib/featureCatalog.ts, kept identical to the server's copy by a test) with no prices, so
- * every plan reads "Contact us for pricing". A price is only ever shown when the owner has set one.
+ * every plan reads "Contact us for pricing" until the API confirms the current price.
  */
 import { apiFetch } from '../../api/client';
 import { FEATURE_CATALOG } from '../../lib/featureCatalog';
@@ -36,6 +36,7 @@ export interface PublicPlan {
   limits: Record<LimitKey, number | null>;
   /** Integer paise. null: no approved price - shown as "Contact us for pricing". */
   prices: { monthlyPaise: number | null; yearlyPaise: number | null };
+  implementationPaise?: number | null;
 }
 
 export interface PlanCatalog {
@@ -86,6 +87,7 @@ export function parseCatalog(raw: unknown): PlanCatalog | null {
       features: Array.isArray(p.features) ? p.features.filter((k): k is string => typeof k === 'string' && known.has(k)) : [],
       limits: { users: count(p.limits?.users), whatsappAccounts: count(p.limits?.whatsappAccounts), aiRequests: count(p.limits?.aiRequests) },
       prices: { monthlyPaise: paise(p.prices?.monthlyPaise), yearlyPaise: paise(p.prices?.yearlyPaise) },
+      implementationPaise: paise(p.implementationPaise),
     }];
   });
   if (!plans.length || !features.length) return null;
