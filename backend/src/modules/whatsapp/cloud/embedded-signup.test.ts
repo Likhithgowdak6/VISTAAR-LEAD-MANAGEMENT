@@ -116,16 +116,28 @@ describe('Meta server-to-server onboarding', () => {
     }
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/platform-secret|sensitive-code|business-token/);
   });
-  it('records only numeric Graph details and a fixed reason for support', async () => {
+  it('records Graph error codes, an allowlisted reason and the Meta trace header for support', async () => {
     const fetchFn = vi.fn(async () => Response.json({ error: {
-      code: 100, error_subcode: 36008, message: `redirect_uri is invalid: ${token}`,
-    } }, { status: 400 }));
+      code: 100, error_subcode: 36008, message: `redirect_uri is invalid: ${token}`, fbtrace_id: 'BodyTrace987',
+    } }, { status: 400, headers: { 'x-fb-trace-id': 'HeaderTrace123' } }));
     await expect(exchangeSignupCode('short-lived-code', fetchFn)).rejects.toMatchObject({
       code: 'META_SIGNUP_REQUEST_FAILED',
     });
     expect(logger.warn).toHaveBeenCalledWith({
       stage: 'exchange', graphStatus: 400, graphCode: 100, graphSubcode: 36008, graphFailure: 'redirect_uri',
+      graphTraceId: 'HeaderTrace123',
     }, 'WhatsApp Embedded Signup Graph request failed.');
+  });
+  it('uses a valid body trace ID when the trace header is invalid', async () => {
+    const invalid = 'https://example.test/?code=private-code';
+    const fetchFn = vi.fn(async () => Response.json({ error: { fbtrace_id: 'BodyTrace987' } }, {
+      status: 400, headers: { 'x-fb-trace-id': invalid },
+    }));
+    await expect(exchangeSignupCode('short-lived-code', fetchFn)).rejects.toMatchObject({
+      code: 'META_SIGNUP_REQUEST_FAILED',
+    });
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ graphTraceId: 'BodyTrace987' }), expect.any(String));
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(invalid);
   });
   it('refuses a successful response without a token', async () => {
     await expect(exchangeSignupCode('code', vi.fn(async () => Response.json({})))).rejects.toMatchObject({ code: 'META_SIGNUP_TOKEN_MISSING' });

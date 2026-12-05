@@ -26,17 +26,22 @@ const graphFailureReason = (message: unknown) => {
   return undefined;
 };
 
+const graphTraceId = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : undefined;
+
 // Never log raw fetch errors, Graph bodies, or URLs because they can contain secrets.
 const signupGraphRequest = async (
   stage: 'exchange' | 'register', path: string, init: RequestInit = {}, fetchFn: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> => {
   let graphStatus: number | undefined;
   let graphError: Record<string, unknown> | null = null;
+  let traceHeader: string | null = null;
   try {
     const response = await fetchFn(`https://graph.facebook.com/${SIGNUP_GRAPH_VERSION}/${path}`, {
       ...init, redirect: 'error', signal: AbortSignal.timeout(15_000),
     });
     graphStatus = response.status;
+    traceHeader = response.headers.get('x-fb-trace-id');
     const body: unknown = await response.json();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     if (!response.ok || 'error' in body) {
@@ -52,6 +57,7 @@ const signupGraphRequest = async (
       graphCode: Number.isInteger(graphError?.code) ? graphError?.code : undefined,
       graphSubcode: Number.isInteger(graphError?.error_subcode) ? graphError?.error_subcode : undefined,
       graphFailure: graphFailureReason(graphError?.message),
+      graphTraceId: graphTraceId(traceHeader) ?? graphTraceId(graphError?.fbtrace_id),
     }, 'WhatsApp Embedded Signup Graph request failed.');
     throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_REQUEST_FAILED',
       message: 'Meta could not finish the connection. Check your Meta setup and try Connect with Meta again.' });
