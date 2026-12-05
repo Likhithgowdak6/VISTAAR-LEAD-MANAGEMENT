@@ -23,7 +23,7 @@ import re
 from typing import Any, Callable, Optional
 from bson import ObjectId
 
-from app import db
+from app import db, features
 from app.activity import create_activity
 from app.approval_code import is_valid_approval_code
 from app.owner_actor import get_owner_actor_for_organization
@@ -44,6 +44,15 @@ APPROVE_WORDS = {
     "1", "yes", "y", "send", "ok", "okay", "sure", "go", "haan", "theek hai", "theek",
 }
 SKIP_WORDS = {"3", "skip", "no", "cancel", "nah", "nahi"}
+
+
+async def _whatsapp_enabled(organization_id: Any) -> bool:
+    """Current WhatsApp entitlement; fails closed so a broken check never spends AI or sends."""
+    try:
+        return await features.workspace_feature_enabled(organization_id, "whatsapp")
+    except Exception as error:  # noqa: BLE001
+        logger.warning("WhatsApp entitlement check failed; owner instruction ignored (%s).", type(error).__name__)
+        return False
 
 
 def _to_object_id(val: Any) -> ObjectId | None:
@@ -447,6 +456,13 @@ async def handle_owner_approval_reply(
     pending_approvals = await list_pending_approvals(organization_id=org_id, limit=PENDING_APPROVALS_LOOKUP_LIMIT)
 
     if not pending_approvals:
+        # An owner question spends AI and an instruction resumes AI replies to a lead, both over
+        # WhatsApp. While WhatsApp is locked neither runs and nothing is sent - not even a
+        # "sorry", which would itself be a WhatsApp send.
+        if not await _whatsapp_enabled(org_id):
+            logger.info("Owner instruction ignored: WhatsApp is locked for this workspace.")
+            return
+
         # Check for escalated conversation or assistant question
         try:
             from app.conversations_repository import find_most_recently_escalated_conversation

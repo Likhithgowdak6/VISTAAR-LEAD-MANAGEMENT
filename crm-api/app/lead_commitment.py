@@ -30,6 +30,7 @@ from bson import ObjectId
 from app import ai_brain, db
 from app.commitment_retry import enqueue_commitment_retry as default_enqueue_commitment_retry
 from app.config import settings
+from app.features import workspace_feature_enabled
 from app.followup_tasks import (
     FOLLOWUP_STATUSES,
     FOLLOWUP_TYPES,
@@ -125,6 +126,7 @@ class LeadCommitmentService:
         set_promised_follow_up: Callable[..., Any] = default_set_promised_follow_up,
         enqueue_commitment_retry: Callable[..., Any] = default_enqueue_commitment_retry,
         enqueue_on_failure: bool = True,
+        feature_enabled: Callable[..., Any] | None = None,
         now: Callable[[], datetime] | None = None,
         logger: Any = None,
     ) -> None:
@@ -137,6 +139,7 @@ class LeadCommitmentService:
         self.set_promised_follow_up = set_promised_follow_up
         self.enqueue_commitment_retry = enqueue_commitment_retry
         self.enqueue_on_failure = enqueue_on_failure
+        self.feature_enabled = feature_enabled
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.logger = logger or _logger
 
@@ -213,6 +216,15 @@ class LeadCommitmentService:
             return nothing
 
         try:
+            # The two halves are sold separately: the owner's reminder is Reminders, the message
+            # to the lead at the promised time is AI follow-ups. Read now, from the workspace, and
+            # before the brain is asked - a workspace with both locked costs no AI call at all.
+            check = self.feature_enabled or workspace_feature_enabled
+            reminders_on = bool(await check(organization_id, "reminders"))
+            promises_on = bool(await check(organization_id, "ai_followups"))
+            if not reminders_on and not promises_on:
+                return nothing
+
             classify_fn = getattr(
                 self.ai_brain_client,
                 "classify_commitment",
@@ -258,6 +270,19 @@ class LeadCommitmentService:
                     )
                 return nothing
 
+            quote = verdict.get("quote") or body[:300]
+            # Reminders locked: no owner task, but the lead is still owed the promised message.
+            if not reminders_on:
+                await self._record_promise(
+                    organization_id=organization_id,
+                    conversation_id=conversation_id,
+                    due_at=when.due_at,
+                    action=action,
+                    quote=quote,
+                    message_id=message_id,
+                )
+                return nothing
+
             owner = await self.get_owner_actor(organization_id=organization_id)
             actor = owner.get("actor") if isinstance(owner, dict) else None
             owner_id = actor.get("_id") if isinstance(actor, dict) else getattr(actor, "_id", None)
@@ -294,15 +319,15 @@ class LeadCommitmentService:
                     timezone=when.timezone,
                 )
 
-                quote = verdict.get("quote") or body[:300]
-                await self._record_promise(
-                    organization_id=organization_id,
-                    conversation_id=conversation_id,
-                    due_at=when.due_at,
-                    action=action,
-                    quote=quote,
-                    message_id=message_id,
-                )
+                if promises_on:
+                    await self._record_promise(
+                        organization_id=organization_id,
+                        conversation_id=conversation_id,
+                        due_at=when.due_at,
+                        action=action,
+                        quote=quote,
+                        message_id=message_id,
+                    )
 
                 if hasattr(self.logger, "info"):
                     self.logger.info(
@@ -318,7 +343,6 @@ class LeadCommitmentService:
                 else FOLLOWUP_TYPES["CALL"]
             )
             title = verdict.get("task") or "Follow up with this lead"
-            quote = verdict.get("quote") or body[:300]
             idempotency_key = f"lead-commit:{message_id}" if message_id else None
 
             created_task = await self.create_follow_up_task(
@@ -347,14 +371,16 @@ class LeadCommitmentService:
                 conversation_id=target_conv_id,
             )
 
-            await self._record_promise(
-                organization_id=organization_id,
-                conversation_id=conversation_id,
-                due_at=when.due_at,
-                action=action,
-                quote=quote,
-                message_id=message_id,
-            )
+            # AI follow-ups locked: the owner still gets the reminder, the lead gets nothing.
+            if promises_on:
+                await self._record_promise(
+                    organization_id=organization_id,
+                    conversation_id=conversation_id,
+                    due_at=when.due_at,
+                    action=action,
+                    quote=quote,
+                    message_id=message_id,
+                )
 
             if hasattr(self.logger, "info"):
                 self.logger.info(

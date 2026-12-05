@@ -89,7 +89,9 @@ async def test_reply_then_ai_answer_then_silence_restarts_step_one(context, monk
     monkeypatch.setattr(nurture_sweep, 'enqueue_outbound_message', enqueue)
     service = nurture_sweep.NurtureSweepService(
         message_repo=type('Messages', (), {'find_messages_by_conversation_cursor':AsyncMock(return_value=[])})(),
-        get_followup_fn=followup, create_activity_fn=AsyncMock())
+        get_followup_fn=followup, create_activity_fn=AsyncMock(),
+        # process_conversation re-checks Follow-ups before the AI call; this synthetic org is entitled.
+        feature_enabled_fn=AsyncMock(return_value=True))
     old = await database.conversations.find_one({'_id':cid})
     assert await service.process_conversation(old, NOW) == 'nudged'
     reply = NOW+timedelta(minutes=10)

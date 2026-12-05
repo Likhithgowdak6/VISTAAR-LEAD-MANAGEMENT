@@ -665,17 +665,53 @@ class OutboundDeliveryService:
         return {"delivered": delivered, "failed": failed}
 
 
+# Idempotency-key prefixes of the payment reminders sent to a client: the one-shot booking chase
+# (payment_followup) and the invoice chase (invoice_payment_chase).
+PAYMENT_REMINDER_KEY_PREFIXES = ("payment-chase:", "invoice-payment:")
+
+
+def _ai_followup_key_prefixes() -> tuple[str, ...]:
+    """Idempotency-key prefixes of the sends the Follow-ups feature pays for.
+
+    Nudges, promised follow-ups and automatic greetings all run without an owner in the loop, so
+    an ai_followups lock must stop them at the last step too. Owner-approved sends
+    ('ai-brain-approved:') are not here: a human chose to send those.
+    """
+    from app.call_scheduling import AUTO_GREET_KEY_PREFIX
+
+    return ("nurture:", "promise:", AUTO_GREET_KEY_PREFIX)
+
+
+def _is_ai_followup_key(key: Any) -> bool:
+    # The call-scheduling no-response chase shares its 'call-scheduling:' prefix with the owner's
+    # reminder task, so it is matched by prefix AND suffix rather than listed above.
+    from app.call_scheduling import is_no_response_follow_up_key
+
+    return isinstance(key, str) and (key.startswith(_ai_followup_key_prefixes()) or is_no_response_follow_up_key(key))
+
+
 async def default_feature_gate(message: dict[str, Any], organization_id: Any) -> str | None:
-    """The feature key that blocks this send, or None. WhatsApp always; AI follow-ups for a nudge."""
+    """The feature key that blocks this send, or None. WhatsApp always; AI follow-ups for a nudge,
+    a promised follow-up, an automatic greeting or the no-response chase after one. Billing for a
+    payment reminder."""
     from app.features import workspace_feature_enabled
 
     if not await workspace_feature_enabled(organization_id, "whatsapp"):
         return "whatsapp"
     key = message.get("idempotencyKey")
-    if isinstance(key, str) and key.startswith("nurture:") and not await workspace_feature_enabled(
-        organization_id, "ai_followups"
+    if (
+        _is_ai_followup_key(key)
+        and not await workspace_feature_enabled(organization_id, "ai_followups")
     ):
         return "ai_followups"
+    # A reminder queued before a Billing lock: the one-shot booking chase has no paymentContext,
+    # so delivery_reason never sees it. The invoice chase reads 'feature_locked:billing' as a pause.
+    if (
+        isinstance(key, str)
+        and key.startswith(PAYMENT_REMINDER_KEY_PREFIXES)
+        and not await workspace_feature_enabled(organization_id, "billing")
+    ):
+        return "billing"
     return None
 
 

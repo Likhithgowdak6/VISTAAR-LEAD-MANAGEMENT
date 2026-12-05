@@ -10,11 +10,13 @@ PORTED FROM:
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, NamedTuple
 from bson import ObjectId
 
+from app import db
 from app.conversations_repository import find_conversation_by_id as default_find_conversation_by_id
+from app.features import workspace_feature_enabled
 from app.followup_tasks import (
     FOLLOWUP_PRIORITIES,
     FOLLOWUP_TYPES,
@@ -26,6 +28,8 @@ from app.lead_sources_common import (
     LEAD_SOURCE_KINDS,
 )
 from app.lead_sources_repository import (
+    CALLSCHEDULINGATTEMPTS,
+    CLAIM_TIMEOUT_MS,
     MAX_CALL_SCHEDULING_ATTEMPTS,
     claim_due_call_scheduling_attempt as default_claim_due_attempt,
     claim_follow_up_send as default_claim_follow_up_send,
@@ -49,6 +53,23 @@ NO_RESPONSE_FOLLOW_UP_BODY = (
     "As we have not received your response on WhatsApp to schedule a time, our team will call you today."
 )
 
+# The no-response chase is an automatic message to the lead after an automatic greeting, so it
+# belongs to Follow-ups. The owner's call reminder is a Reminders task and is not gated here.
+FOLLOW_UPS_FEATURE = "ai_followups"
+NO_RESPONSE_FOLLOW_UP_KEY_PREFIX = "call-scheduling:"
+NO_RESPONSE_FOLLOW_UP_KEY_SUFFIX = ":no-response-followup"
+
+# A chase held by a Follow-ups lock is looked at again after this long, not on every tick.
+FOLLOW_UPS_LOCK_RECHECK_MS = 5 * 60 * 1000
+
+# Backstop on held chases per sweep. Held ones do not use the sweep's normal budget, so a pile of
+# locked workspaces cannot crowd out the entitled chases queued behind them.
+MAX_HELD_PER_SWEEP = 200
+
+# "Our team will call you today" stops being true. Same 12-hour rule as greetings and promises:
+# an unlock (or a worker back from downtime) must not send a backlog of stale chases.
+NO_RESPONSE_FOLLOW_UP_MAX_LATENESS_MS = 12 * 60 * 60 * 1000
+
 
 def is_auto_greet_message(message: dict[str, Any]) -> bool:
     """Checks whether an outbound message is the AI's auto-greet for a form lead."""
@@ -63,7 +84,51 @@ def is_auto_greet_message(message: dict[str, Any]) -> bool:
 
 def follow_up_idempotency_key(initial_message_id: ObjectId | str) -> str:
     """Deterministic idempotency key for the customer no-response follow-up."""
-    return f"call-scheduling:{str(initial_message_id)}:no-response-followup"
+    return f"{NO_RESPONSE_FOLLOW_UP_KEY_PREFIX}{str(initial_message_id)}{NO_RESPONSE_FOLLOW_UP_KEY_SUFFIX}"
+
+
+def is_no_response_follow_up_key(idempotency_key: Any) -> bool:
+    """True for the key follow_up_idempotency_key builds (the owner reminder's key is not one)."""
+    return (
+        isinstance(idempotency_key, str)
+        and idempotency_key.startswith(NO_RESPONSE_FOLLOW_UP_KEY_PREFIX)
+        and idempotency_key.endswith(NO_RESPONSE_FOLLOW_UP_KEY_SUFFIX)
+    )
+
+
+def _as_utc(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return None
+
+
+async def hold_call_scheduling_follow_up(
+    *,
+    attempt_id: ObjectId | str,
+    claim_token: str | None,
+    now: datetime,
+    recheck_ms: int = FOLLOW_UPS_LOCK_RECHECK_MS,
+) -> bool:
+    """
+    Parks a claimed chase while Follow-ups are locked, without consuming it.
+
+    It stays waiting, and this pass's claim is not counted against MAX_CALL_SCHEDULING_ATTEMPTS:
+    a lock is not a failure, and a long one would otherwise exhaust the chase. The claim is left
+    to expire `recheck_ms` from now, so a held chase is not reclaimed on every tick.
+    """
+    attempt_oid = attempt_id if isinstance(attempt_id, ObjectId) else ObjectId(str(attempt_id))
+    res = await db.get_database()[CALLSCHEDULINGATTEMPTS].update_one(
+        {"_id": attempt_oid, "claimToken": claim_token, "status": CALL_SCHEDULING_STATUSES.WAITING},
+        {
+            "$set": {
+                "claimedAt": now + timedelta(milliseconds=recheck_ms - CLAIM_TIMEOUT_MS),
+                "claimToken": None,
+                "followUpClaimedAt": None,
+            },
+            "$inc": {"attempts": -1},
+        },
+    )
+    return res.modified_count > 0
 
 
 class CallSchedulingService:
@@ -174,6 +239,7 @@ class CallSchedulingSweepResult(NamedTuple):
     cancelled_by_reply: int
     retrying: int
     exhausted: int
+    held: int = 0
 
 
 class CallSchedulingSweepService:
@@ -195,6 +261,8 @@ class CallSchedulingSweepService:
         fn_create_task: Callable[..., Any] = default_create_follow_up_task,
         fn_get_owner: Callable[..., Any] = default_get_owner_actor,
         fn_enqueue_outbound: Callable[..., Any] | None = None,
+        fn_feature_enabled: Callable[..., Any] | None = None,
+        fn_hold_follow_up: Callable[..., Any] = hold_call_scheduling_follow_up,
         now_fn: Callable[[], datetime] | None = None,
     ):
         self._claim_due = fn_claim_due
@@ -207,7 +275,23 @@ class CallSchedulingSweepService:
         self._create_task = fn_create_task
         self._get_owner = fn_get_owner
         self._enqueue_outbound = fn_enqueue_outbound
+        # Resolved at call time, so a test that patches the module attribute is honoured.
+        self._feature_enabled = fn_feature_enabled
+        self._hold_follow_up = fn_hold_follow_up
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
+
+    async def _follow_ups_enabled(self, organization_id: Any) -> bool:
+        """The workspace's CURRENT entitlement. A failed read counts as locked: fail closed."""
+        check = self._feature_enabled or workspace_feature_enabled
+        try:
+            return bool(await check(organization_id, FOLLOW_UPS_FEATURE))
+        except Exception as exc:
+            logger.error(
+                "CALL_SCHEDULING: Follow-ups entitlement check failed for workspace %s; treated as locked: %s",
+                str(organization_id),
+                str(exc),
+            )
+            return False
 
     async def sweep_once(self, limit: int = 10) -> CallSchedulingSweepResult:
         claimed_count = 0
@@ -216,10 +300,15 @@ class CallSchedulingSweepService:
         cancelled_by_reply = 0
         retrying_count = 0
         exhausted_count = 0
+        held_count = 0
 
         handled_ids: set[str] = set()
+        # Workspaces found locked this pass: their other chases are held without asking again.
+        locked_orgs: set[str] = set()
 
-        for _ in range(limit):
+        for _ in range(limit + MAX_HELD_PER_SWEEP):
+            if claimed_count - held_count >= limit:
+                break
             cur_now = self._now()
             attempt = await self._claim_due(now=cur_now)
             if not attempt:
@@ -325,6 +414,32 @@ class CallSchedulingSweepService:
 
                 # Action 2: Customer follow-up message
                 if not attempt.get("followUpMessageId"):
+                    deadline_at = _as_utc(attempt.get("deadlineAt"))
+                    if deadline_at and (
+                        (_as_utc(cur_now) - deadline_at).total_seconds() * 1000
+                        > NO_RESPONSE_FOLLOW_UP_MAX_LATENESS_MS
+                    ):
+                        await self._settle(
+                            attempt_id=attempt["_id"],
+                            claim_token=claim_token,
+                            status=CALL_SCHEDULING_STATUSES.COMPLETED,
+                            last_error="too late for a same-day chase; not sent",
+                        )
+                        continue
+
+                    # Checked when the chase RUNS. Locked: the lead gets nothing, the chase is not
+                    # consumed, and it resumes on the next look after an unlock if still eligible.
+                    org_key = str(attempt["organizationId"])
+                    if org_key in locked_orgs or not await self._follow_ups_enabled(attempt["organizationId"]):
+                        locked_orgs.add(org_key)
+                        await self._hold_follow_up(attempt_id=attempt["_id"], claim_token=claim_token, now=cur_now)
+                        held_count += 1
+                        logger.info(
+                            "CALL_SCHEDULING: no-response chase held for attempt %s: Follow-ups are locked.",
+                            attempt_id,
+                        )
+                        continue
+
                     gate = await self._claim_follow_up_send(
                         attempt_id=attempt["_id"],
                         claim_token=claim_token,
@@ -382,6 +497,7 @@ class CallSchedulingSweepService:
             cancelled_by_reply=cancelled_by_reply,
             retrying=retrying_count,
             exhausted=exhausted_count,
+            held=held_count,
         )
 
 

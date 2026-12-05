@@ -221,9 +221,15 @@ async def test_call_scheduling_sweep_execution():
         outbound_queued.append({"_id": msg_id, "body": body, "idempotency_key": idempotency_key})
         return {"_id": msg_id}
 
+    async def mock_follow_ups_enabled(organization_id, key):
+        assert key == "ai_followups"
+        return True
+
     sweep_svc = create_call_scheduling_sweep_service(
         fn_get_owner=mock_get_owner,
         fn_enqueue_outbound=mock_enqueue_outbound,
+        # The chase is gated on Follow-ups; this synthetic org has no workspace document to resolve.
+        fn_feature_enabled=mock_follow_ups_enabled,
         now_fn=lambda: t_sent + timedelta(hours=2),
     )
 

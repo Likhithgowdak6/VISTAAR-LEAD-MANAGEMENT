@@ -1005,7 +1005,13 @@ async def find_most_recently_escalated_conversation(
     organization_id: Any,
     db_override: Any = None,
 ) -> dict[str, Any] | None:
-    """Finds most recently escalated conversation for the organization."""
+    """
+    Finds most recently escalated conversation for the organization.
+
+    Instagram threads are excluded: an owner's self-chat instruction resumes the AI on a WhatsApp
+    thread, and resuming an Instagram DM would clear the human takeover and spend AI credits on a
+    reply that can never be delivered. `$ne` keeps historical rows with no `channel` (all WhatsApp).
+    """
     database = db_override or db.get_database()
     oid = _to_object_id(organization_id) or organization_id
     return await database[CONVERSATIONS].find_one(
@@ -1015,6 +1021,7 @@ async def find_most_recently_escalated_conversation(
             "aiAutomationPausedReason": {"$ne": None},
             "ownerLastTypedAt": None,
             "optedOutAt": None,
+            "channel": {"$ne": "instagram"},
             "isDeleted": {"$ne": True},
         },
         sort=[("updatedAt", -1)],
@@ -1214,11 +1221,17 @@ async def group_conversation_counts(
 async def find_conversations_due_for_auto_greet(
     *,
     organization_id: Any = None,
+    exclude_organization_ids: list[Any] | None = None,
     due_before: datetime | None = None,
     limit: int = 25,
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
-    """Imported leads whose greeting delay has elapsed."""
+    """
+    Imported leads whose greeting delay has elapsed, oldest first.
+
+    `exclude_organization_ids` are workspaces the sweep already found locked: without it their
+    oldest rows would fill every page and starve the workspaces that are entitled.
+    """
     database = db_override or db.get_database()
     due_dt = due_before or datetime.now(timezone.utc)
     query: dict[str, Any] = {
@@ -1227,8 +1240,12 @@ async def find_conversations_due_for_auto_greet(
         "autoGreetSentAt": None,
         "optedOutAt": None,
     }
-    if organization_id:
-        query["organizationId"] = _to_object_id(organization_id) or organization_id
+    oid = (_to_object_id(organization_id) or organization_id) if organization_id else None
+    if oid:
+        query["organizationId"] = oid
+    if exclude_organization_ids:
+        excluded = [_to_object_id(value) or value for value in exclude_organization_ids]
+        query["organizationId"] = {"$eq": oid, "$nin": excluded} if oid else {"$nin": excluded}
 
     cursor = database[CONVERSATIONS].find(query).sort("autoGreetDueAt", 1).limit(limit)
     return [doc async for doc in cursor]
@@ -1254,6 +1271,30 @@ async def claim_auto_greet(
             "autoGreetSentAt": None,
         },
         {"$set": {"autoGreetSentAt": now_dt, "updatedAt": now_dt}},
+        return_document=True,
+    )
+
+
+async def mark_auto_greet_skipped(
+    *,
+    conversation_id: Any,
+    organization_id: Any,
+    reason: str,
+    db_override: Any = None,
+) -> dict[str, Any] | None:
+    """
+    Records why a claimed greeting was closed out without being sent.
+
+    Only on a row this sweep has claimed (`autoGreetSentAt` set), so it can never be mistaken for a
+    consent decision on a greeting that is still pending.
+    """
+    database = db_override or db.get_database()
+    cid = _to_object_id(conversation_id) or conversation_id
+    oid = _to_object_id(organization_id) or organization_id
+
+    return await database[CONVERSATIONS].find_one_and_update(
+        {"_id": cid, "organizationId": oid, "autoGreetSentAt": {"$ne": None}},
+        {"$set": {"autoGreetSkippedReason": reason}},
         return_document=True,
     )
 

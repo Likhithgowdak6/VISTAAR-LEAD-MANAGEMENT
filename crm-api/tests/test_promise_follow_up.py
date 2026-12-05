@@ -65,6 +65,9 @@ def create_harness(conversation=None):
     build_context_mock = AsyncMock(return_value={"knowledgeText": "kb", "styleExamples": "sx"})
     get_system_user_mock = AsyncMock(return_value={"_id": "ai-user"})
     create_activity_mock = AsyncMock(return_value=None)
+    # Entitled: the feature-lock cases live in test_feature_lock_promise.py, and the default
+    # resolver would read a database these unit tests deliberately do not have.
+    feature_enabled_mock = AsyncMock(return_value=True)
     mock_logger = MagicMock()
 
     service = create_promise_follow_up_service(
@@ -76,6 +79,7 @@ def create_harness(conversation=None):
         get_or_create_ai_system_user=get_system_user_mock,
         get_followup=get_followup_mock,
         create_activity=create_activity_mock,
+        feature_enabled=feature_enabled_mock,
         logger=mock_logger,
         now=lambda: NOW,
     )

@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 from bson import ObjectId
 
-from app import db
+from app import ai_billing, db, features
 from app.activity import create_activity
 from app.ai_brain_approval import (
     find_pending_approval_for_conversation as default_find_pending_approval_for_conversation,
@@ -80,8 +80,12 @@ class HandoverReadService:
         now_fn: Callable[[], datetime] | None = None,
         delay_fn: Callable[[int], Any] | None = None,
         time_zone: str | None = None,
+        feature_enabled_fn: Callable[[Any, str], Any] | None = None,
     ):
         self.conversation_repo = conversation_repo
+        # The workspace's WhatsApp entitlement, re-read at execution. The read ends in WhatsApp owner
+        # cards, so a locked workspace must not pay for an outcome check whose card cannot be sent.
+        self.feature_enabled_fn = feature_enabled_fn or features.workspace_feature_enabled
         self.approval_repo = approval_repo
         self.classify_outcome_fn = classify_outcome_fn or default_classify_conversation_outcome
         self.send_approval_card_fn = send_approval_card_fn or send_reply_card_fn or default_send_approval_card
@@ -91,6 +95,16 @@ class HandoverReadService:
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
         self.delay_fn = delay_fn
         self.time_zone = time_zone or getattr(settings, "whatsapp_business_timezone", "Asia/Kolkata")
+
+    async def _whatsapp_enabled(self, organization_id: Any) -> bool:
+        """Fresh, fail-closed check right before the billed outcome call."""
+        if organization_id is None:
+            return False
+        try:
+            return bool(await self.feature_enabled_fn(organization_id, "whatsapp"))
+        except Exception as error:  # noqa: BLE001
+            logger.warning("WhatsApp entitlement check failed; morning read skipped (%s).", type(error).__name__)
+            return False
 
     async def _delay(self, ms: int) -> None:
         if self.delay_fn:
@@ -195,10 +209,27 @@ class HandoverReadService:
         if already_pending:
             return "skipped"
 
-        outcome = await self.classify_outcome_fn(
-            organization_id=org_id,
-            conversation=conversation,
-        )
+        if not await self._whatsapp_enabled(org_id):
+            # Locked: no provider call, no credit, no card, no activity. The conversation is left
+            # exactly as it was, so the next morning read after unlock picks it up normally.
+            return "skipped"
+
+        # One morning read of one conversation is one billable action per day.
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        billing_org = org_id if isinstance(org_id, ObjectId) else (
+            ObjectId(str(org_id)) if ObjectId.is_valid(str(org_id or "")) else None)
+        try:
+            async with ai_billing.ai_action(
+                billing_org, "outcome_check", key=f"morning:{conv_id}:{day}",
+                trigger=ai_billing.AUTOMATION, conversation_id=conv_id if isinstance(conv_id, ObjectId) else None,
+            ):
+                outcome = await self.classify_outcome_fn(
+                    organization_id=org_id,
+                    conversation=conversation,
+                )
+        except ai_billing.PausedError as paused:
+            logger.info("Morning read paused for %s (%s)", conv_id, paused.code)
+            return "skipped"
 
         decision = outcome.get("decision") if isinstance(outcome, dict) else getattr(outcome, "decision", "")
         reasoning = outcome.get("reasoning", "") if isinstance(outcome, dict) else getattr(outcome, "reasoning", "")

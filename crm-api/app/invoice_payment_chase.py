@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from app import db
+from app import db, features
 from app.owner_actor import get_owner_actor_for_organization
 from app.followup_tasks import create_follow_up_task
 from app.outbound_messages import enqueue_outbound_message
@@ -69,7 +69,7 @@ def booking_stop_reason(conversation, approved_at, now):
         return "owner_takeover"
     return None
 
-async def delivery_reason(message, conversation, now, *, database=None):
+async def delivery_reason(message, conversation, now, *, database=None, feature_enabled=None):
     context = message.get("paymentContext")
     if not context:
         return None
@@ -78,6 +78,11 @@ async def delivery_reason(message, conversation, now, *, database=None):
         org, invoice_id = ObjectId(str(message["organizationId"])), ObjectId(str(context["invoiceId"]))
     except Exception:
         return "payment_context_invalid"
+    # A reminder queued before Billing was locked is not sent after it. The `feature_locked:`
+    # prefix tells `_process` this is a pause, so the chase resumes on unlock.
+    enabled = feature_enabled or (lambda o, k: features.workspace_feature_enabled(o, k, database=database))
+    if not await enabled(org, "billing"):
+        return "feature_locked:billing"
     invoice = await database.invoices.find_one({"_id": invoice_id, "organizationId": org, "deletedAt": None})
     chase = (invoice or {}).get("paymentChase") or {}
     if (not invoice or invoice.get("status") not in ("issued", "sent")
@@ -111,13 +116,34 @@ async def delivery_reason(message, conversation, now, *, database=None):
             return "payment_link_unavailable"
     return None
 
+# The chase is Billing work sent over WhatsApp; with either locked it waits, state untouched.
+CHASE_FEATURES = ("billing", "whatsapp")
+
 class InvoicePaymentChase:
-    def __init__(self, *, database=None, now=None, notify=None, enqueue=None, handoff=None):
+    def __init__(self, *, database=None, now=None, notify=None, enqueue=None, handoff=None,
+                 feature_enabled=None):
         self.database = database
         self.now = now or db.utc_now
         self.notify = notify
         self.enqueue = enqueue
         self.handoff = handoff
+        self.feature_enabled = feature_enabled
+
+    async def feature_on(self, organization_id, key):
+        """Current entitlement, read when the chase runs. Fails closed: a broken check sends nothing."""
+        try:
+            if self.feature_enabled:
+                return bool(await self.feature_enabled(organization_id, key))
+            return await features.workspace_feature_enabled(organization_id, key, database=self.store)
+        except Exception as exc:
+            logger.warning("Payment chase entitlement check failed (%s)", type(exc).__name__)
+            return False
+
+    async def entitled(self, organization_id):
+        for key in CHASE_FEATURES:
+            if not await self.feature_on(organization_id, key):
+                return False
+        return True
 
     @property
     def store(self):
@@ -221,6 +247,10 @@ class InvoicePaymentChase:
         if not invoice:
             return
         try:
+            # Checked under the lease and before any state change, so a locked workspace's chase
+            # keeps its step and schedule and picks up from there on unlock.
+            if not await self.entitled(org):
+                return
             await self._process(invoice, moment)
         finally:
             await database.invoices.update_one({"_id": invoice_id, "organizationId": org,
@@ -277,7 +307,18 @@ class InvoicePaymentChase:
                     inbound = utc(conversation.get("lastInboundAt"))
                     if inbound and now-inbound < timedelta(minutes=5):
                         return  # Give existing commitment extraction/retries time to finish.
-                if delivery_error in ("payment_balance_changed", "payment_promise_changed",
+                if str(delivery_error or "").startswith("feature_locked:"):
+                    # Refused at send time by a lock: a pause, not a delivery failure, so the
+                    # owner is not handed the chase. Once that feature is back the step is
+                    # retried under a fresh key (the failed one would dedupe to itself).
+                    if not await self.feature_on(org, str(delivery_error).split(":", 1)[1]):
+                        return
+                    await database.invoices.update_one({"_id": invoice["_id"], "organizationId": org,
+                        "paymentChase.pendingKey": pending_key},
+                        {"$set": {"paymentChase.retryOf": pending_key}, "$unset": {"paymentChase.pendingKey": ""}})
+                    chase.pop("pendingKey", None)
+                    chase["retryOf"] = pending_key
+                elif delivery_error in ("payment_balance_changed", "payment_promise_changed",
                                                     "payment_promise_pending", "payment_reminders_paused"):
                     await database.invoices.update_one({"_id": invoice["_id"], "organizationId": org},
                         {"$unset": {"paymentChase.pendingKey": ""}})
@@ -302,7 +343,10 @@ class InvoicePaymentChase:
         link = await database.payment_links.find_one({"organizationId": org, "invoiceId": invoice["_id"],
             "state": "created", "amountPaise": balance})
         # No stale/smaller link: a partial payment may make the old link exceed the balance.
-        revision = hashlib.sha256(f"{balance}:{chase.get('commitmentKey','')}:{(link or {}).get('providerLinkId','')}:{invoice.get('remindersPausedUntil')}:{chase.get('notBefore')}".encode()).hexdigest()[:16]
+        seed = f"{balance}:{chase.get('commitmentKey','')}:{(link or {}).get('providerLinkId','')}:{invoice.get('remindersPausedUntil')}:{chase.get('notBefore')}"
+        if chase.get("retryOf"):
+            seed += f":{chase['retryOf']}"
+        revision = hashlib.sha256(seed.encode()).hexdigest()[:16]
         key = f"invoice-payment:{invoice['_id']}:{chase['generation']}:{chase['step']}:{revision}"
         context = {"invoiceId": invoice["_id"], "generation": chase["generation"],
                    "amountDuePaise": balance, "commitmentKey": chase.get("commitmentKey"),

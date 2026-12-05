@@ -310,6 +310,7 @@ async def test_handover_read_process_conversation():
         create_activity_fn=AsyncMock(),
         enqueue_conversation_changed_fn=AsyncMock(),
         delay_fn=AsyncMock(),
+        feature_enabled_fn=AsyncMock(return_value=True),
     )
 
     conv = {
@@ -366,6 +367,8 @@ async def test_auto_greet_sweep_run():
         find_lead_source_fn=find_ls_fn,
         greet_imported_lead_fn=greet_fn,
         delay_fn=AsyncMock(),
+        # The sweep now reads the workspace's Follow-ups entitlement; this workspace has it.
+        feature_enabled_fn=AsyncMock(return_value=True),
     )
 
     await svc.run()

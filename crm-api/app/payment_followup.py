@@ -99,6 +99,7 @@ class PaymentFollowUpService:
         notify_fn: Callable[..., Any] | None = None,
         create_activity_fn: Callable[..., Any] | None = None,
         now_fn: Callable[[], datetime] | None = None,
+        feature_enabled_fn: Callable[..., Any] | None = None,
     ):
         self.find_awaiting_fn = find_awaiting_fn or default_find_bookings_awaiting_payment_prompt
         self.claim_prompt_fn = claim_prompt_fn or default_claim_payment_prompt
@@ -111,6 +112,16 @@ class PaymentFollowUpService:
         self.notify_fn = notify_fn
         self.create_activity_fn = create_activity_fn or create_activity
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
+        # (organization_id, key) -> bool. None reads the workspace's current entitlement.
+        self.feature_enabled_fn = feature_enabled_fn
+
+    def _invoice_chase(self) -> Any:
+        from app.invoice_payment_chase import InvoicePaymentChase
+        return InvoicePaymentChase(notify=self.notify_fn, now=self.now_fn, feature_enabled=self.feature_enabled_fn)
+
+    async def _chasing_allowed(self, organization_id: Any) -> bool:
+        """Billing and WhatsApp both on right now: chasing is Billing work sent over WhatsApp."""
+        return await self._invoice_chase().entitled(organization_id)
 
     async def _notify_owner(self, **kwargs: Any) -> Any:
         if self.notify_fn:
@@ -140,8 +151,11 @@ class PaymentFollowUpService:
 
     async def run_for_organization(self, organization_id: Any) -> None:
         """Asks owner about finished bookings."""
-        from app.invoice_payment_chase import InvoicePaymentChase
-        await InvoicePaymentChase(notify=self.notify_fn, now=self.now_fn).run_for_organization(organization_id)
+        # Locked: no reminders and no new owner prompts. Nothing is claimed or marked, so both
+        # pick up on the first run after unlock.
+        if not await self._chasing_allowed(organization_id):
+            return
+        await self._invoice_chase().run_for_organization(organization_id)
         ended_before = self.now_fn() - timedelta(days=1)
         bookings = await self.find_awaiting_fn(
             organization_id=organization_id,
@@ -212,6 +226,13 @@ class PaymentFollowUpService:
         code = parsed["code"]
         collected = parsed["collected"]
 
+        # "collected" is reconciliation of money already received and is recorded under any lock.
+        # "pending" would start chasing the client; while chasing is locked nothing is sent or
+        # claimed, and the reply is still consumed so it is not read as an AI instruction.
+        if not collected and not await self._chasing_allowed(organization_id):
+            logger.info("Payment 'pending' reply for %s ignored: billing or WhatsApp is locked.", code)
+            return True
+
         # Historical duplicate codes, or a rare concurrent allocation, must not select an
         # arbitrary customer's invoice. Keep custom test/adapter finders compatible.
         if self.find_by_code_fn is default_find_conversation_by_payment_code:
@@ -254,8 +275,7 @@ class PaymentFollowUpService:
             return True
 
         # Invoice-backed collections use the same owner gate and outbound queue.
-        from app.invoice_payment_chase import InvoicePaymentChase
-        if await InvoicePaymentChase(notify=self.notify_fn, now=self.now_fn).approve(conv, code):
+        if await self._invoice_chase().approve(conv, code):
             return True
 
         # A booking without an invoice retains its original one-shot reminder.

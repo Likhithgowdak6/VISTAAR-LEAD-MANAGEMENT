@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from bson import ObjectId
 
-from app import ai_brain, db
+from app import ai_billing, ai_brain, db
 from app.activity import create_activity
 from app.ai_brain_context import build_ai_brain_context
 from app.ai_brain_system_user import get_or_create_ai_system_user
@@ -49,6 +49,9 @@ NURTURABLE_BATCH_SIZE = 200
 
 COLD_PAUSED_REASON = "Gone quiet for 20+ days — marked cold."
 LOW_INTENT_INTERVAL_MULTIPLIER = 2
+
+# Silence nudges are paid for by the Follow-ups feature.
+FOLLOW_UPS_FEATURE = "ai_followups"
 
 
 def parse_nurture_followup_days(csv_str: str) -> list[int]:
@@ -151,13 +154,25 @@ class NurtureSweepService:
         message_repo: Any = None,
         get_followup_fn: Callable[..., Any] | None = None,
         create_activity_fn: Callable[..., Any] | None = None,
+        feature_enabled_fn: Callable[..., Any] | None = None,
         now_fn: Callable[[], datetime] | None = None,
     ):
         self.conversation_repo = conversation_repo
         self.message_repo = message_repo
         self.get_followup_fn = get_followup_fn or _get_followup
         self.create_activity_fn = create_activity_fn or create_activity
+        # Resolved at call time, so a test that patches the module attribute is honoured.
+        self.feature_enabled_fn = feature_enabled_fn
         self.now_fn = now_fn or (lambda: datetime.now(timezone.utc))
+
+    async def _follow_ups_enabled(self, org_id: Any) -> bool:
+        """The workspace's CURRENT entitlement. A failed read counts as locked: fail closed."""
+        check = self.feature_enabled_fn or workspace_feature_enabled
+        try:
+            return bool(await check(org_id, FOLLOW_UPS_FEATURE))
+        except Exception as exc:
+            logger.error("Follow-ups entitlement check failed for workspace %s; treated as locked: %s", org_id, exc)
+            return False
 
     async def process_conversation(
         self,
@@ -165,8 +180,12 @@ class NurtureSweepService:
         reference: datetime,
         *,
         banquet_started_at: datetime | None = None,
+        entitled: dict[Any, bool] | None = None,
     ) -> str:
         """Processes a single nurturable conversation.
+
+        `entitled` is the sweep's per-workspace Follow-ups memo; a lock found here is written
+        back so the rest of the pass skips that workspace without asking again.
 
         Returns:
             "nudged", "cold", or "skipped".
@@ -296,22 +315,43 @@ class NurtureSweepService:
             category=conversation.get("aiCategory"),
         )
 
-        result = await self.get_followup_fn(
-            conversation_id=str(conv_id),
-            facts=conversation.get("aiFacts") or {},
-            transcript=transcript,
-            step=earned_step,
-            total=total,
-            days_silent=days_silent,
-            knowledge_text=context.get("knowledgeText", ""),
-            style_examples=context.get("styleExamples", []),
-        )
+        anchor_ms = int(anchor.timestamp() * 1000) if anchor else 0
+        idempotency_key = f"nurture:{str(conv_id)}:{anchor_ms}:{earned_step}"
+
+        # Fresh, not memoised: the sweep's check may be minutes old by now (a long pass, slow
+        # context reads), and a lock that landed since must stop the billable AI call. The step is
+        # not bumped, so an unlock resumes this exact nudge.
+        if not await self._follow_ups_enabled(org_id):
+            if entitled is not None:
+                entitled[org_id] = False
+            logger.info("Nurture nudge held for %s: Follow-ups were locked mid-sweep.", conv_id)
+            return "skipped"
+
+        # One nudge is one billable action, keyed like the message it produces: a sweep that
+        # crashes after the provider answered and runs again is not charged twice. The mode
+        # (credits or the workspace's own key) is resolved here, when the job runs.
+        try:
+            async with ai_billing.ai_action(_billing_org(org_id), "follow_up", key=idempotency_key,
+                                            trigger=ai_billing.AUTOMATION, conversation_id=_billing_org(conv_id)):
+                result = await self.get_followup_fn(
+                    conversation_id=str(conv_id),
+                    facts=conversation.get("aiFacts") or {},
+                    transcript=transcript,
+                    step=earned_step,
+                    total=total,
+                    days_silent=days_silent,
+                    knowledge_text=context.get("knowledgeText", ""),
+                    style_examples=context.get("styleExamples", []),
+                )
+        except ai_billing.PausedError as paused:
+            # Out of credits, over the monthly automation limit, or the workspace's own key is
+            # missing or rejected: the nudge waits. Nothing advanced, so the next sweep after the
+            # owner tops up (or fixes the key) sends it.
+            logger.info("Nurture nudge paused for %s (%s)", conv_id, paused.code)
+            return "skipped"
 
         message_body = result.get("message") if isinstance(result, dict) else getattr(result, "message", "")
         system_user = await get_or_create_ai_system_user(organization_id=org_id)
-
-        anchor_ms = int(anchor.timestamp() * 1000) if anchor else 0
-        idempotency_key = f"nurture:{str(conv_id)}:{anchor_ms}:{earned_step}"
 
         await enqueue_outbound_message(
             organization_id=org_id,
@@ -382,14 +422,14 @@ class NurtureSweepService:
                     # AI follow-ups were locked in between gets no nudge, and its conversation
                     # keeps its step so unlocking resumes exactly where it stopped.
                     if org_id not in entitled:
-                        entitled[org_id] = await workspace_feature_enabled(org_id, "ai_followups")
+                        entitled[org_id] = await self._follow_ups_enabled(org_id)
                     if not entitled[org_id]:
                         result["skipped"] += 1
                         continue
                     if org_id and org_id not in banquet_starts:
                         banquet_starts[org_id] = await banquet_applied_at(org_id)
                     outcome = await self.process_conversation(
-                        conv, reference, banquet_started_at=banquet_starts.get(org_id),
+                        conv, reference, banquet_started_at=banquet_starts.get(org_id), entitled=entitled,
                     )
                     if outcome == "nudged":
                         result["nudged"] += 1
@@ -408,6 +448,10 @@ class NurtureSweepService:
             after_id = batch[-1].get("_id")
 
         return result
+
+
+def _billing_org(value: Any) -> ObjectId | None:
+    return value if isinstance(value, ObjectId) else (ObjectId(str(value)) if ObjectId.is_valid(str(value or "")) else None)
 
 
 def create_nurture_sweep_service(**kwargs: Any) -> NurtureSweepService:

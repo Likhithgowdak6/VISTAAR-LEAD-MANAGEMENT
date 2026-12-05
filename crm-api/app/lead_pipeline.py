@@ -36,6 +36,7 @@ from app.conversations_repository import (
     touch_conversation,
     upsert_conversation_for_contact,
 )
+from app.features import workspace_feature_enabled
 from app.lead_score import recompute_lead_score
 from app.lead_sources_common import (
     LEAD_SKIP_REASONS,
@@ -138,6 +139,7 @@ class LeadPipeline:
         fn_create_activity: Callable[..., Any] = create_activity,
         fn_send_new_lead_alert: Callable[..., Any] | None = None,
         fn_schedule_auto_greet: Callable[..., Any] = schedule_auto_greet,
+        fn_feature_enabled: Callable[..., Any] | None = None,
         fn_recompute_lead_score: Callable[..., Any] = recompute_lead_score,
         fn_publish_event: Callable[..., Any] = enqueue_conversation_changed,
         fn_compute_provider_key: Callable[..., Any] = compute_contact_provider_key_from_phone,
@@ -160,6 +162,7 @@ class LeadPipeline:
         self._create_activity = fn_create_activity
         self._send_new_lead_alert = fn_send_new_lead_alert
         self._schedule_auto_greet = fn_schedule_auto_greet
+        self._feature_enabled_fn = fn_feature_enabled
         self._recompute_lead_score = fn_recompute_lead_score
         self._publish_event = fn_publish_event
         self._compute_provider_key = fn_compute_provider_key
@@ -466,6 +469,16 @@ class LeadPipeline:
             due_at = base_time + timedelta(milliseconds=self.greet_delay_ms)
 
             try:
+                # A workspace whose Follow-ups are locked books no greeting at all: the sweep and
+                # the delivery gate would stop it later anyway, but work that is never queued
+                # cannot leak. The lead itself is imported either way.
+                feature_enabled = self._feature_enabled_fn or workspace_feature_enabled
+                if not await feature_enabled(org_id, "ai_followups"):
+                    logger.info(
+                        "Auto-greet not scheduled for conversation %s: Follow-ups are locked for this workspace.",
+                        str(conversation["_id"]),
+                    )
+                    return "imported"
                 await self._schedule_auto_greet(
                     conversation_id=conversation["_id"],
                     organization_id=org_id,

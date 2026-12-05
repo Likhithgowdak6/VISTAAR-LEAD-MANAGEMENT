@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 from bson import ObjectId
 
-from app import ai_brain, db
+from app import ai_brain, db, features
 from app.activity import create_activity
 from app.ai_brain_approval import (
     find_pending_approval_for_conversation,
@@ -68,6 +68,23 @@ def _to_object_id(val: Any) -> ObjectId | None:
     return None
 
 
+class AiBrainChannelUnsupported(ValueError):
+    """The AI brain was asked to act on a channel it does not serve (only WhatsApp is served)."""
+
+
+def is_instagram_conversation(conversation: dict[str, Any] | None) -> bool:
+    return bool(conversation) and conversation.get("channel") == "instagram"
+
+
+async def _whatsapp_enabled(organization_id: Any) -> bool:
+    """The workspace's current WhatsApp entitlement. Fails closed: the caller promises never to throw."""
+    try:
+        return await features.workspace_feature_enabled(organization_id, "whatsapp")
+    except Exception as error:  # noqa: BLE001
+        logger.warning("WhatsApp entitlement check failed; AI turn skipped (%s).", type(error).__name__)
+        return False
+
+
 def build_unreadable_media_reason(*, message_type: Optional[str] = None, is_voice_note: bool = False) -> str:
     """Explains why AI paused on an unreadable attachment."""
     if is_voice_note:
@@ -114,10 +131,20 @@ async def handle_inbound_message_for_automation(
     if not settings.ai_brain_enabled:
         return
 
+    # The AI brain answers WhatsApp leads only (INSTAGRAM-DM.md): an Instagram thread never reaches
+    # the brain, so it can never spend credits or a monthly AI request there.
+    if is_instagram_conversation(conversation):
+        return
+
     if not conversation.get("aiAutomationEnabled"):
         return
 
     if conversation.get("aiMode") == "off":
+        return
+
+    # Every reply here goes out over WhatsApp. Checked when the turn runs, before the brain is
+    # called, so a locked workspace spends no credits on a reply that could never be sent.
+    if not await _whatsapp_enabled(organization_id):
         return
 
     effective_owner_instruction = owner_instruction
@@ -404,6 +431,11 @@ async def resume_escalated_conversation_with_instruction(
     owner_message_id: str,
 ) -> None:
     """Resumes an escalated conversation with an explicit instruction from the owner."""
+    # Refused before any state changes: re-enabling automation on a thread the brain never answers
+    # would tell the owner "back on it" while nothing happens.
+    if is_instagram_conversation(conversation):
+        raise AiBrainChannelUnsupported("instagram")
+
     org_id = _to_object_id(organization_id) or organization_id
     conv_id = _to_object_id(conversation.get("_id")) or conversation.get("_id")
 
@@ -468,6 +500,13 @@ async def resolve_approval_for_actor(
     )
     if not approval:
         raise ValueError("AI_BRAIN_APPROVAL_NOT_FOUND")
+
+    # A WhatsApp draft decided while WhatsApp is locked: an "edit" would run a billed revision whose
+    # card and reply could never be sent, and an "approve" would use up the draft on a send the
+    # delivery gate refuses. Refuse before either, and keep the pending draft for after unlock.
+    # Discarding a draft ("skip") sends nothing and calls no model, so it stays allowed.
+    if verdict != "skip" and not is_instagram_conversation(conv) and not await _whatsapp_enabled(org_id):
+        raise features.feature_locked_error("whatsapp", features.REASON_WORKSPACE_LOCK)
 
     result = await ai_brain.send_owner_decision(str(conv_id), verdict, instruction)
 

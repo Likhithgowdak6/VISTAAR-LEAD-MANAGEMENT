@@ -155,6 +155,8 @@ async def test_import_lead_success_and_resubmission():
         "aiContextEnabled": True,
         "autoGreetEnabled": True,
     }
+    # Scheduling now checks the workspace's Follow-ups entitlement; a legacy (no plan) workspace has it.
+    await db.get_database()["organizations"].insert_one({"_id": org_id})
 
     lead = make_lead(external_id="lead_100")
     outcome = await pipeline.import_lead(ls, lead)

@@ -44,6 +44,9 @@ class Harness:
         self.reschedule_reminder = AsyncMock(return_value=None)
         self.set_promised_follow_up = AsyncMock(return_value=None)
         self.enqueue_commitment_retry = AsyncMock(return_value=None)
+        # Both Reminders and AI follow-ups entitled; the locked cases are in
+        # test_feature_lock_promise.py, and the default resolver needs a database.
+        self.feature_enabled = AsyncMock(return_value=True)
         self.logger = MagicMock()
 
         self.service = create_lead_commitment_service(
@@ -54,6 +57,7 @@ class Harness:
             reschedule_reminder=self.reschedule_reminder,
             set_promised_follow_up=self.set_promised_follow_up,
             enqueue_commitment_retry=self.enqueue_commitment_retry,
+            feature_enabled=self.feature_enabled,
             now=lambda: NOW,
             logger=self.logger,
         )

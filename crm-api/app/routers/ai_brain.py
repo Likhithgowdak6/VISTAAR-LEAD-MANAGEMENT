@@ -34,7 +34,11 @@ from app.ai_brain_service import (
     set_automation_for_actor,
     set_nurture_for_actor,
 )
-from app.conversation_access import ConversationAccessDenied, ConversationNotFound
+from app.conversation_access import (
+    ConversationAccessDenied,
+    ConversationNotFound,
+    load_visible_conversation_for_actor,
+)
 from app.conversation_serializer import serialize_conversation
 from app.deps import AuthContext, require_any_permission, require_permission
 from app.permissions import (
@@ -62,6 +66,32 @@ def _validate_object_id(val: str, name: str = "conversationId") -> ObjectId:
             detail={"error": {"code": "VALIDATION_FAILED", "message": f"Invalid {name}."}},
         )
     return ObjectId(val)
+
+
+async def _instagram_lock_guard(auth: AuthContext, conversation_id: ObjectId) -> None:
+    """
+    The conversations router's channel guard, applied before an AI call or an AI state change.
+
+    An Instagram thread is unreachable while Instagram is locked, so it cannot be used to spend
+    credits or to switch its automation around either. WhatsApp threads are unaffected here, and a
+    missing or hidden thread is left to the service, which reports it with its usual codes. The
+    thread is read only when Instagram is actually locked for this person.
+    """
+    from app.routers.conversations import _channel_guard
+
+    if (await auth.feature_decision())["instagram"]["enabled"]:
+        return
+    try:
+        conversation = await load_visible_conversation_for_actor(
+            conversation_id=conversation_id,
+            organization_id=auth.organization_id,
+            actor_id=auth.user_id,
+            permissions=auth.permissions,
+        )
+    except (ConversationNotFound, ConversationAccessDenied):
+        return
+    if conversation.get("channel") == "instagram":
+        await _channel_guard(auth, conversation)
 
 
 def map_ai_brain_error(error: Exception) -> HTTPException:
@@ -188,6 +218,7 @@ async def resolve_approval(
 ) -> dict[str, Any]:
     """Resolves pending draft (approve/edit/skip)."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         result = await resolve_approval_for_actor(
             organization_id=auth.organization_id,
@@ -210,6 +241,7 @@ async def set_automation(
 ) -> dict[str, Any]:
     """Toggles conversation qualifying automation."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         updated = await set_automation_for_actor(
             organization_id=auth.organization_id,
@@ -231,6 +263,7 @@ async def set_nurture(
 ) -> dict[str, Any]:
     """Toggles conversation chasing nurture."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         updated = await set_nurture_for_actor(
             organization_id=auth.organization_id,
@@ -251,6 +284,7 @@ async def check_outcome(
 ) -> dict[str, Any]:
     """Re-evaluates conversation outcome classification."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         outcome = await check_outcome_for_actor(
             organization_id=auth.organization_id,
@@ -271,6 +305,7 @@ async def generate_proposal(
 ) -> dict[str, Any]:
     """Generates structured proposal draft."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         content = await generate_proposal_for_actor(
             organization_id=auth.organization_id,
@@ -308,6 +343,7 @@ async def render_proposal(
 ) -> dict[str, Any]:
     """Renders structured proposal into downloadable document."""
     cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
     try:
         rendered = await render_proposal_for_actor(
             organization_id=auth.organization_id,

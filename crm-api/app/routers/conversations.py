@@ -1050,6 +1050,22 @@ async def generate_ai_draft_endpoint(
     conv_id = _to_object_id(conversationId)
     actor = auth.user
 
+    # The channel lock is checked before the draft opens a billable action: an Instagram thread in
+    # a workspace without Instagram must not spend credits or a monthly AI request. A missing or
+    # hidden thread is left to the draft service, which reports it with its own codes.
+    if not (await auth.feature_decision())["instagram"]["enabled"]:
+        try:
+            visible = await load_visible_conversation_for_actor(
+                conversation_id=conv_id,
+                organization_id=org_id,
+                actor_id=auth.user_id,
+                permissions=auth.permissions,
+            )
+        except (ConversationNotFound, ConversationAccessDenied):
+            visible = None
+        if visible is not None and visible.get("channel") == "instagram":
+            await _channel_guard(auth, visible)
+
     draft = await ai_draft.generate_reply_draft_for_actor(
         organization_id=org_id,
         conversation_id=conv_id,

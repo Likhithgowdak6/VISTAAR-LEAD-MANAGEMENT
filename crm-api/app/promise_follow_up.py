@@ -29,6 +29,11 @@ AT MOST ONE MESSAGE PER PROMISE:
 3. The nurture sweep skips any conversation with a promise outstanding.
 4. If the lead answers first, `update_conversation_preview` nulls `promisedFollowUpAt` so the
    promise follow-up never fires.
+
+A LOCKED WORKSPACE GETS NOTHING, AND LOSES NOTHING. The `ai_followups` entitlement is read when
+the sweep runs - before the claim, and again fresh just before the AI call - so a promise owed
+to a locked workspace is neither drafted, billed nor sent, and stays owed. Unlocking resumes it
+once; one that has gone more than PROMISE_MAX_LATENESS_MS stale meanwhile is dropped, not fired.
 """
 
 import asyncio
@@ -39,13 +44,22 @@ from typing import Any, Callable
 from bson import ObjectId
 from pymongo import ReturnDocument
 
-from app import ai_brain, db
+from app import ai_billing, ai_brain, db
 from app.activity import ACTIVITY_EVENTS, create_activity as default_create_activity
+from app.ai_brain_context import build_ai_brain_context
+from app.ai_brain_system_user import get_or_create_ai_system_user
 from app.config import settings
+from app.conversations_repository import find_messages_by_conversation_cursor
+from app.features import workspace_feature_enabled
+from app.outbound_messages import enqueue_outbound_message
 
 _logger = logging.getLogger("crm-api.promise-follow-up")
 
 DUE_BATCH_SIZE = 200
+
+# Promised follow-ups are sold as part of AI follow-ups: one lock stops both, and the catalog's
+# dependency on WhatsApp means locking WhatsApp stops them too.
+FEATURE_KEY = "ai_followups"
 
 # Everything that is neither won, lost nor closed. Mirrors the nurture sweep's own list.
 ACTIVE_STAGES: tuple[str, ...] = ("new", "contacted", "qualified", "proposal")
@@ -150,52 +164,40 @@ async def claim_promised_follow_up(
     )
 
 
-async def default_find_messages_by_conversation_cursor(
+async def release_promised_follow_up(
     *,
-    organization_id: Any,
-    conversation_id: Any,
-    limit: int = 40,
-) -> list[dict[str, Any]]:
-    cid = _to_object_id(conversation_id) or conversation_id
-    oid = _to_object_id(organization_id) or organization_id
-    cursor = db.get_database()["messages"].find(
-        {"organizationId": oid, "conversationId": cid, "isDeleted": {"$ne": True}}
-    ).sort([("createdAt", -1)]).limit(limit)
-    return await cursor.to_list(length=limit)
+    claimed: dict[str, Any],
+    due_at: datetime,
+) -> bool:
+    """
+    Undoes a claim that found the feature locked before any AI call, so the promise is still
+    owed when the workspace is unlocked.
 
-
-async def default_build_ai_brain_context(
-    *,
-    organization_id: Any,
-    category: str | None = None,
-) -> dict[str, Any]:
-    return {"knowledgeText": "", "styleExamples": ""}
-
-
-async def default_get_or_create_ai_system_user(
-    *,
-    organization_id: Any,
-) -> dict[str, Any]:
-    oid = _to_object_id(organization_id) or organization_id
-    user = await db.get_database()["users"].find_one(
-        {"organizationId": oid, "email": "ai-assistant@internal.local"}
+    COMPARE-AND-SET ON THE CLAIMED STATE: the due time is put back only if nothing happened to
+    the conversation since the claim. A reply from the lead clears the key and moves
+    `lastInboundAt`, a newer promise sets a new due time - either one wins over the old promise.
+    """
+    result = await db.get_database()["conversations"].update_one(
+        {
+            "_id": claimed.get("_id"),
+            "organizationId": claimed.get("organizationId"),
+            "promisedFollowUpAt": None,
+            "promisedFollowUpKey": claimed.get("promisedFollowUpKey"),
+            "lastInboundAt": claimed.get("lastInboundAt"),
+        },
+        {"$set": {"promisedFollowUpAt": due_at, "promisedFollowUpKey": claimed.get("promisedFollowUpKey")}},
     )
-    if user:
-        return user
-    res = await db.get_database()["users"].insert_one({
-        "organizationId": oid,
-        "name": "AI Assistant",
-        "email": "ai-assistant@internal.local",
-        "role": "admin",
-        "status": "active",
-        "createdAt": datetime.now(timezone.utc),
-    })
-    return {"_id": res.inserted_id, "organizationId": oid, "name": "AI Assistant"}
+    return result.modified_count == 1
 
 
-class _DefaultOutboundMessageService:
-    async def enqueue_outbound_message(self, **kwargs: Any) -> dict[str, Any]:
-        return {"created": True, "message": {}}
+def _as_object_id(value: Any) -> ObjectId | None:
+    return value if isinstance(value, ObjectId) else (ObjectId(str(value)) if ObjectId.is_valid(str(value or "")) else None)
+
+
+class _OutboundMessages:
+    """The real outbound queue. It reads the WhatsApp number from the conversation it is given."""
+
+    enqueue_outbound_message = staticmethod(enqueue_outbound_message)
 
 
 class PromiseFollowUpService:
@@ -206,25 +208,35 @@ class PromiseFollowUpService:
         *,
         find_due_promised_follow_ups: Callable[..., Any] = find_due_promised_follow_ups,
         claim_promised_follow_up: Callable[..., Any] = claim_promised_follow_up,
-        find_messages_by_conversation_cursor: Callable[..., Any] = default_find_messages_by_conversation_cursor,
+        release_promised_follow_up: Callable[..., Any] = release_promised_follow_up,
+        find_messages_by_conversation_cursor: Callable[..., Any] = find_messages_by_conversation_cursor,
         outbound_message_service: Any = None,
-        build_ai_brain_context: Callable[..., Any] = default_build_ai_brain_context,
-        get_or_create_ai_system_user: Callable[..., Any] = default_get_or_create_ai_system_user,
+        build_ai_brain_context: Callable[..., Any] = build_ai_brain_context,
+        get_or_create_ai_system_user: Callable[..., Any] = get_or_create_ai_system_user,
         get_followup: Callable[..., Any] = ai_brain.get_followup,
         create_activity: Callable[..., Any] = default_create_activity,
+        feature_enabled: Callable[..., Any] | None = None,
         logger: Any = None,
         now: Callable[[], datetime] | None = None,
     ):
         self._find_due_promised_follow_ups = find_due_promised_follow_ups
         self._claim_promised_follow_up = claim_promised_follow_up
+        self._release_promised_follow_up = release_promised_follow_up
         self._find_messages_by_conversation_cursor = find_messages_by_conversation_cursor
-        self._outbound_message_service = outbound_message_service or _DefaultOutboundMessageService()
+        self._outbound_message_service = outbound_message_service or _OutboundMessages()
         self._build_ai_brain_context = build_ai_brain_context
         self._get_or_create_ai_system_user = get_or_create_ai_system_user
         self._get_followup = get_followup
         self._create_activity = create_activity
+        self._feature_enabled = feature_enabled
         self._logger = logger or _logger
         self._now = now or (lambda: datetime.now(timezone.utc))
+
+    async def _entitled(self, organization_id: Any) -> bool:
+        # Resolved at call time rather than bound in __init__, so the module attribute stays
+        # patchable and every check reads the workspace as it is now.
+        check = self._feature_enabled or workspace_feature_enabled
+        return bool(await check(organization_id, FEATURE_KEY))
 
     async def _record_skip(
         self,
@@ -301,7 +313,7 @@ class PromiseFollowUpService:
 
         transcript = [
             {
-                "role": "lead" if msg.get("direction") == "in" else "us",
+                "role": "lead" if msg.get("direction") in ("in", "inbound") else "us",
                 "text": msg.get("body", "") or "",
             }
             for msg in reversed(recent_messages)
@@ -313,22 +325,45 @@ class PromiseFollowUpService:
             category=claimed.get("aiCategory"),
         )
 
-        result = await self._get_followup(
-            str(conversation_id),
-            {
-                "facts": claimed.get("aiFacts") or {},
-                "transcript": transcript,
-                "promiseContext": build_promise_fact(
-                    claimed.get("promisedFollowUpDirection") or "contact_lead",
-                    claimed.get("promisedFollowUpQuote"),
-                ),
-                "step": 1,
-                "total": 1,
-                "daysSilent": 0,
-                "knowledgeText": context.get("knowledgeText", ""),
-                "styleExamples": context.get("styleExamples", ""),
-            },
-        )
+        due_timestamp = int(due_dt.timestamp() * 1000)
+        fallback_key = f"{str(conversation_id)}:{due_timestamp}"
+        promise_key = claimed.get("promisedFollowUpKey") or fallback_key
+        idempotency_key = f"promise:{promise_key}"
+
+        # Read fresh, not from the sweep's memo: a lock that landed after this row was claimed
+        # must stop it before the provider is called or a credit is held. The claim is handed
+        # back so the promise is still owed, on its normal schedule, once the feature returns.
+        if not await self._entitled(organization_id):
+            await self._release_promised_follow_up(claimed=claimed, due_at=due_at)
+            return "locked"
+
+        # One promised follow-up is one billable action, keyed by the promise itself.
+        try:
+            async with ai_billing.ai_action(
+                _as_object_id(organization_id), "follow_up", key=idempotency_key,
+                trigger=ai_billing.AUTOMATION, conversation_id=_as_object_id(conversation_id),
+            ):
+                result = await self._get_followup(
+                    str(conversation_id),
+                    {
+                        "facts": claimed.get("aiFacts") or {},
+                        "transcript": transcript,
+                        "promiseContext": build_promise_fact(
+                            claimed.get("promisedFollowUpDirection") or "contact_lead",
+                            claimed.get("promisedFollowUpQuote"),
+                        ),
+                        "step": 1,
+                        "total": 1,
+                        "daysSilent": 0,
+                        "knowledgeText": context.get("knowledgeText", ""),
+                        "styleExamples": context.get("styleExamples", ""),
+                    },
+                )
+        except ai_billing.PausedError:
+            # Recorded on the lead's timeline like every other reason a promise was not kept, so
+            # the owner can see it and follow up by hand.
+            await self._record_skip(claimed, "ai_paused", due_at)
+            return "skipped"
 
         body = str(result.get("message") or "").strip()
         if body == "":
@@ -336,11 +371,6 @@ class PromiseFollowUpService:
             return "skipped"
 
         system_user = await self._get_or_create_ai_system_user(organization_id=organization_id)
-
-        due_timestamp = int(due_dt.timestamp() * 1000)
-        fallback_key = f"{str(conversation_id)}:{due_timestamp}"
-        promise_key = claimed.get("promisedFollowUpKey") or fallback_key
-        idempotency_key = f"promise:{promise_key}"
 
         enqueue_fn = getattr(
             self._outbound_message_service,
@@ -384,6 +414,7 @@ class PromiseFollowUpService:
         reference = self._now()
         result = {"scanned": 0, "sent": 0, "skipped": 0, "failed": 0}
         after_id = None
+        entitled: dict[Any, bool] = {}
 
         while True:
             batch = await self._find_due_promised_follow_ups(
@@ -398,10 +429,21 @@ class PromiseFollowUpService:
             for conversation in batch:
                 result["scanned"] += 1
                 try:
+                    org_id = conversation.get("organizationId")
+                    # Checked when the sweep RUNS, before the claim. A locked row is left exactly
+                    # as it is - unclaimed, due time intact, nothing on the timeline (this runs
+                    # every few minutes) - so unlocking resumes it on its normal schedule.
+                    if org_id not in entitled:
+                        entitled[org_id] = await self._entitled(org_id)
+                    if not entitled[org_id]:
+                        result["skipped"] += 1
+                        continue
                     outcome = await self._process_conversation(conversation, reference)
                     if outcome == "sent":
                         result["sent"] += 1
                     else:
+                        if outcome == "locked":
+                            entitled[org_id] = False
                         result["skipped"] += 1
                 except Exception as err:
                     result["failed"] += 1
