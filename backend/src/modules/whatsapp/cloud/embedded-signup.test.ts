@@ -89,8 +89,8 @@ describe('Meta server-to-server onboarding', () => {
     expect(url.searchParams.has('redirect_uri')).toBe(false);
     expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error', signal: expect.any(AbortSignal) }));
   });
-  it('includes the configured Meta SDK redirect in a single exchange request', async () => {
-    const redirectUri = 'https://staticxx.facebook.com/x/connect/xd_arbiter/?version=46';
+  it('includes the exact configured launch page in a single exchange request', async () => {
+    const redirectUri = 'https://crm.example.test:8443/team?tab=accounts';
     const fetchFn = vi.fn<typeof fetch>(async () => Response.json({ access_token: token }));
     const previous = env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI;
     env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI = redirectUri;

@@ -7,7 +7,7 @@ PIN before opening Meta (or supply the existing PIN). This is not the SMS verifi
 
 ## Platform setup (once per SaaS installation)
 
-This integration uses Embedded Signup **v4**, the current Meta implementation. It is intended for
+This integration uses Embedded Signup **v4**. It is intended for
 Tech Providers, with customers paying Meta directly. It does not implement a Solution Partner credit
 line, WABA-only onboarding, multi-WABA onboarding, or WhatsApp Business App coexistence/history sync.
 Unsupported completion types fail with an explanation rather than marking a number connected.
@@ -33,6 +33,11 @@ Unsupported completion types fail with an explanation rather than marking a numb
    WhatsApp app is used, set both WhatsApp-specific values consistently. These are **platform**
    settings; customers never enter the platform app secret. Existing encryption key settings are
    required for both temporary and permanent business-token storage.
+
+   If Meta Support requires a redirect URI for your app's code exchange, set
+   `WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI` to the exact HTTPS page where the SDK initializes and
+   signup launches, such as `https://crm.example.com/team`. Allow the same URL in Facebook Login
+   for Business and use that page for a fresh signup attempt.
 5. In the WhatsApp product, verify the existing HTTPS webhook callback
    `/api/v1/whatsapp/cloud/webhook` using the platform verify token. Subscribe to `messages` and
    `account_update` as required by Meta. Keep signature verification enabled.
