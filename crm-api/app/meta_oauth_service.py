@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import time
+from datetime import datetime, timezone
 from typing import Any, NamedTuple
 import httpx
 
@@ -184,7 +185,7 @@ def _read_token_response(body: dict[str, Any], label: str) -> MetaTokenResult:
     expires_in = body.get("expires_in")
     expires_at = None
     if isinstance(expires_in, (int, float)) and expires_in > 0:
-        expires_at = datetime.fromtimestamp(time.time() + expires_in)
+        expires_at = datetime.fromtimestamp(time.time() + expires_in, tz=timezone.utc)
 
     return MetaTokenResult(access_token=token, expires_at=expires_at)
 

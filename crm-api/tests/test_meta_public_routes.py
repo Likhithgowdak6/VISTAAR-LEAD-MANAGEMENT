@@ -6,6 +6,7 @@ Tests OAuth callback redirects, webhook handshake, and HMAC signature verificati
 import hashlib
 import hmac
 import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 from bson import ObjectId
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ import pytest
 
 from app.config import settings
 from app.main import app
-from app.meta_oauth_service import MetaTokenResult, sign_meta_oauth_state
+from app.meta_oauth_service import sign_meta_oauth_state
 
 SECRET = "super_test_meta_secret_12345"
 TOKEN = "test_verify_token_98765"
@@ -54,23 +55,28 @@ def test_meta_oauth_callback_success(client):
 
     with patch.object(settings, "meta_app_secret", SECRET), \
          patch.object(settings, "frontend_origin", "https://crm.example.com"), \
-         patch("app.routers.meta.exchange_code_for_user_token", new_callable=AsyncMock) as mock_exch, \
-         patch("app.routers.meta.extend_user_token", new_callable=AsyncMock) as mock_ext, \
-         patch("app.routers.meta.fetch_meta_authorized_user", new_callable=AsyncMock) as mock_usr, \
+         patch("app.meta_oauth_service._post_to_graph", new_callable=AsyncMock) as graph, \
          patch("app.routers.meta.save_meta_connection", new_callable=AsyncMock) as mock_save:
 
-        mock_exch.return_value = MetaTokenResult(access_token="short_tok", expires_at=None)
-        mock_ext.return_value = MetaTokenResult(access_token="long_tok", expires_at=None)
-        mock_usr.return_value = {"id": "fb_user_1", "name": "Studio Admin"}
+        graph.side_effect = [
+            {"access_token": "short_tok", "expires_in": 3600},
+            {"access_token": "long_tok", "expires_in": 5184000},
+            {"id": "fb_user_1", "name": "Studio Admin"},
+        ]
         mock_save.return_value = {"_id": ObjectId()}
 
         valid_state = sign_meta_oauth_state(org_id, user_id, app_secret=SECRET)
+        before = datetime.now(timezone.utc)
         res = client.get(f"/api/v1/meta/oauth/callback?state={valid_state}&code=valid_code", follow_redirects=False)
+        after = datetime.now(timezone.utc)
 
         assert res.status_code == 302
         assert res.headers["location"].startswith("https://crm.example.com")
         assert "metaConnectResult=connected" in res.headers["location"]
         mock_save.assert_called_once()
+        saved = mock_save.call_args.kwargs
+        assert saved["access_token"] == "long_tok"
+        assert before + timedelta(days=60) <= saved["access_token_expires_at"] <= after + timedelta(days=60)
 
 
 def test_meta_webhook_verification_handshake(client):
