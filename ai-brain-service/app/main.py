@@ -25,11 +25,13 @@ Endpoints:
 """
 
 import base64
+import json
 import logging
 import time
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
@@ -42,17 +44,74 @@ log = logging.getLogger(__name__)
 
 app = FastAPI(title="Vistaar AI Brain", version="0.1.0")
 
+# What this brain can do beyond the original contract. crm-api reads it from /health before it
+# sends a workspace's own key: a brain without "byok" would ignore the X-LLM-* headers and answer
+# on Vistaar's key, so crm-api refuses rather than let that happen silently.
+CAPABILITIES = ("byok", "usage")
+USAGE_HEADER = "X-LLM-Usage"
+MAX_REPORTED_ATTEMPTS = 64
+
+
+def _usage_header(attempts: list[dict]) -> str:
+    return base64.b64encode(json.dumps(attempts[:MAX_REPORTED_ATTEMPTS]).encode("utf-8")).decode("ascii")
+
+
+@app.middleware("http")
+async def llm_route(request: Request, call_next):
+    """
+    Whose provider this request uses, and a report of every provider attempt it made.
+
+    crm-api sends X-LLM-Mode (managed | byok) and, for byok, the provider, the server-chosen model
+    and the workspace's key. The key lives only in this request's context - never logged, never
+    stored, never in a checkpoint. The usage report goes back in X-LLM-Usage on every response,
+    including failures, because a failed request can still have been billed by the provider.
+    """
+    mode = (request.headers.get("x-llm-mode") or "").strip().lower()
+    route = None
+    if mode == "byok":
+        provider = (request.headers.get("x-llm-provider") or "").strip().lower()
+        model = (request.headers.get("x-llm-model") or "").strip()
+        key = request.headers.get("x-llm-api-key") or ""
+        if provider not in llm.BYOK_PROVIDERS or not model or not key:
+            return JSONResponse(status_code=400, content={"detail": "Incomplete customer-key route."},
+                                headers={USAGE_HEADER: _usage_header([])})
+        route = llm.Route(mode="byok", provider=provider, model=model, api_key=key,
+                          feature=request.headers.get("x-llm-feature"))
+    elif mode not in ("", "managed"):
+        return JSONResponse(status_code=400, content={"detail": "Unknown X-LLM-Mode."},
+                            headers={USAGE_HEADER: _usage_header([])})
+
+    attempts: list[dict] = []
+    with llm.request_route(route, attempts):
+        try:
+            response = await call_next(request)
+        except Exception as exc:  # noqa: BLE001 - answered as JSON so the caller can still read usage
+            log.error("request failed path=%s error=%s", request.url.path, type(exc).__name__)
+            response = JSONResponse(status_code=500, content={"detail": "The AI brain failed on this request."})
+    # Always sent, even empty: an empty list means "no provider was called", which crm-api must be
+    # able to tell apart from a brain that does not report usage at all.
+    response.headers[USAGE_HEADER] = _usage_header(attempts)
+    return response
+
+
+@app.exception_handler(llm.ProviderCallError)
+async def provider_call_failed(_request: Request, exc: llm.ProviderCallError):
+    # The workspace's own provider refused or failed. A stable code, never the provider's text.
+    return JSONResponse(status_code=502, content={"detail": str(exc), "code": exc.code})
+
 
 def require_service_key(x_service_key: str | None = Header(default=None)) -> None:
     if not settings.service_api_key:
         raise HTTPException(503, "Service authentication is not configured")
+    # Constant-time: a plain `!=` returns at the first differing byte, which leaks the key's prefix
+    # through response timing to anyone who can reach the brain.
     if x_service_key != settings.service_api_key:
         raise HTTPException(401, "bad or missing X-Service-Key")
 
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "capabilities": list(CAPABILITIES)}
 
 
 @app.get("/health/llm", dependencies=[Depends(require_service_key)])

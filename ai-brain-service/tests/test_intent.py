@@ -233,9 +233,15 @@ class FailureModes(unittest.TestCase):
         def _raise(**_kwargs):
             raise RuntimeError("model returned no text")
 
+        # A 500, not a verdict. Answered as JSON by main.py's route middleware (rather than
+        # Starlette's plain-text page) so the per-attempt usage report still reaches crm-api: a
+        # request that failed after the provider answered may still have been billed.
         with patch("app.intent.complete_json", _raise):
-            with self.assertRaises(RuntimeError):
-                post("Wedding shoot price?")
+            response = post("Wedding shoot price?")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("intent", response.json())
+        self.assertIn("X-LLM-Usage", response.headers)
 
 
 class ResponseSchema(unittest.TestCase):

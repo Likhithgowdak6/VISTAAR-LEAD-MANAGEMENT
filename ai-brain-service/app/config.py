@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # answers its own CRM and not the open internet.
     service_api_key: str = ""
 
+    # A workspace's own API key ("My API key" mode) arrives per request from crm-api. These only
+    # move WHERE such a request goes, and exist for the local preview's mock providers. Empty
+    # means the provider's real address.
+    byok_openai_base_url: str = ""
+    byok_anthropic_base_url: str = ""
+    byok_openrouter_base_url: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
