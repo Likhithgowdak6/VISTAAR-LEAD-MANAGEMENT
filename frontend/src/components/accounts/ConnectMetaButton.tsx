@@ -10,11 +10,15 @@ import { TOUCH } from '../../crm/workspace-admin/layout';
 import { loadFacebookSdk, parseSignupEvent, type FacebookSdk, type SignupAssets } from '../../lib/meta-embedded-signup';
 import { errorMessage, type WhatsAppAccount } from '../types';
 
-interface Props { accountId: string; onConnected: (account: WhatsAppAccount) => void }
+interface Props {
+  accountId: string;
+  onConnected: (account: WhatsAppAccount) => void;
+  onWaitingForMeta?: (waiting: boolean) => void;
+}
 type Ready = { config: EmbeddedSignupConfig; state: string; sdk: FacebookSdk };
 type SignupPhase = 'waiting-for-meta' | 'connecting';
 
-const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
+const ConnectMetaButton = ({ accountId, onConnected, onWaitingForMeta }: Props) => {
   const { authedRequest } = useAuth();
   const [ready, setReady] = useState<Ready | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -49,6 +53,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
   const launch = () => {
     if (!ready || busy || !/^\d{6}$/.test(pin)) return;
     setPhase('waiting-for-meta');
+    onWaitingForMeta?.(true);
     setError(null);
     let stopped = false;
     let assets: SignupAssets | null = null;
@@ -58,7 +63,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
     const end = () => { stopped = true; window.removeEventListener('message', receive); clearTimeout(timeout); };
     const fail = (message: string) => {
       if (stopped) return;
-      end(); setPhase(null); setReady(null); setError(message);
+      end(); setPhase(null); onWaitingForMeta?.(false); setReady(null); setError(message);
     };
     const complete = async () => {
       if (stopped || !exchanged || !assets || finishing) return;
@@ -90,6 +95,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
         if (!code) { fail('Meta login did not complete. Please try again.'); return; }
         exchanging = true;
         setPhase('connecting');
+        onWaitingForMeta?.(false);
         // Do not wait for the independent FINISH event: Meta's code lives for just 30 seconds.
         void authedRequest((token) => exchangeEmbeddedSignup({ token, accountId, state: ready.state, code }))
           .then(() => { exchanged = true; void complete(); })

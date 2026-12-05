@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConnectMetaButton from '../components/accounts/ConnectMetaButton';
+import ConnectCloudModal from '../components/accounts/ConnectCloudModal';
+import type { WhatsAppAccount } from '../components/types';
 import type * as MetaSignup from '../lib/meta-embedded-signup';
 import * as api from '../api/endpoints';
 import { loadFacebookSdk, parseSignupEvent, type FacebookSdk } from '../lib/meta-embedded-signup';
@@ -11,6 +13,7 @@ vi.mock('../lib/meta-embedded-signup', async (original) => ({
 }));
 const { authedRequest } = vi.hoisted(() => ({ authedRequest: (fn: (token: string) => unknown) => fn('session-token') }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ authedRequest }) }));
+vi.mock('../hooks/useMobileBackLayer', () => ({ useMobileBackLayer: vi.fn() }));
 
 const finish = { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { phone_number_id: '123456789', waba_id: '987654321' } };
 const message = (data = finish, origin = 'https://www.facebook.com') => {
@@ -38,6 +41,25 @@ const launch = async () => {
 };
 
 describe('Connect with Meta', () => {
+  it('hides the CRM dialog while Meta is open and completes the same attempt when it returns', async () => {
+    const onConnected = vi.fn();
+    const account = { id: 'account', name: 'Official number' } as WhatsAppAccount;
+    render(<ConnectCloudModal account={account} onClose={vi.fn()} onConnected={onConnected} />);
+    const connect = await screen.findByRole('button', { name: 'Connect with Meta' });
+    fireEvent.change(screen.getByLabelText('WhatsApp two-step verification PIN'), { target: { value: '123456' } });
+    fireEvent.click(connect);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for Meta sign-in');
+
+    message();
+    act(() => callback({ authResponse: { code: 'short-lived-code' } }));
+
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(api.startEmbeddedSignup).toHaveBeenCalledTimes(1);
+    expect(onConnected).toHaveBeenCalledTimes(1);
+  });
   it.each(['code-first', 'assets-first'])('completes once with %s callbacks and never asks for API credentials', async (order) => {
     const { connected } = await launch();
     expect(sdk.login).toHaveBeenCalledWith(expect.any(Function), {

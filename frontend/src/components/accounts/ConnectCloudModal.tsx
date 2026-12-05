@@ -11,6 +11,7 @@
  * returned is what lets an admin catch it in the two seconds before anybody notices.
  */
 import { type FormEvent, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { connectCloudAccount } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
@@ -47,6 +48,7 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState<WhatsAppAccount | null>(null);
+  const [waitingForMeta, setWaitingForMeta] = useState(false);
 
   const update = (field: keyof CloudForm) => (value: string) =>
     setForm((current) => ({ ...current, [field]: value }));
@@ -201,8 +203,9 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
     );
   };
 
-  return (
-    <AdminOverlay label={`Connect ${account.name} to the WhatsApp Cloud API`} width="lg:max-w-112">
+  return (<>
+    <AdminOverlay label={`Connect ${account.name} to the WhatsApp Cloud API`} width="lg:max-w-112"
+      hidden={waitingForMeta}>
       <OverlayHeader
         title={`Connect ${account.name}`}
         description={connected ? undefined : 'Official WhatsApp API'}
@@ -210,7 +213,7 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
       />
 
       <div className={OVERLAY_BODY}>
-        {!connected ? <ConnectMetaButton accountId={account.id} onConnected={(result) => {
+        {!connected ? <ConnectMetaButton accountId={account.id} onWaitingForMeta={setWaitingForMeta} onConnected={(result) => {
           setForm(EMPTY);
           setConnected(result);
           onConnected?.();
@@ -232,7 +235,21 @@ const ConnectCloudModal = ({ account, onClose, onConnected }: Props) => {
         </Button>
       </div>
     </AdminOverlay>
-  );
+    {waitingForMeta ? createPortal(
+      <aside aria-label="WhatsApp signup" className="crm fixed inset-x-4 top-4 z-[60] ml-auto max-w-96 rounded-panel border border-line bg-surface-raised p-4 text-fg shadow-[var(--shadow-3)]">
+        <div role="status">
+          <p className="text-body font-semibold">Waiting for Meta sign-in…</p>
+          <p className="mt-1 text-dense text-fg-muted">
+            Complete signup in the Facebook window. If it’s behind the CRM, switch windows through your taskbar.
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onClose} className={`mt-3 ${TOUCH}`}>
+          Cancel signup
+        </Button>
+      </aside>,
+      document.body,
+    ) : null}
+  </>);
 };
 
 export default ConnectCloudModal;

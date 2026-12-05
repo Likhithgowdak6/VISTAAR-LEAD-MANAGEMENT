@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { cx } from '../ui/cx';
 import { IconButton } from '../ui/primitives';
 
-export function AdminOverlay({ label, children, width = 'max-w-112' }: {
+export function AdminOverlay({ label, children, width = 'max-w-112', hidden = false }: {
   /** The dialog's accessible name. */
   label: string;
   children: ReactNode;
@@ -26,10 +26,12 @@ export function AdminOverlay({ label, children, width = 'max-w-112' }: {
    * not `max-w-md`) so the panel grows with the desktop type scale instead of squeezing it.
    */
   width?: string;
+  hidden?: boolean;
 }) {
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={label} data-mobile-sheet-backdrop
-      className="crm fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4">
+    <div role="dialog" aria-modal="true" aria-label={label} hidden={hidden}
+      data-mobile-sheet-backdrop={hidden ? undefined : true}
+      className={cx('crm fixed inset-0 z-[60] items-center justify-center bg-transparent p-4', hidden ? 'hidden' : 'flex')}>
       <div className="anim-fade absolute inset-0 bg-overlay" aria-hidden="true" />
       <div className={cx(
         'anim-pop relative flex max-h-[min(90dvh,calc(var(--spacing)*190))] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised text-fg shadow-[var(--shadow-3)]',
