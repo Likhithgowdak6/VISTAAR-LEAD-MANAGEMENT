@@ -10,6 +10,7 @@ import { OVERLAY_ROOT, PANEL, PANEL_BODY, PANEL_FOOTER, SCRIM, TOUCH } from '../
 import { cx } from '../../crm/ui/cx';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Pill, Skeleton, Textarea } from '../../crm/ui/primitives';
+import AiCostNote from '../ai/AiCostNote';
 
 /**
  * Four ways of saying the same prices, and the owner keeps one.
@@ -183,6 +184,7 @@ const TemplateGenerateDialog = ({ onClose, onSaved, initialDetails = '' }: Props
                     ? 'Show me four more'
                     : 'Write four versions'}
               </Button>
+              <AiCostNote feature="template_generation" />
               <Button variant="ghost" onClick={onClose} className={cx('ml-auto', TOUCH)}>
                 Cancel
               </Button>

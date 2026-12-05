@@ -5,10 +5,10 @@ import { useAuth } from '../../auth/AuthContext';
 import { buildRawDetails } from '../../lib/template-context';
 import { TAP } from '../../crm/lead-panel/tap';
 import { InlineError, SectionHeader } from '../../crm/lead-panel/ui';
-import { cx } from '../../crm/ui/cx';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Textarea } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage } from '../types';
+import AiCostNote from '../ai/AiCostNote';
 
 type Props = {
   /** The thread these messages will be sent to. The ONLY routing input - never a name. */
@@ -203,16 +203,19 @@ const MessageTemplatesSection = ({ conversationId, aiCategory, aiFacts }: Props)
         </p>
       </div>
 
-      <Button
-        variant="secondary"
-        size="sm"
-        icon="sparkles"
-        onClick={handleGenerate}
-        disabled={generating || offer.trim() === ''}
-        className={cx('mt-2.5', TAP)}
-      >
-        {generating ? 'Writing…' : 'Generate templates'}
-      </Button>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="sparkles"
+          onClick={handleGenerate}
+          disabled={generating || offer.trim() === ''}
+          className={TAP}
+        >
+          {generating ? 'Writing…' : 'Generate templates'}
+        </Button>
+        <AiCostNote feature="template_generation" />
+      </div>
 
       {error ? <InlineError>{error}</InlineError> : null}
 

@@ -4,6 +4,7 @@ import InstagramPanel from '../components/settings/InstagramPanel';
 import WorkspaceOperations from '../components/settings/WorkspaceOperations';
 import WebsiteEnquirySettings from '../components/venue/WebsiteEnquirySettings';
 import PlatformLink from '../components/settings/PlatformLink';
+import AiCreditsPanel from '../components/settings/AiCreditsPanel';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import {
@@ -228,6 +229,10 @@ const SettingsPage = ({
   const index: IndexEntry[] = [
     ...(canManage ? [{ id: 'settings-workspace', label: 'Workspace', icon: 'building' as const }] : []),
     { id: 'settings-owner', label: 'Owner WhatsApp', icon: 'whatsapp' },
+    ...(canManage ? [
+      { id: 'settings-ai', label: 'AI credits', icon: 'zap' as const },
+      { id: 'settings-ai-key', label: 'AI API key', icon: 'key' as const },
+    ] : []),
     ...(showOperations ? [{ id: 'settings-operations', label: 'Operations', icon: 'chart' as const }] : []),
     ...(showWebsite ? [{ id: 'settings-website', label: 'Website enquiries', icon: 'globe' as const }] : []),
     ...(showCapi ? [{ id: 'settings-capi', label: 'Conversions API', icon: 'target' as const }] : []),
@@ -314,6 +319,9 @@ const SettingsPage = ({
               </form>
             )}
           </SettingsPanel>
+
+          {/* How AI is paid for. Every write behind it is checked by crm-api (settings.manage). */}
+          {canManage ? <AiCreditsPanel /> : null}
 
           {showOperations ? (
             <div id="settings-operations" className="scroll-mt-6"><WorkspaceOperations /></div>

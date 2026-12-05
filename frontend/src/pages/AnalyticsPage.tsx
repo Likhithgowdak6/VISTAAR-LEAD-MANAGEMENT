@@ -37,6 +37,7 @@ import { useFeatures } from '../lib/features';
 import { Icon } from '../crm/ui/icons';
 import { Button, Skeleton } from '../crm/ui/primitives';
 import AiPerformancePanel from '../components/analytics/AiPerformancePanel';
+import AiUsagePanel from '../components/analytics/AiUsagePanel';
 import SalesConversionsPanel from '../components/analytics/SalesConversionsPanel';
 import AttentionTable from '../components/analytics/AttentionTable';
 import BreakdownsPanel from '../components/analytics/BreakdownsPanel';
@@ -74,6 +75,9 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
   // Sales conversions is the Advanced sales reports feature; the attention list and its CSV are
   // Full reporting. Locked, they are not fetched at all - not fetched and then hidden.
   const reportingAllowed = can('full_reporting');
+  // Workspace-wide, like the rest of this page's aggregates; crm-api checks the same pair.
+  const canViewAiUsage = hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
+    || hasPermission(permissions, PERMISSIONS.SETTINGS_MANAGE);
   const canViewSales = can('sales_reports') && hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
     && hasPermission(permissions, PERMISSIONS.INVOICES_READ);
 
@@ -354,6 +358,8 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
             onExport={() => void exportCsv()}
             onOpenConversation={onOpenConversation}
           /> : null}
+
+          {canViewAiUsage ? <AiUsagePanel query={query} ready={customReady} /> : null}
         </>
       )}
 

@@ -3,7 +3,8 @@
  */
 import { createContext, useContext } from 'react';
 
-export type Section = 'overview' | 'workspaces' | 'workspace' | 'users' | 'user' | 'plans' | 'renewals' | 'enquiries' | 'audit';
+export type Section = 'overview' | 'workspaces' | 'workspace' | 'users' | 'user' | 'plans' | 'renewals' | 'enquiries' | 'audit'
+  | 'ai' | 'ai-workspace' | 'ai-pricing' | 'ai-calculator';
 
 export interface PlatformRoute {
   section: Section;
@@ -17,6 +18,12 @@ export const parseRoute = (location: Pick<Location, 'pathname' | 'search' | 'has
   const params = new URLSearchParams(location.search);
   const hash = location.hash.replace(/^#/, '');
   const [head, id] = parts;
+  if (head === 'ai') {
+    if (id === 'workspaces' && parts[2]) return { section: 'ai-workspace', id: parts[2], params, hash };
+    if (id === 'pricing') return { section: 'ai-pricing', params, hash };
+    if (id === 'calculator') return { section: 'ai-calculator', params, hash };
+    return { section: 'ai', params, hash };
+  }
   if (head === 'workspaces' && id) return { section: 'workspace', id, params, hash };
   if (head === 'users' && id) return { section: 'user', id, params, hash };
   if (head === 'workspaces' || head === 'users' || head === 'plans' || head === 'renewals' || head === 'enquiries' || head === 'audit') {

@@ -11,6 +11,7 @@
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 
 import { Button } from '../../crm/ui/primitives';
+import AiCostNote from '../ai/AiCostNote';
 
 const MAX_HEIGHT_PX = 160;
 
@@ -97,9 +98,13 @@ const AssistantComposer = ({
         </div>
       </div>
 
-      <p className="mt-1.5 px-1 text-meta text-fg-subtle">
-        Enter to send · Shift + Enter for a new line · read-only, it cannot message anyone
-      </p>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1">
+        <p className="text-meta text-fg-subtle">
+          Enter to send · Shift + Enter for a new line · read-only, it cannot message anyone
+        </p>
+        {/* Per question, from the server's rate card. Nothing shows for a pre-credits workspace. */}
+        <AiCostNote feature="assistant_question" variant="line" />
+      </div>
     </form>
   );
 };

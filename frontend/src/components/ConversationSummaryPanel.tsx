@@ -4,6 +4,7 @@ import { getConversationSummary, regenerateConversationSummary } from '../api/en
 import { useAuth } from '../auth/AuthContext';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import RelativeTime from './RelativeTime';
+import AiCostNote from './ai/AiCostNote';
 import { Icon } from '../crm/ui/icons';
 import { Button, Pill } from '../crm/ui/primitives';
 import { type AuthValue, type ConversationAiSummary, errorMessage } from './types';
@@ -101,6 +102,7 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
         ) : null}
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {canGenerate ? <AiCostNote feature="summary" className="mr-1" /> : null}
           {canGenerate ? (
             <Button size="xs" variant="ghost" icon={busy ? undefined : 'sparkles'} loading={busy} onClick={handleRegenerate} className="text-ai hover:text-ai">
               {buttonLabel}

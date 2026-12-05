@@ -538,9 +538,9 @@ const MessageComposer = ({
                   </button>
                 ) : null}
                 {onOpenSuggestion ? (
-                  <button type="button" onClick={onOpenSuggestion} disabled={sending} title="Suggest reply" className={TOOL_CLASS}>
+                  <button type="button" onClick={onOpenSuggestion} disabled={sending} title="Draft a reply" className={TOOL_CLASS}>
                     <Icon name="sparkles" size={15} className="text-ai" />
-                    <span className={TOOL_LABEL}>Suggest reply</span>
+                    <span className={TOOL_LABEL}>Draft a reply</span>
                   </button>
                 ) : null}
                 {canUseTemplates && onOpenTemplates ? (

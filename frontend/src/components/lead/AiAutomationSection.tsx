@@ -9,6 +9,7 @@ import { InlineError, SectionHeader, SwitchCheckbox } from '../../crm/lead-panel
 import { cx } from '../../crm/ui/cx';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Pill, Textarea } from '../../crm/ui/primitives';
+import AiCostNote from '../ai/AiCostNote';
 import RelativeTime from '../RelativeTime';
 import {
   type AiBrainApproval,
@@ -264,16 +265,19 @@ const AiAutomationSection = ({
       ) : null}
 
       {canManage ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          icon="sparkles"
-          onClick={handleCheckOutcome}
-          disabled={checkingOutcome}
-          className={cx('-ml-2 mt-2', TAP)}
-        >
-          {checkingOutcome ? 'Checking…' : 'Ask AI: won, lost, or still open?'}
-        </Button>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="ghost"
+            size="xs"
+            icon="sparkles"
+            onClick={handleCheckOutcome}
+            disabled={checkingOutcome}
+            className={cx('-ml-2', TAP)}
+          >
+            {checkingOutcome ? 'Checking…' : 'Ask AI: won, lost, or still open?'}
+          </Button>
+          <AiCostNote feature="outcome_check" />
+        </div>
       ) : null}
 
       {lastOutcome ? (

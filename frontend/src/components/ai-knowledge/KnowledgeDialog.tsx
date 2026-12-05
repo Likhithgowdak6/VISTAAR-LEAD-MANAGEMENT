@@ -8,6 +8,7 @@ import { AI_KNOWLEDGE_CATEGORIES, AI_KNOWLEDGE_CATEGORY_HINTS } from '../../lib/
 import { type AiKnowledgeCategory } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import AiCostNote from '../ai/AiCostNote';
 
 /**
  * How the owner programs the agent.
@@ -187,6 +188,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
             >
               Use my words
             </Button>
+            <AiCostNote feature="knowledge_optimize" className="max-sm:order-first max-sm:basis-full max-sm:justify-end" />
             <Button
               variant="primary"
               icon="sparkles"

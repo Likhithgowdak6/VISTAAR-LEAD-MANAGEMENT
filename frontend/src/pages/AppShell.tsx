@@ -26,6 +26,9 @@ import { EmptyState, Sheet } from '../crm/ui/primitives';
 import { useMediaQuery } from '../crm/ui/useMediaQuery';
 import { pathForView, viewForPath, workspaceDestinations, type WorkspaceView as AppView } from '../crm/workspace/navigation';
 import OfflineBanner from '../components/mobile/OfflineBanner';
+import AiCreditsBanner from '../components/ai/AiCreditsBanner';
+import AiCreditsProvider from '../components/ai/AiCreditsProvider';
+import { readTopupReturn } from '../lib/ai-credits';
 import Spinner from '../components/Spinner';
 
 const Overview = lazy(() => import('../crm/workspace/Overview').then(({ Overview }) => ({ default: Overview })));
@@ -139,6 +142,9 @@ const AppShell = () => {
     }
 
     if (organization?.onboardingRequired) return 'settings';
+
+    // Back from paying for AI credits: Settings shows the balance the payment lands in.
+    if (readTopupReturn()) return 'settings';
 
     if (readMetaConnectReturn()) return 'lead-sources';
 
@@ -616,6 +622,7 @@ const AppShell = () => {
   }
 
   return (
+    <AiCreditsProvider onOpenSettings={canManageSettings ? () => setView('settings') : undefined}>
     <div className="crm app-shell flex h-dvh flex-col text-fg antialiased">
       <WorkspaceChrome
         view={view}
@@ -631,6 +638,7 @@ const AppShell = () => {
         onSignOut={handleSignOut}
       >
       <OfflineBanner />
+      <AiCreditsBanner view={view} onOpenInbox={goToInbox} />
 
       {changingPassword ? (
         <ChangePasswordDialog onClose={() => setChangingPassword(false)} />
@@ -868,6 +876,7 @@ const AppShell = () => {
       ) : null}
       </WorkspaceChrome>
     </div>
+    </AiCreditsProvider>
   );
 };
 

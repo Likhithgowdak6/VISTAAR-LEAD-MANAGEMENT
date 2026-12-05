@@ -32,6 +32,10 @@ import {
 import { UserDetailView, UsersView } from '../components/platform/UsersView';
 import WorkspaceDetailView from '../components/platform/WorkspaceDetailView';
 import WorkspacesView from '../components/platform/WorkspacesView';
+import AiUsageView from '../components/platform/AiUsageView';
+import AiWorkspaceView from '../components/platform/AiWorkspaceView';
+import AiPricingView from '../components/platform/AiPricingView';
+import CreditCalculatorView from '../components/platform/CreditCalculatorView';
 import Spinner from '../components/Spinner';
 import AdminLoginPage from './AdminLoginPage';
 
@@ -41,6 +45,7 @@ const NAV: { to: string; label: string; sections: Section[] }[] = [
   { to: '/admin/workspaces', label: 'Workspaces', sections: ['workspaces', 'workspace'] },
   { to: '/admin/users', label: 'Users', sections: ['users', 'user'] },
   { to: '/admin/plans', label: 'Plans', sections: ['plans'] },
+  { to: '/admin/ai', label: 'AI usage & credits', sections: ['ai', 'ai-workspace', 'ai-pricing', 'ai-calculator'] },
   { to: '/admin/renewals', label: 'Renewals', sections: ['renewals'] },
   { to: '/admin/enquiries', label: 'Enquiries', sections: ['enquiries'] },
   { to: '/admin/audit', label: 'Audit log', sections: ['audit'] },
@@ -58,6 +63,10 @@ const Content = () => {
       case 'renewals': return <RenewalsView />;
       case 'enquiries': return <EnquiriesView />;
       case 'audit': return <AuditView />;
+      case 'ai': return <AiUsageView />;
+      case 'ai-workspace': return <AiWorkspaceView id={route.id!} />;
+      case 'ai-pricing': return <AiPricingView />;
+      case 'ai-calculator': return <CreditCalculatorView />;
       default: return <OverviewView />;
     }
   })();

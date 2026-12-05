@@ -60,9 +60,9 @@ describe('reviewed reply suggestions', () => {
     const onSuggestion = vi.fn();
     const onTemplates = vi.fn();
     const view = render(<MessageComposer onSend={vi.fn()} canUseTemplates onOpenTemplates={onTemplates} />);
-    expect(screen.queryByRole('button', { name: 'Suggest reply' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Draft a reply' })).not.toBeInTheDocument();
     view.rerender(<MessageComposer onSend={vi.fn()} canUseTemplates onOpenTemplates={onTemplates} onOpenSuggestion={onSuggestion} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest reply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Draft a reply' }));
     expect(onSuggestion).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /Message templates/ }));
     expect(onTemplates).toHaveBeenCalledTimes(1);

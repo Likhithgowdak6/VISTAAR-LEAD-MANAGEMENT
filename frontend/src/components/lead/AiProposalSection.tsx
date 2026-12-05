@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { TAP } from '../../crm/lead-panel/tap';
 import { InlineError, SectionHeader } from '../../crm/lead-panel/ui';
 import { Button, Textarea } from '../../crm/ui/primitives';
+import AiCostNote from '../ai/AiCostNote';
 import { type AiBrainProposalContent, type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -119,9 +120,12 @@ const AiProposalSection = ({ conversationId, displayName }: Props) => {
       <SectionHeader title="Proposal" />
 
       {!content ? (
-        <Button variant="secondary" size="sm" icon="file" onClick={handleGenerate} disabled={busy} loading={busy} className={TAP}>
-          {busy ? 'Drafting…' : 'Draft proposal'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <Button variant="secondary" size="sm" icon="file" onClick={handleGenerate} disabled={busy} loading={busy} className={TAP}>
+            {busy ? 'Drafting…' : 'Draft proposal'}
+          </Button>
+          <AiCostNote feature="proposal" />
+        </div>
       ) : (
         <div className="space-y-2.5">
           <div className="rounded-card border border-line bg-surface-sunken px-3 py-2.5">
@@ -164,6 +168,8 @@ const AiProposalSection = ({ conversationId, displayName }: Props) => {
               Start over
             </Button>
           </div>
+          {/* Revise and Start over are each one proposal action on the rate card. */}
+          <AiCostNote feature="proposal" variant="line" />
         </div>
       )}
 

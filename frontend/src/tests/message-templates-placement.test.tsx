@@ -27,7 +27,7 @@ describe('the composer trigger', () => {
 
     // The feature it replaced. Left behind, the owner has two ways to put words in the box and
     // only one of them still has a backend behind it.
-    expect(screen.queryByRole('button', { name: /suggest reply/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /suggest reply|draft a reply/i })).not.toBeInTheDocument();
   });
 
   it('offers the template writer in its place', () => {
