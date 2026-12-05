@@ -25,6 +25,7 @@ Endpoints:
 """
 
 import base64
+import hmac
 import json
 import logging
 import time
@@ -105,7 +106,7 @@ def require_service_key(x_service_key: str | None = Header(default=None)) -> Non
         raise HTTPException(503, "Service authentication is not configured")
     # Constant-time: a plain `!=` returns at the first differing byte, which leaks the key's prefix
     # through response timing to anyone who can reach the brain.
-    if x_service_key != settings.service_api_key:
+    if not hmac.compare_digest((x_service_key or "").encode(), settings.service_api_key.encode()):
         raise HTTPException(401, "bad or missing X-Service-Key")
 
 
