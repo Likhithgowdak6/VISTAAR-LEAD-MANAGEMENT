@@ -2,9 +2,11 @@
 
 Two pages, both in `frontend/src/landing/`:
 
-- **The homepage at `/`** (`HomePage.tsx`, `sections/Home.tsx`): four short sections - what the
-  product does, three benefits, how it works, and one way to get started - plus the footer. It
-  answers "what is it, how would my team use it, what do I click next" on the first phone screen.
+- **The homepage at `/`** (`HomePage.tsx`, `sections/Home.tsx`): six sections plus the footer -
+  hero with a quick CRM preview, three benefits, a closer look at one enquiry in the CRM, how it
+  works (three steps with a venue-enquiry example), choosing a plan, and the closing action. It
+  answers "what is it, how would my team use it, where do I compare plans or book a demo"; the
+  first phone screen shows the headline, the value proposition and the main actions.
 - **The full site at `/pricing`** (`LandingPage.tsx`): hero, interactive demo, features, the
   six-step story, integrations, industries, Basic/Mid/Max pricing and comparison, plan builder,
   plan finder, time-saved estimate, trust, FAQs, the enquiry form and the final call to action.
@@ -26,7 +28,8 @@ focus a link to it). The signed-in CRM never downloads either page, and they nev
 | `/#section` for a section on the full site (`#pricing`, `#demo`, `#contact`, `#faq`, …) | Becomes `/pricing#section` |
 | `/admin` | Operator sign-in / platform admin, unchanged |
 
-Homepage sections are `#top`, `#benefits`, `#how-it-works` and `#get-started`; any other `/#…`
+Homepage sections are `#top`, `#benefits`, `#closer-look`, `#how-it-works`, `#choose-plan` and
+`#get-started` (`HOME_SECTIONS` in `App.tsx`); any other `/#…`
 link from a signed-out visitor opens on `/pricing`.
 
 ### Links that open the enquiry form in a mode
@@ -52,11 +55,13 @@ The routing is in `frontend/src/App.tsx` (`isLandingPath`, `isPricingPath`, `HOM
 
 ## The homepage
 
-- No prices, plan limits, customer names, logos or results. The product preview and the lead card
-  are sample data and are labelled as such.
+- No prices, plan contents or limits, customer names, logos or results: plans can change in
+  Admin, so "Choosing a plan" explains how to decide (team size, tools) and links to the live
+  comparison. The hero preview, the "closer look" window and the lead card use the demo's sample
+  data (`demoData.ts`) and are labelled as such.
 - One primary action, signup-aware: *Get started* (registration) when sign-up is open, *Request
-  access* when it is closed. *See plans* goes to `/pricing#pricing`, *See the demo* to
-  `/pricing#demo`, *Book a demo* to `/pricing#book-demo`.
+  access* when it is closed. *See plans* and *Compare plans* go to `/pricing#pricing`, *Explore the
+  interactive demo* to `/pricing#demo`, *Book a demo* to `/pricing#book-demo`.
 - The header has only Pricing, Sign in and the primary action. Footer section links point at
   `/pricing#…`.
 - The "How it works" card is the same component the full site's six-step story uses

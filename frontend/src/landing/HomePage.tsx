@@ -1,5 +1,5 @@
 /**
- * The public homepage at "/", for signed-out web visitors: four short sections and the footer.
+ * The public homepage at "/", for signed-out web visitors: six sections and the footer.
  * Loaded as its own small chunk. The full site - demo, plans and prices, FAQs and the enquiry
  * form - is LandingPage at /pricing, loaded only when a visitor goes there.
  *
@@ -13,10 +13,10 @@ import { scrollToSection, useRevealAll } from './motion';
 import { useLightDocument, useMotionArmed, usePageMeta, useSignupStatus } from './page';
 import PAGE_META from './pageMeta.json';
 import Footer from './sections/Footer';
-import { Benefits, HomeCta, HomeHeader, HomeHero, HowItWorks } from './sections/Home';
+import { Benefits, CloserLook, HomeCta, HomeHeader, HomeHero, HowItWorks, PlanGuide } from './sections/Home';
 
 /** Homepage sections a link can point at. Any other "/#section" opens on /pricing (App.tsx). */
-const HOME_LINKS = new Set(['benefits', 'how-it-works', 'get-started']);
+const HOME_LINKS = new Set(['benefits', 'closer-look', 'how-it-works', 'choose-plan', 'get-started']);
 
 export default function HomePage() {
   const root = useRef<HTMLDivElement>(null);
@@ -41,7 +41,9 @@ export default function HomePage() {
       <main id="main">
         <HomeHero />
         <Benefits />
+        <CloserLook />
         <HowItWorks />
+        <PlanGuide />
         <HomeCta />
       </main>
       <Footer home />

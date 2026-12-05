@@ -32,19 +32,22 @@ afterEach(() => {
 });
 
 describe('homepage', () => {
-  it('says what the product does and offers one next step, in four sections', async () => {
+  it('says what the product does and offers one next step, in six sections', async () => {
     signup(true);
     render(<HomePage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Manage leads and follow-ups in one place.' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.getAttribute('aria-label') ?? h.textContent)).toEqual([
-      'Everything a lead needs, without the spreadsheets.',
+      'What changes for your team.',
+      'One enquiry, start to finish.',
       'How it works',
+      'Choosing a plan.',
       'Bring every lead into one place.',
     ]);
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'Capture every lead', 'Reply from one WhatsApp inbox', 'Know who needs a follow-up',
+      'Every new lead lands in one list', 'Staff reply from a shared inbox', 'See which enquiries need attention',
     ]);
+    expect(screen.getByText(/Bring new enquiries, WhatsApp conversations and follow-ups into one workspace/)).toBeInTheDocument();
     expect(document.title).toBe('VISTAAR CRM — Manage leads and follow-ups in one place');
 
     // Registration once sign-up is known to be open.
@@ -67,7 +70,8 @@ describe('homepage', () => {
     signup(true);
     render(<HomePage />);
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pricing#pricing');
-    expect(screen.getByRole('link', { name: /See the demo/ })).toHaveAttribute('href', '/pricing#demo');
+    expect(screen.getByRole('link', { name: /Explore the interactive demo/ })).toHaveAttribute('href', '/pricing#demo');
+    expect(screen.getByRole('link', { name: /Compare plans/ })).toHaveAttribute('href', '/pricing#pricing');
     expect(screen.getByRole('link', { name: 'Book a demo' })).toHaveAttribute('href', '/pricing#book-demo');
     const footer = screen.getByRole('navigation', { name: 'Footer' });
     expect(within(footer).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/pricing#features');
@@ -89,6 +93,22 @@ describe('homepage', () => {
     render(<HomePage />);
     expect(document.body.textContent).not.toMatch(/₹/);
     expect(vi.mocked(plans.fetchCatalog)).not.toHaveBeenCalled();
+  });
+
+  it('walks through one sample enquiry with three callouts', () => {
+    signup(true);
+    render(<HomePage />);
+    const callouts = ['A new lead appears', 'The chat sits beside his details', 'The next action is tracked'];
+    callouts.forEach((name) => expect(screen.getByRole('button', { name: new RegExp(name) })).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(screen.getByRole('button', { name: /The next action is tracked/ }));
+    expect(screen.getByRole('button', { name: /The next action is tracked/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Sample enquiry/)).toBeInTheDocument();
+  });
+
+  it('gives each step a concrete example', () => {
+    signup(true);
+    render(<HomePage />);
+    expect(screen.getAllByText(/For example:/)).toHaveLength(3);
   });
 
   it('lets the visitor step through how it works', () => {

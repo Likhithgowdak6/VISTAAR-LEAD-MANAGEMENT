@@ -26,7 +26,7 @@ const LandingPage = lazy(() => import('./landing/LandingPage'));
  */
 const PRICING_PATH = '/pricing';
 const LEGACY_PRICING_PATH = '/product';
-const HOME_SECTIONS = new Set(['', 'top', 'main', 'benefits', 'how-it-works', 'get-started']);
+const HOME_SECTIONS = new Set(['', 'top', 'main', 'benefits', 'closer-look', 'how-it-works', 'choose-plan', 'get-started']);
 const isPricingPath = () => window.location.pathname === PRICING_PATH || window.location.pathname === LEGACY_PRICING_PATH;
 const isLandingPath = () =>
   !Capacitor.isNativePlatform() && window.location.pathname === '/' && !window.location.search;

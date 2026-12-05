@@ -65,12 +65,12 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it('keeps homepage section links on the homepage', async () => {
-    visit('/#how-it-works');
+  it.each(['how-it-works', 'closer-look', 'choose-plan'])('keeps the homepage link /#%s on the homepage', async (section) => {
+    visit(`/#${section}`);
     signedOut();
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: /Manage leads and follow-ups/ })).toBeInTheDocument();
-    expect(window.location.pathname + window.location.hash).toBe('/#how-it-works');
+    expect(window.location.pathname + window.location.hash).toBe(`/#${section}`);
   });
 
   it('serves the full site at /pricing to a signed-out visitor', { timeout: SLOW }, async () => {
