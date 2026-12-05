@@ -4,32 +4,52 @@ export interface FacebookSdk {
     config_id: string; response_type: 'code'; override_default_response_type: true; extras: { setup: Record<string, never> };
   }): void;
 }
-type MetaWindow = Window & { FB?: FacebookSdk };
+type MetaWindow = Window & {
+  FB?: FacebookSdk & { __buffer?: unknown };
+  fbAsyncInit?: () => void;
+};
 let loading: Promise<FacebookSdk> | undefined;
 
 export const loadFacebookSdk = (): Promise<FacebookSdk> => {
-  const existing = (window as MetaWindow).FB;
-  if (existing) return Promise.resolve(existing);
+  const meta = window as MetaWindow;
+  const existing = meta.FB;
+  if (existing && !existing.__buffer) return Promise.resolve(existing);
   if (loading) return loading;
   loading = new Promise<FacebookSdk>((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://connect.facebook.net/en_US/sdk.js';
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    const fail = () => {
+    const previous = meta.fbAsyncInit;
+    const script = existing ? null : document.createElement('script');
+    const cleanup = () => {
       clearTimeout(timeout);
-      script.remove();
+      if (meta.fbAsyncInit === ready) meta.fbAsyncInit = previous;
+    };
+    const fail = () => {
+      cleanup();
+      script?.remove();
       loading = undefined;
       reject(new Error('Meta login could not load. Allow Facebook in your browser and try again.'));
     };
-    const timeout = window.setTimeout(fail, 15_000);
-    script.onerror = fail;
-    script.onload = () => {
-      clearTimeout(timeout);
-      const sdk = (window as MetaWindow).FB;
-      if (sdk) resolve(sdk); else fail();
+    const ready = () => {
+      try {
+        previous?.();
+      } finally {
+        const sdk = meta.FB;
+        if (sdk && !sdk.__buffer) {
+          cleanup();
+          resolve(sdk);
+        }
+      }
     };
-    document.head.appendChild(script);
+    const timeout = window.setTimeout(fail, 15_000);
+    // sdk.js initially exposes a stub that queues FB.login. Wait for the bundle so
+    // the login opens during the click, before the browser's user activation expires.
+    meta.fbAsyncInit = ready;
+    if (script) {
+      script.src = 'https://connect.facebook.net/en_US/sdk.js';
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.onerror = fail;
+      document.head.appendChild(script);
+    }
   });
   return loading;
 };
