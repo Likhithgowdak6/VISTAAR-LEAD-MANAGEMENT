@@ -122,6 +122,7 @@ class TestDisabledByDefault:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -139,6 +140,7 @@ class TestDisabledByDefault:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -154,6 +156,7 @@ class TestDisabledByDefault:
             event_key="lead_won",
             subject_id=str(CONVERSATION),
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -171,6 +174,7 @@ class TestQueuing:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             contact=_contact(),
             lead_id=LEAD_ID,
             value_paise=17700000,
@@ -199,6 +203,7 @@ class TestQueuing:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             contact=_contact(),
             lead_id=LEAD_ID,
             db_override=mock_db,
@@ -219,6 +224,7 @@ class TestQueuing:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             db_override=mock_db,
         )
 
@@ -234,6 +240,7 @@ class TestQueuing:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW - timedelta(days=9),
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -258,6 +265,7 @@ class TestQueuing:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             conversation={"_id": CONVERSATION},
             db_override=mock_db,
         )
@@ -321,6 +329,7 @@ class TestCannotCountAConversionTwice:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -343,6 +352,7 @@ class TestCannotCountAConversionTwice:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -366,6 +376,7 @@ class TestCannotCountAConversionTwice:
                 event_key="purchase",
                 subject_id=payment,
                 occurred_at=NOW,
+                now=NOW,
                 lead_id=LEAD_ID,
                 db_override=mock_db,
             )
@@ -386,6 +397,7 @@ class TestCannotCountAConversionTwice:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -408,6 +420,7 @@ class TestTenantIsolation:
                 event_key="purchase",
                 subject_id="pay1",
                 occurred_at=NOW,
+                now=NOW,
                 lead_id=lead,
                 db_override=mock_db,
             )
@@ -436,6 +449,7 @@ class TestTenantIsolation:
                 event_key="purchase",
                 subject_id="pay1",
                 occurred_at=NOW,
+                now=NOW,
                 lead_id=lead,
                 db_override=mock_db,
             )
@@ -475,6 +489,7 @@ class TestExpiredCredentials:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -509,6 +524,7 @@ class TestExpiredCredentials:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -543,6 +559,7 @@ class TestFailedDelivery:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -575,6 +592,7 @@ class TestFailedDelivery:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -617,6 +635,7 @@ class TestFailedDelivery:
                 event_key="purchase",
                 subject_id=payment,
                 occurred_at=NOW,
+                now=NOW,
                 lead_id=LEAD_ID,
                 db_override=mock_db,
             )
@@ -641,6 +660,7 @@ class TestFailedDelivery:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -668,6 +688,7 @@ class TestTestEventCode:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -689,6 +710,7 @@ class TestTestEventCode:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=LEAD_ID,
             db_override=mock_db,
         )
@@ -714,6 +736,7 @@ class TestDeliveryStatus:
                 event_key="purchase",
                 subject_id=payment,
                 occurred_at=NOW,
+                now=NOW,
                 lead_id=LEAD_ID,
                 db_override=mock_db,
             )
@@ -738,6 +761,7 @@ class TestDeliveryStatus:
             event_key="purchase",
             subject_id="pay1",
             occurred_at=NOW,
+            now=NOW,
             lead_id=OTHER_LEAD_ID,
             db_override=mock_db,
         )

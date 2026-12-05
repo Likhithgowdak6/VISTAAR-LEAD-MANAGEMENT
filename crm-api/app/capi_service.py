@@ -27,7 +27,7 @@ instead.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app import db
@@ -56,6 +56,7 @@ from app.domain.capi_events import (
     hash_phone,
     normalize_lead_id,
     payload_is_matchable,
+    MAX_BACKFILL_DAYS,
     within_backfill_window,
 )
 from app.lead_sources_common import META_GRAPH_FAILURE_KINDS, MetaGraphError
@@ -147,6 +148,7 @@ async def record_milestone(
     lead_id: Any = None,
     value_paise: int | None = None,
     db_override: Any = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """
     Queues one milestone, if this workspace reports it.
@@ -157,6 +159,8 @@ async def record_milestone(
     `subject_id` IS WHAT MAKES THE EVENT ID STABLE. For a stage change it is the conversation; for
     a purchase it is the payment row. Two payments against one invoice are two purchases; the same
     payment replayed is one.
+
+    `now` pins the clock the 7-day window is measured against (tests); production passes nothing.
     """
     database = db_override if db_override is not None else db.get_database()
 
@@ -171,9 +175,9 @@ async def record_milestone(
     if event_key not in set(capi.get("selectedEvents") or []):
         return {"outcome": "not_selected"}
 
-    moment = occurred_at or db.utc_now()
+    moment = occurred_at or now or db.utc_now()
 
-    if not within_backfill_window(moment):
+    if not within_backfill_window(moment, now=now):
         # Older than Meta's 7-day window, or implausibly in the future. Recorded as expired rather
         # than queued, so the panel shows it was dropped and why instead of silently losing it.
         return {"outcome": "expired"}
@@ -404,6 +408,9 @@ async def run_due_deliveries(
     ONE BATCH PER TENANT PER TICK, not everything they owe. A workspace that has just imported a
     thousand leads does not get to monopolise the runner, and whatever is left is still due on the
     next tick a minute later.
+
+    `limit` counts only workspaces that may send. A locked workspace is skipped without using a
+    slot, so any number of locked workspaces cannot starve the entitled ones behind them.
     """
     database = db_override if db_override is not None else db.get_database()
     moment = now or db.utc_now()
@@ -412,13 +419,30 @@ async def run_due_deliveries(
 
     organizations = await organizations_with_pending(now=moment, db_override=database)
 
-    for organization_id in organizations[: max(1, limit)]:
-        totals["organizations"] += 1
+    for organization_id in organizations:
+        if totals["organizations"] >= max(1, limit):
+            break
 
-        # A workspace whose Conversions API feature is locked sends nothing. Its queued events
-        # stay where they are and age out under the normal expiry rule; none are deleted.
-        if not await workspace_feature_enabled(organization_id, "conversions_api", database=database):
+        # A workspace whose Conversions API feature is locked sends nothing. Its queued events are
+        # kept while Meta would still accept them (an unlock within the window delivers them);
+        # older ones are retired as expired here, since the delivery path that normally expires
+        # them never runs for a locked workspace. None are deleted.
+        try:
+            entitled = await workspace_feature_enabled(organization_id, "conversions_api", database=database)
+        except Exception as exc:  # noqa: BLE001 - one tenant must not stop the sweep
+            logger.error("Conversions API entitlement check failed for organization=%s %s",
+                         organization_id, type(exc).__name__)
             continue
+
+        if not entitled:
+            try:
+                totals["expired"] += await _expire_aged_out(organization_id, moment, database)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Conversions API expiry failed for organization=%s %s",
+                             organization_id, type(exc).__name__)
+            continue
+
+        totals["organizations"] += 1
 
         try:
             counts = await deliver_for_organization(
@@ -439,6 +463,28 @@ async def run_due_deliveries(
             totals[key] += counts.get(key, 0)
 
     return totals
+
+
+async def _expire_aged_out(organization_id: Any, moment: datetime, database: Any) -> int:
+    """Retires a locked workspace's pending events that are past Meta's backfill window."""
+    result = await database[EVENTS].update_many(
+        {
+            "organizationId": organization_id,
+            "state": "pending",
+            "eventTime": {"$lt": moment - timedelta(days=MAX_BACKFILL_DAYS)},
+        },
+        {
+            "$set": {
+                "state": "expired",
+                "leaseUntil": None,
+                "lastError": "Older than Meta's 7-day backfill window; Conversions API was locked.",
+                "lastErrorAt": moment,
+                "updatedAt": moment,
+            }
+        },
+    )
+
+    return result.modified_count
 
 
 async def delivery_status(*, organization_id: Any, db_override: Any = None) -> dict[str, Any]:

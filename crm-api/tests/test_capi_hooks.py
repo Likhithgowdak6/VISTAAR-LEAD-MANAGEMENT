@@ -33,6 +33,24 @@ NOW = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
 LEAD_ID = "123456789012345"
 
 
+@pytest.fixture(autouse=True)
+def _pinned_clock(monkeypatch):
+    """
+    Measures Meta's 7-day window from NOW, not the wall clock.
+
+    The hooks call `record_milestone` without a clock, as production does, so the fixed fixture
+    dates above would age out of the window a week after they were written. The REAL window check
+    still runs; only its default `now` is pinned.
+    """
+    from app import capi_service
+    from app.domain.capi_events import within_backfill_window as real_within_backfill_window
+
+    def pinned(event_time, *, now=None):
+        return real_within_backfill_window(event_time, now=now or NOW)
+
+    monkeypatch.setattr(capi_service, "within_backfill_window", pinned)
+
+
 async def _enable(database, organization_id, events=None):
     connection = build_connection(
         dataset_id="1234567890123",

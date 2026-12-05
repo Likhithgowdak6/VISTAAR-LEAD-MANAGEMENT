@@ -91,6 +91,7 @@ async def send_instagram_reply(
     text: str,
     last_inbound_at: Any,
     client: httpx.AsyncClient | None = None,
+    now: datetime | None = None,
 ) -> str | None:
     """
     Sends one manual reply and returns Meta's message id.
@@ -98,6 +99,8 @@ async def send_instagram_reply(
     Raises `InstagramSendUnavailable` with a code the composer surfaces verbatim - the difference
     between "try again" and "reconnect the account" is the difference between a user waiting and a
     user fixing something.
+
+    `now` pins the clock the 7-day window is measured against (tests); production passes nothing.
     """
     key = (
         getattr(settings, "whatsapp_gateway_service_key", "")
@@ -116,7 +119,7 @@ async def send_instagram_reply(
             code="INSTAGRAM_TEXT_TOO_LONG",
         )
 
-    if not window_is_open(last_inbound_at):
+    if not window_is_open(last_inbound_at, now=now):
         raise InstagramSendUnavailable(
             "Instagram will not accept a reply more than 7 days after the customer last wrote. "
             "Ask them to message you again.",

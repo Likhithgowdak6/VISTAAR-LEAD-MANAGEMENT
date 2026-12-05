@@ -115,6 +115,7 @@ async def _send(bridge: _Bridge, **over):
         text="We do, what date are you looking at?",
         last_inbound_at=NOW,
         client=bridge.client(),
+        now=NOW,
     )
     args.update(over)
 
