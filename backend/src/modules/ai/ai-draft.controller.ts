@@ -3,10 +3,9 @@ import { asyncHandler } from '../../utils/async-handler.js';
 import { createHttpError } from '../../utils/http-error.js';
 import { parseWithSchema } from '../../utils/parse-with-schema.js';
 
-import { generateReplyDraftForActor, recordDraftOutcomeForActor } from './ai-draft.service.js';
+import { recordDraftOutcomeForActor } from './ai-draft.service.js';
 import {
   aiDraftOutcomeParamsSchema,
-  conversationIdParamsSchema,
   recordAiDraftOutcomeBodySchema,
 } from './ai-draft.validation.js';
 
@@ -54,26 +53,21 @@ const mapAiDraftError = (error: unknown): never => {
   });
 };
 
-export const generateAiDraft = asyncHandler(async (req, res) => {
-  const auth = requireAuthContext(req);
-  const params = parseWithSchema({
-    schema: conversationIdParamsSchema,
-    value: req.params,
-    source: 'Params',
+/**
+ * RETIRED. This route used to call the AI provider directly from Node, outside the shared AI
+ * credit and usage controls. "Draft a reply" now runs only in crm-api
+ * (POST /api/v1/conversations/:id/ai-draft, which Caddy routes there), where the plan allowance,
+ * credits or the workspace's own key, and token analytics all apply. Nothing in the frontend or
+ * the backend calls this one; it answers 410 without touching a provider, so a direct call to
+ * Node's port cannot be used to run unbilled AI.
+ */
+export const generateAiDraft = asyncHandler(async (req) => {
+  requireAuthContext(req);
+  throw createHttpError({
+    statusCode: 410,
+    code: 'AI_DRAFT_ROUTE_RETIRED',
+    message: 'Draft a reply is served by the CRM API. Refresh the page and try again.',
   });
-
-  try {
-    const draft = await generateReplyDraftForActor({
-      organizationId: auth.organization._id,
-      conversationId: params.conversationId,
-      permissions: auth.permissions,
-      actor: auth.user,
-    });
-
-    res.status(201).json({ data: draft });
-  } catch (error: unknown) {
-    mapAiDraftError(error);
-  }
 });
 
 export const recordAiDraftOutcome = asyncHandler(async (req, res) => {

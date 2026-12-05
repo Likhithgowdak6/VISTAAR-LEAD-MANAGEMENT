@@ -330,6 +330,12 @@ export const envSchema = z.object({
   // Shared secret sent as X-Service-Key on every call to ai-brain-service.
   AI_BRAIN_SERVICE_KEY: z.string().optional(),
 
+  // AI credits. Brain requests go through crm-api (/internal/v1/ai-brain/*), which charges the
+  // workspace's credits or routes the request to the workspace's own API key, then forwards to
+  // ai-brain-service unchanged. Off only for a crm-api that predates credits: with it off, Node
+  // calls the brain directly and every request runs unmetered on Vistaar's own key.
+  AI_BILLING_VIA_CRM_API: booleanString.default(true),
+
   // Must exceed ai-brain-service's own LLM_TIMEOUT_SECONDS x (LLM_MAX_RETRIES + 1), or the
   // retry over there is spent producing an answer this side has already abandoned. At the
   // service's defaults (40s, 1 retry) that floor is ~90s, which is what this default is.

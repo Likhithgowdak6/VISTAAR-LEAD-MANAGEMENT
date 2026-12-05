@@ -7,6 +7,7 @@
 import { env } from '../../config/env.js';
 import { type ObjectIdLike } from '../../types/common.js';
 import { reserveWorkspaceAiRequest } from '../organizations/workspace-subscription.service.js';
+import { currentAiAction } from './ai-action-context.js';
 
 export class AiBrainNotConfiguredError extends Error {
   constructor() {
@@ -35,6 +36,28 @@ const baseUrl = (): string => {
   return env.AI_BRAIN_SERVICE_URL.replace(/\/+$/, '');
 };
 
+/** crm-api's billing proxy for the same brain path. */
+const billedUrl = (path: string): string => `${env.CRM_API_URL.replace(/\/+$/, '')}/internal/v1/ai-brain${path}`;
+
+/**
+ * Who pays and which action this is. The workspace comes from the caller or, for the inbound
+ * pipeline, from the action context it opened; the action key makes a redelivered message the
+ * same action rather than a second charge.
+ */
+const billingHeaders = (organizationId: ObjectIdLike | undefined, budget: number): Record<string, string> => {
+  const action = currentAiAction();
+  const workspace = organizationId ?? action?.organizationId;
+  const serviceKey = env.WHATSAPP_GATEWAY_SERVICE_KEY || env.AI_BRAIN_SERVICE_KEY || '';
+  return {
+    ...(serviceKey ? { 'X-Service-Key': serviceKey } : {}),
+    ...(workspace ? { 'X-AI-Organization': workspace.toString() } : {}),
+    ...(action?.actionKey ? { 'X-AI-Action-Key': action.actionKey } : {}),
+    ...(action?.trigger ? { 'X-AI-Trigger': action.trigger } : {}),
+    'X-AI-Timeout-Ms': String(budget),
+    'X-AI-Count-Request': '1',
+  };
+};
+
 /**
  * `timeoutMs` is an override, not a new default. Every existing caller shares
  * AI_BRAIN_REQUEST_TIMEOUT_MS, which is sized for the slowest thing this service does; only the
@@ -47,26 +70,33 @@ const request = async <T>(
   timeoutMs?: number,
   organizationId?: ObjectIdLike,
 ): Promise<T> => {
-  const url = `${baseUrl()}${path}`;
-  if (path !== '/v1/proposals/render' &&
+  const direct = `${baseUrl()}${path}`;
+  const viaCrmApi = env.AI_BILLING_VIA_CRM_API === true;
+  // Through crm-api, the plan's monthly AI request is counted THERE (X-AI-Count-Request), after
+  // credits or the workspace's own key are confirmed and right before the brain is called, so a
+  // request refused for credits or a missing key uses neither. Directly, it is counted here as
+  // it always was.
+  if (!viaCrmApi && path !== '/v1/proposals/render' &&
       !(path.endsWith('/owner-decision') && body.verdict !== 'edit')) {
     const conversationId = path.startsWith('/v1/conversations/')
       ? path.split('/')[3]
       : typeof body.conversation_id === 'string' ? body.conversation_id : undefined;
     await reserveWorkspaceAiRequest({ organizationId, conversationId });
   }
+  const budget = timeoutMs ?? env.AI_BRAIN_REQUEST_TIMEOUT_MS;
   const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    timeoutMs ?? env.AI_BRAIN_REQUEST_TIMEOUT_MS,
-  );
+  // Through crm-api, Node waits a little longer than the brain call itself, so crm-api can
+  // record the timeout (and release the held credits) before this side gives up.
+  const timeout = setTimeout(() => controller.abort(), viaCrmApi ? budget + 5_000 : budget);
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(viaCrmApi ? billedUrl(path) : direct, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(env.AI_BRAIN_SERVICE_KEY ? { 'X-Service-Key': env.AI_BRAIN_SERVICE_KEY } : {}),
+        ...(viaCrmApi ? billingHeaders(organizationId, budget) : (
+          env.AI_BRAIN_SERVICE_KEY ? { 'X-Service-Key': env.AI_BRAIN_SERVICE_KEY } : {}
+        )),
       },
       body: JSON.stringify(body),
       signal: controller.signal,

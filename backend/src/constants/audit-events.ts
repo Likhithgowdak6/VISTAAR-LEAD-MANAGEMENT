@@ -32,6 +32,15 @@ export const AUDIT_EVENTS = Object.freeze({
   ASSISTANT_THREAD_DELETED: 'ASSISTANT_THREAD_DELETED',
   ASSISTANT_RATE_LIMITED: 'ASSISTANT_RATE_LIMITED',
 
+  // AI credits and the workspace's own API key. Written by crm-api (app/ai_*.py); declared here
+  // because this schema enum-validates `eventType`. None of them carries a key or any content.
+  AI_PROVIDER_KEY_SAVED: 'AI_PROVIDER_KEY_SAVED',
+  AI_PROVIDER_KEY_REMOVED: 'AI_PROVIDER_KEY_REMOVED',
+  AI_BILLING_MODE_CHANGED: 'AI_BILLING_MODE_CHANGED',
+  AI_AUTOMATION_LIMIT_CHANGED: 'AI_AUTOMATION_LIMIT_CHANGED',
+  AI_CREDITS_ORDER_CREATED: 'AI_CREDITS_ORDER_CREATED',
+  AI_CREDITS_PURCHASED: 'AI_CREDITS_PURCHASED',
+
   WHATSAPP_ACCOUNT_DELETED: 'WHATSAPP_ACCOUNT_DELETED',
   // A soft delete, but still audited: the ActivityLog rows that would otherwise record it live on
   // the conversation, which is exactly what has just been hidden from view.
