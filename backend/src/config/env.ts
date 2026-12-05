@@ -120,6 +120,10 @@ export const envSchema = z.object({
   WHATSAPP_CLOUD_ENABLED: booleanString.default(false),
   WHATSAPP_EMBEDDED_SIGNUP_APP_ID: z.string().default(''),
   WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: z.string().default(''),
+  WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI: z.string().trim().regex(
+    /^(?:https:\/\/staticxx\.facebook\.com\/x\/connect\/xd_arbiter\/\?version=\d+)?$/,
+    'Use the Meta SDK redirect URL without its per-session fragment.',
+  ).default(''),
 
   // The verify token typed into Meta's webhook console for the WhatsApp product. Deliberately
   // separate from META_WEBHOOK_VERIFY_TOKEN: Meta stores one per product, and sharing a value

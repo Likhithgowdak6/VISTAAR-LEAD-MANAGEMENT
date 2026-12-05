@@ -61,6 +61,9 @@ const signupGraphRequest = async (
 export const exchangeSignupCode = async (code: string, fetchFn: typeof fetch = fetch) => {
   const { appId, appSecret } = signupConfiguration();
   const query = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
+  if (env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI) {
+    query.set('redirect_uri', env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI);
+  }
   const body = await signupGraphRequest('exchange', `oauth/access_token?${query}`, {}, fetchFn);
   if (typeof body.access_token !== 'string' || body.access_token.length < 20) {
     throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_TOKEN_MISSING',

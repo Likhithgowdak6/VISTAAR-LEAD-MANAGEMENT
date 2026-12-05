@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../config/env.js', () => ({ env: {
   WHATSAPP_CLOUD_ENABLED: true, META_APP_ID: '12345678', META_APP_SECRET: 'platform-secret',
   WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN: 'verify', WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: '87654321',
+  WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI: '',
 } }));
 vi.mock('../../../config/redis.js', () => ({ getRedisClient: vi.fn() }));
 vi.mock('../../../config/logger.js', () => ({ logger: { warn: vi.fn() } }));
@@ -85,7 +86,21 @@ describe('Meta server-to-server onboarding', () => {
     expect(url.searchParams.get('client_id')).toBe('12345678');
     expect(url.searchParams.get('client_secret')).toBe('platform-secret');
     expect(url.searchParams.get('code')).toBe('short-lived-code');
+    expect(url.searchParams.has('redirect_uri')).toBe(false);
     expect(fetchFn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error', signal: expect.any(AbortSignal) }));
+  });
+  it('includes the configured Meta SDK redirect in a single exchange request', async () => {
+    const redirectUri = 'https://staticxx.facebook.com/x/connect/xd_arbiter/?version=46';
+    const fetchFn = vi.fn<typeof fetch>(async () => Response.json({ access_token: token }));
+    const previous = env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI;
+    env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI = redirectUri;
+    try {
+      expect(await exchangeSignupCode('short-lived-code', fetchFn)).toBe(token);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(new URL(fetchFn.mock.calls[0]![0] as string).searchParams.get('redirect_uri')).toBe(redirectUri);
+    } finally {
+      env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI = previous;
+    }
   });
   it('never exposes Meta bodies, credentials, or raw network errors', async () => {
     for (const fetchFn of [
