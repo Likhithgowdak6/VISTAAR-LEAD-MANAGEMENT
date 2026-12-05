@@ -62,7 +62,10 @@ describe('Connect with Meta', () => {
     let resolve!: (value: { data: { exchanged: boolean } }) => void;
     vi.mocked(api.exchangeEmbeddedSignup).mockReturnValue(new Promise((done) => { resolve = done; }));
     await launch();
+    expect(screen.getByRole('status')).toHaveTextContent('Complete signup in the Meta popup');
     act(() => callback({ authResponse: { code: 'code' } }));
+    expect(screen.getByRole('button', { name: 'Connecting WhatsApp…' })).toBeDisabled();
+    expect(screen.queryByText(/switch to it in your browser/)).not.toBeInTheDocument();
     message();
     expect(api.completeEmbeddedSignup).not.toHaveBeenCalled();
     await act(async () => resolve({ data: { exchanged: true } }));
@@ -117,7 +120,7 @@ describe('Connect with Meta', () => {
   it('times out abandoned windows and ignores late results', async () => {
     const timers = vi.spyOn(window, 'setTimeout');
     await launch();
-    expect(screen.getByRole('button', { name: /Connecting with Meta/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Waiting for Meta sign-in/ })).toBeDisabled();
     const timer = timers.mock.calls.find((call) => call[1] === 5 * 60_000);
     expect(timer).toBeDefined();
     act(() => (timer![0] as () => void)());

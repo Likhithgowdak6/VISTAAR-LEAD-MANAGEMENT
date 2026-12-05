@@ -12,12 +12,14 @@ import { errorMessage, type WhatsAppAccount } from '../types';
 
 interface Props { accountId: string; onConnected: (account: WhatsAppAccount) => void }
 type Ready = { config: EmbeddedSignupConfig; state: string; sdk: FacebookSdk };
+type SignupPhase = 'waiting-for-meta' | 'connecting';
 
 const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
   const { authedRequest } = useAuth();
   const [ready, setReady] = useState<Ready | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<SignupPhase | null>(null);
+  const busy = phase !== null;
   const [error, setError] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [generation, setGeneration] = useState(0);
@@ -46,7 +48,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
 
   const launch = () => {
     if (!ready || busy || !/^\d{6}$/.test(pin)) return;
-    setBusy(true);
+    setPhase('waiting-for-meta');
     setError(null);
     let stopped = false;
     let assets: SignupAssets | null = null;
@@ -56,7 +58,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
     const end = () => { stopped = true; window.removeEventListener('message', receive); clearTimeout(timeout); };
     const fail = (message: string) => {
       if (stopped) return;
-      end(); setBusy(false); setReady(null); setError(message);
+      end(); setPhase(null); setReady(null); setError(message);
     };
     const complete = async () => {
       if (stopped || !exchanged || !assets || finishing) return;
@@ -65,7 +67,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
         const selected = assets;
         const result = await authedRequest((token) => completeEmbeddedSignup({ token, accountId,
           state: ready.state, ...selected, pin }));
-        if (!stopped) { end(); setBusy(false); setPin(''); onConnected(result.data); }
+        if (!stopped) { end(); setPhase(null); setPin(''); onConnected(result.data); }
       } catch (err) { fail(errorMessage(err, 'Unable to connect WhatsApp. Start Connect with Meta again.')); }
     };
     const receive = (event: MessageEvent) => {
@@ -87,6 +89,7 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
         const code = response.authResponse?.code;
         if (!code) { fail('Meta login did not complete. Please try again.'); return; }
         exchanging = true;
+        setPhase('connecting');
         // Do not wait for the independent FINISH event: Meta's code lives for just 30 seconds.
         void authedRequest((token) => exchangeEmbeddedSignup({ token, accountId, state: ready.state, code }))
           .then(() => { exchanged = true; void complete(); })
@@ -115,8 +118,13 @@ const ConnectMetaButton = ({ accountId, onConnected }: Props) => {
       <Button variant="primary" disabled={!ready || busy || !/^\d{6}$/.test(pin)} onClick={launch}
         className={`w-full ${TOUCH}`}>
         {busy || (!ready && !error) ? <Spinner /> : null}
-        {busy ? 'Connecting with Meta…' : ready ? 'Connect with Meta' : 'Preparing Meta login…'}
+        {phase === 'waiting-for-meta' ? 'Waiting for Meta sign-in…' :
+          phase === 'connecting' ? 'Connecting WhatsApp…' : ready ? 'Connect with Meta' : 'Preparing Meta login…'}
       </Button>
+      {phase === 'waiting-for-meta' ? <p role="status" className="text-dense text-fg-muted">
+        Complete signup in the Meta popup. If it’s behind this window, switch to it in your browser or
+        taskbar. If your browser blocked the popup, allow popups for this site, then cancel and try again.
+      </p> : null}
     </>}
     {error ? <><p role="alert" className="text-meta text-negative">{error}</p>
       <Button size="sm" variant="ghost" icon="refresh" onClick={() => { cleanup.current?.(); setReady(null); setError(null); setGeneration((value) => value + 1); }}
