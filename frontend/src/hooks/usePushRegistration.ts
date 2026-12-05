@@ -49,21 +49,32 @@ export const usePushRegistration = ({
   enabled = true,
   onOpenReminder,
 }: UsePushRegistrationParams) => {
-  const [status, setStatus] = useState<PushStatus>('idle');
+  const supported = Capacitor.isNativePlatform();
+  // A browser has no FCM: known at the first render, so it is the initial state, not an effect.
+  const [status, setStatus] = useState<PushStatus>(() => (supported ? 'idle' : 'unsupported'));
   const [deviceToken, setDeviceToken] = useState<string | null>(null);
+  // The token this handset last sent to the server, remembered across launches.
+  const [sentToken, setSentToken] = useState<string | null>(() => window.localStorage.getItem(TOKEN_KEY));
 
   // Held in a ref so the listener registered once below always calls the latest handler
   // without re-subscribing - re-subscribing is how duplicate navigations appear.
   const openRef = useRef(onOpenReminder);
-  openRef.current = onOpenReminder;
-
-  const supported = Capacitor.isNativePlatform();
 
   // Held in a ref for the same reason useReminderAlarms does it: a consumer that builds
   // `authedRequest` inline re-creates it every render, and an effect depending on it directly
   // would re-subscribe forever.
   const requestRef = useRef(authedRequest);
-  requestRef.current = authedRequest;
+
+  // Refs are updated after render, never during it. Declared before the effects below, so they
+  // always see this render's values.
+  useEffect(() => {
+    openRef.current = onOpenReminder;
+    requestRef.current = authedRequest;
+  });
+
+  // A token this handset already sent is registered: derived, so a foreground or a re-enable
+  // does not need a state write (or a request) to say so.
+  const alreadyRegistered = enabled && deviceToken !== null && sentToken === deviceToken;
 
   const register = useCallback(async () => {
     if (!supported || !enabled) {
@@ -100,8 +111,6 @@ export const usePushRegistration = ({
   // refresh path; the server upserts on the token so it is idempotent.
   useEffect(() => {
     if (!supported) {
-      setStatus('unsupported');
-
       return;
     }
 
@@ -136,8 +145,6 @@ export const usePushRegistration = ({
     }
 
     if (window.localStorage.getItem(TOKEN_KEY) === deviceToken) {
-      setStatus('registered');
-
       return;
     }
 
@@ -145,6 +152,7 @@ export const usePushRegistration = ({
       .current((token) => registerPushDevice({ token, deviceToken }))
       .then(() => {
         window.localStorage.setItem(TOKEN_KEY, deviceToken);
+        setSentToken(deviceToken);
         setStatus('registered');
       })
       .catch(() => {
@@ -162,6 +170,7 @@ export const usePushRegistration = ({
     const stored = window.localStorage.getItem(TOKEN_KEY);
 
     window.localStorage.removeItem(TOKEN_KEY);
+    setSentToken(null);
     setStatus('idle');
 
     if (!stored) {
@@ -176,5 +185,5 @@ export const usePushRegistration = ({
     }
   }, []);
 
-  return { status, supported, register, unregister };
+  return { status: alreadyRegistered ? 'registered' as const : status, supported, register, unregister };
 };

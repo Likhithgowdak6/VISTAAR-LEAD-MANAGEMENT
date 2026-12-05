@@ -159,7 +159,6 @@ export const syncClockAlarms = async (
       // Sequential, not Promise.all. Each call may start the Clock app's own activity on an OEM
       // that ignores skipUi, and firing several at once would stack those screens on top of
       // each other.
-      // eslint-disable-next-line no-await-in-loop
       await plugin.set({
         hour: dueAt.getHours(),
         minute: dueAt.getMinutes(),

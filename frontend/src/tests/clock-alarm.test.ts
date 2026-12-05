@@ -185,7 +185,6 @@ describe('never creating two alarms for one reminder', () => {
     const created: Record<string, true> = {};
 
     for (let pass = 0; pass < 3; pass += 1) {
-      // eslint-disable-next-line no-await-in-loop
       const result = await run([reminder()], plugin, created);
       result.created.forEach((id) => {
         created[id] = true;
