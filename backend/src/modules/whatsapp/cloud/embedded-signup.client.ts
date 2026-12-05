@@ -1,4 +1,5 @@
 import { env } from '../../../config/env.js';
+import { logger } from '../../../config/logger.js';
 import { createHttpError } from '../../../utils/http-error.js';
 
 export const SIGNUP_GRAPH_VERSION = 'v27.0';
@@ -14,18 +15,44 @@ export const signupConfiguration = () => {
   };
 };
 
-// Never propagate fetch errors, Graph bodies or URLs: the exchange URL contains secrets.
-export const signupGraphRequest = async (
-  path: string, init: RequestInit = {}, fetchFn: typeof fetch = fetch,
+const graphFailureReason = (message: unknown) => {
+  if (typeof message !== 'string') return undefined;
+  if (/redirect[ _-]?uri/i.test(message)) return 'redirect_uri';
+  if (/code.*(?:redeemed|already used)/i.test(message)) return 'code_used';
+  if (/code.*(?:expired|invalid)|(?:invalid|expired).*code/i.test(message)) return 'code_invalid';
+  if (/app secret|client secret/i.test(message)) return 'app_secret';
+  if (/inactive|development mode|app.*disabled/i.test(message)) return 'app_access';
+  if (/permission|not authorized/i.test(message)) return 'permission';
+  return undefined;
+};
+
+// Never log raw fetch errors, Graph bodies, or URLs because they can contain secrets.
+const signupGraphRequest = async (
+  stage: 'exchange' | 'register', path: string, init: RequestInit = {}, fetchFn: typeof fetch = fetch,
 ): Promise<Record<string, unknown>> => {
+  let graphStatus: number | undefined;
+  let graphError: Record<string, unknown> | null = null;
   try {
     const response = await fetchFn(`https://graph.facebook.com/${SIGNUP_GRAPH_VERSION}/${path}`, {
       ...init, redirect: 'error', signal: AbortSignal.timeout(15_000),
     });
+    graphStatus = response.status;
     const body: unknown = await response.json();
-    if (!response.ok || !body || typeof body !== 'object' || 'error' in body) throw new Error();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+    if (!response.ok || 'error' in body) {
+      if ('error' in body && body.error && typeof body.error === 'object') {
+        graphError = body.error as Record<string, unknown>;
+      }
+      throw new Error();
+    }
     return body as Record<string, unknown>;
   } catch {
+    logger.warn({
+      stage, graphStatus,
+      graphCode: Number.isInteger(graphError?.code) ? graphError?.code : undefined,
+      graphSubcode: Number.isInteger(graphError?.error_subcode) ? graphError?.error_subcode : undefined,
+      graphFailure: graphFailureReason(graphError?.message),
+    }, 'WhatsApp Embedded Signup Graph request failed.');
     throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_REQUEST_FAILED',
       message: 'Meta could not finish the connection. Check your Meta setup and try Connect with Meta again.' });
   }
@@ -34,7 +61,7 @@ export const signupGraphRequest = async (
 export const exchangeSignupCode = async (code: string, fetchFn: typeof fetch = fetch) => {
   const { appId, appSecret } = signupConfiguration();
   const query = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
-  const body = await signupGraphRequest(`oauth/access_token?${query}`, {}, fetchFn);
+  const body = await signupGraphRequest('exchange', `oauth/access_token?${query}`, {}, fetchFn);
   if (typeof body.access_token !== 'string' || body.access_token.length < 20) {
     throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_TOKEN_MISSING',
       message: 'Meta did not return a business token. Start Connect with Meta again.' });
@@ -49,7 +76,7 @@ export const registerSignupPhone = async (
     throw createHttpError({ statusCode: 400, code: 'META_SIGNUP_INVALID_REGISTRATION',
       message: 'A valid phone number and six-digit verification PIN are required.' });
   }
-  const result = await signupGraphRequest(`${phoneNumberId}/register`, {
+  const result = await signupGraphRequest('register', `${phoneNumberId}/register`, {
     method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
   }, fetchFn);

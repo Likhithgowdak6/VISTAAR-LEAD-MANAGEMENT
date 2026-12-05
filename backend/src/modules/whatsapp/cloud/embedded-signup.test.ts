@@ -4,10 +4,12 @@ vi.mock('../../../config/env.js', () => ({ env: {
   WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN: 'verify', WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: '87654321',
 } }));
 vi.mock('../../../config/redis.js', () => ({ getRedisClient: vi.fn() }));
+vi.mock('../../../config/logger.js', () => ({ logger: { warn: vi.fn() } }));
 vi.mock('./cloud-credentials.service.js', () => ({
   encryptCloudAccessTokenForStorage: vi.fn(), decryptCloudAccessTokenFromStorage: vi.fn(),
 }));
 import { env } from '../../../config/env.js';
+import { logger } from '../../../config/logger.js';
 import { createEmbeddedSignupSessions } from './embedded-signup.service.js';
 import { exchangeSignupCode, registerSignupPhone, signupConfiguration } from './embedded-signup.client.js';
 
@@ -97,6 +99,18 @@ describe('Meta server-to-server onboarding', () => {
         expect(err).not.toHaveProperty('cause');
       }
     }
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/platform-secret|sensitive-code|business-token/);
+  });
+  it('records only numeric Graph details and a fixed reason for support', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ error: {
+      code: 100, error_subcode: 36008, message: `redirect_uri is invalid: ${token}`,
+    } }, { status: 400 }));
+    await expect(exchangeSignupCode('short-lived-code', fetchFn)).rejects.toMatchObject({
+      code: 'META_SIGNUP_REQUEST_FAILED',
+    });
+    expect(logger.warn).toHaveBeenCalledWith({
+      stage: 'exchange', graphStatus: 400, graphCode: 100, graphSubcode: 36008, graphFailure: 'redirect_uri',
+    }, 'WhatsApp Embedded Signup Graph request failed.');
   });
   it('refuses a successful response without a token', async () => {
     await expect(exchangeSignupCode('code', vi.fn(async () => Response.json({})))).rejects.toMatchObject({ code: 'META_SIGNUP_TOKEN_MISSING' });
