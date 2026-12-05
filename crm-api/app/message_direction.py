@@ -7,9 +7,13 @@ has already caused one live defect. Four different writers store four different 
 | Writer | Stores | Meaning |
 |---|---|---|
 | `inbound_router.py` — customer's WhatsApp message | `"in"` | inbound |
-| `outbound_messages.py` — our reply to a customer | `"outbound"` | outbound |
+| `outbound_messages.py` (`MESSAGE_DIRECTION_OUT`) — our reply to a customer | `"out"` | outbound |
+| `outbound_messages.py` before 2026-12 — legacy rows only, never delivered | `"outbound"` | outbound |
 | `owner_conversation.py` — the owner's own assistant thread | `"inbound"` / `"outbound"` | both |
 | `google_calendar_reminders.py` (`MESSAGE_DIRECTION_OUT`) | `"out"` | outbound |
+
+The legacy `"outbound"` customer rows are why the delivery runners claim `"out"` only: those rows
+were queued but never sent, and claiming them now would deliver a stale backlog.
 
 So `direction == "in"` silently misses every owner-thread message, and `direction == "inbound"`
 silently misses every customer message. Both comparisons look obviously correct while being

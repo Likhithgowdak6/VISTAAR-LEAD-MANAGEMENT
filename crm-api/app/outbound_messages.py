@@ -17,6 +17,7 @@ from bson import ObjectId
 from app import db
 from app.activity import create_activity
 from app.config import settings
+from app.outbound_delivery import MESSAGE_DIRECTION_OUT
 from app.realtime import REALTIME_REASONS, enqueue_conversation_changed
 
 
@@ -76,7 +77,9 @@ async def enqueue_outbound_message(
         "whatsappAccountId": account_id,
         "conversationId": conv_id,
         "contactId": _to_object_id(conversation.get("contactId")),
-        "direction": "outbound",
+        # The spelling both delivery runners claim. Rows once written as "outbound" are never
+        # claimed, on purpose: that stuck backlog is stale and must not go out now.
+        "direction": MESSAGE_DIRECTION_OUT,
         "senderType": "user",
         "senderId": actor_id,
         "sentByUserId": actor_id,
