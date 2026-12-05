@@ -65,6 +65,17 @@ vi.mock('../../config/logger.js', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
+// Entitled by default so every test written before the WhatsApp lock check still describes what
+// it was written to describe; the lock itself is exercised in its own block at the bottom.
+const featureAccessMock = vi.hoisted(() => ({ workspaceFeatureEnabled: vi.fn() }));
+vi.mock('../organizations/feature-access.service.js', () => featureAccessMock);
+
+// Passed through, only observed: the lock must return before any billable action opens.
+vi.mock('./ai-action-context.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ai-action-context.js')>();
+  return { ...actual, runWithAiAction: vi.fn(actual.runWithAiAction) };
+});
+
 vi.mock('../conversations/conversation.service.js', () => ({
   loadVisibleConversationForActor: mocks.loadVisibleConversationForActor,
 }));
@@ -165,6 +176,7 @@ const actor = { _id: 'user-1' } as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(true);
   // Re-set every call: mockClear keeps implementations, so a test that makes one of these
   // reject would otherwise leak into the next.
   mocks.mergeConversationAiContext.mockResolvedValue(null);
@@ -434,6 +446,24 @@ describe('handleInboundMessageForAutomation', () => {
         inboundText: 'hello?',
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it('never runs the brain on an Instagram thread, even with an owner instruction', async () => {
+    mocks.findPendingApprovalForConversation.mockResolvedValue(null);
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), channel: 'instagram', aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-ig',
+      inboundText: 'price?',
+      ownerInstruction: 'Offer the 10% discount.',
+    });
+
+    // Returned before any brain call, so no AI provider call and no credits.
+    expect(mocks.classifyIntent).not.toHaveBeenCalled();
+    expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
+    expect(mocks.findPendingApprovalForConversation).not.toHaveBeenCalled();
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -1951,5 +1981,110 @@ describe('aiMode', () => {
     const instruction = mocks.sendLeadMessage.mock.calls[0]?.[1]?.ownerInstruction ?? '';
 
     expect(instruction).not.toMatch(/ALREADY BOOKED/);
+  });
+});
+
+describe('handleInboundMessageForAutomation - WhatsApp locked', () => {
+  const ready = () => {
+    mocks.findPendingApprovalForConversation.mockResolvedValue(null);
+    mocks.getOrCreateAiSystemUser.mockResolvedValue({ _id: 'ai-system-user' });
+    mocks.sendLeadMessage.mockResolvedValue({
+      status: AI_BRAIN_RESULT_STATUSES.ASKED,
+      message: 'What city are you in?',
+      facts: {},
+      escalation_reason: '',
+    });
+  };
+
+  it('returns before any AI action opens when WhatsApp is locked', async () => {
+    ready();
+    const { runWithAiAction } = await import('./ai-action-context.js');
+    const featureEnabled = vi.fn().mockResolvedValue(false);
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-1',
+      inboundText: 'Hi, I need photos',
+      featureEnabled,
+    });
+
+    expect(featureEnabled).toHaveBeenCalledWith(organizationId, 'whatsapp');
+    expect(runWithAiAction).not.toHaveBeenCalled();
+    expect(mocks.classifyIntent).not.toHaveBeenCalled();
+    expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it('uses the real resolver by default, and fails closed when it throws', async () => {
+    ready();
+    featureAccessMock.workspaceFeatureEnabled.mockRejectedValue(new Error('mongo down'));
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-1',
+      inboundText: 'Hi',
+    });
+
+    expect(featureAccessMock.workspaceFeatureEnabled).toHaveBeenCalledWith(organizationId, 'whatsapp');
+    expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it('also holds an owner-instruction resume while WhatsApp is locked', async () => {
+    ready();
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'owner-msg-1',
+      inboundText: '',
+      ownerInstruction: 'Offer the 10% discount.',
+      featureEnabled: vi.fn().mockResolvedValue(false),
+    });
+
+    expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
+  });
+
+  it('still answers when WhatsApp is on', async () => {
+    ready();
+    const { runWithAiAction } = await import('./ai-action-context.js');
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-1',
+      inboundText: 'Hi, I need photos',
+      featureEnabled: vi.fn().mockResolvedValue(true),
+    });
+
+    expect(runWithAiAction).toHaveBeenCalledTimes(1);
+    expect(mocks.sendLeadMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a FEATURE_LOCKED refusal from the brain proxy as a pause, not a fault', async () => {
+    ready();
+    const { logger } = await import('../../config/logger.js');
+    mocks.sendLeadMessage.mockRejectedValue(
+      Object.assign(new Error('ai-brain-service returned 403'), {
+        status: 403,
+        body: { error: { code: 'FEATURE_LOCKED', message: 'locked' } },
+      }),
+    );
+
+    await handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-1',
+      inboundText: 'Hi, I need photos',
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'FEATURE_LOCKED' }),
+      expect.any(String),
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
   });
 });

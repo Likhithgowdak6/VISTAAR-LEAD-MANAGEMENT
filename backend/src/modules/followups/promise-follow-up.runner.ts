@@ -1,3 +1,4 @@
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { env, type Env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import {
@@ -45,7 +46,7 @@ export interface CreatePromiseFollowUpRunnerOptions {
  */
 export const createPromiseFollowUpRunner = ({
   config = env,
-  service = createPromiseFollowUpService(),
+  service = createPromiseFollowUpService({ featureEnabled: workspaceFeatureEnabled }),
 }: CreatePromiseFollowUpRunnerOptions = {}) => {
   let timer: ReturnType<typeof setInterval> | null = null;
   let running = false;

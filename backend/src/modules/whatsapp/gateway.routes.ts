@@ -5,6 +5,7 @@ import { env } from '../../config/env.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 import { createHttpError } from '../../utils/http-error.js';
 import { parseWithSchema } from '../../utils/parse-with-schema.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { findAccountById } from '../whatsapp-accounts/whatsapp-account.repository.js';
 import { createOwnerNotifyService, type NotifyOwnerParams, type NotifyOwnerResult } from './automation/owner-notify.service.js';
 
@@ -18,6 +19,7 @@ interface GatewayOptions {
   serviceKey?: string;
   findAccount?: (params: { organizationId: string; accountId: string }) => Promise<unknown>;
   notifyOwner?: (params: NotifyOwnerParams) => Promise<NotifyOwnerResult>;
+  featureEnabled?: (organizationId: string, key: 'whatsapp') => Promise<boolean>;
 }
 
 /** Internal only: never route this path through public ingress. Recipients come from tenant settings. */
@@ -25,6 +27,7 @@ export const createGatewayRouter = ({
   serviceKey = env.WHATSAPP_GATEWAY_SERVICE_KEY || env.AI_BRAIN_SERVICE_KEY || '',
   findAccount = findAccountById,
   notifyOwner = (params) => createOwnerNotifyService().notifyOwner(params),
+  featureEnabled = workspaceFeatureEnabled,
 }: GatewayOptions = {}) => {
   const router = Router();
   router.post('/owner-notify', asyncHandler(async (req, res) => {
@@ -37,6 +40,13 @@ export const createGatewayRouter = ({
     const body = parseWithSchema({ schema: bodySchema, value: req.body, source: 'Body' });
     const account = await findAccount({ organizationId: body.organizationId, accountId: body.accountId });
     if (!account) throw createHttpError({ statusCode: 404, code: 'ACCOUNT_NOT_FOUND', message: 'WhatsApp account not found.' });
+    // WhatsApp locked: a 200 "blocked" result, not a 4xx. crm-api's OwnerNotifyService treats a
+    // blocked result as handled; an error would make its callers retry on every tick.
+    if (!(await featureEnabled(body.organizationId, 'whatsapp'))) {
+      const blocked: NotifyOwnerResult = { providerMessageId: null, blocked: 'feature_locked:whatsapp' };
+      res.json({ data: blocked });
+      return;
+    }
     const result = await notifyOwner(body);
     res.json({ data: result });
   }));

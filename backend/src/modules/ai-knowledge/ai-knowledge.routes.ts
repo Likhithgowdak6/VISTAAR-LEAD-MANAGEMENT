@@ -5,6 +5,7 @@ import {
   requireAiKnowledgeManage,
   requirePasswordChanged,
 } from '../../middleware/auth.middleware.js';
+import { requireFeature } from '../organizations/feature-access.service.js';
 
 import {
   archiveKnowledge,
@@ -22,6 +23,9 @@ const aiKnowledgeRouter = Router();
 
 aiKnowledgeRouter.use(authenticateRequest);
 aiKnowledgeRouter.use(requirePasswordChanged);
+// Entitlement beside permission, never instead: a workspace without AI Knowledge gets a 403
+// here even if the UI hides the screen (defence in depth - crm-api enforces the same lock).
+aiKnowledgeRouter.use(requireFeature('ai_knowledge'));
 
 aiKnowledgeRouter.get('/', requireAiKnowledgeManage, listKnowledge);
 aiKnowledgeRouter.post('/', requireAiKnowledgeManage, createKnowledge);

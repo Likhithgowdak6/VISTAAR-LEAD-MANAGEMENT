@@ -173,3 +173,287 @@ describe('claims', () => {
     expect(d.greetImportedLead).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * Follow-ups locked in Admin, then unlocked. Driven against a small in-memory store that honours
+ * the same contract as the repository (due filter, $nin exclusion, compare-and-set claim), so the
+ * assertions are about what is left in the store as well as what was called.
+ */
+describe('Follow-ups lock and unlock', () => {
+  type Row = {
+    _id: { toString: () => string };
+    organizationId: string;
+    whatsappAccountId: string;
+    leadSourceId: string | null;
+    aiCategory: string;
+    manualOutreachApprovedAt: Date | null;
+    manualOriginNote: string | null;
+    autoGreetDueAt: Date | null;
+    autoGreetSentAt: Date | null;
+    autoGreetSkippedReason: string | null;
+  };
+
+  const row = (id: string, organizationId: string, dueAt: Date): Row => ({
+    ...conversation(id),
+    organizationId,
+    whatsappAccountId: `wa-${organizationId}`,
+    autoGreetDueAt: dueAt,
+    autoGreetSentAt: null,
+    autoGreetSkippedReason: null,
+  });
+
+  const store = (rows: Row[], { maxPerSweep = 5 }: { maxPerSweep?: number } = {}) => {
+    const locked = new Set<string>();
+    let clock = NOW;
+    const byId = (id: unknown) => rows.find((r) => r._id.toString() === String(id))!;
+
+    const d = {
+      config: { LEAD_AUTO_GREET_MAX_PER_TICK: maxPerSweep, LEAD_AUTO_GREET_SPACING_MS: 20000 } as never,
+      featureEnabled: vi.fn(
+        async (organizationId: unknown, _key: 'ai_followups') => !locked.has(String(organizationId)),
+      ),
+      findConversationsDueForAutoGreet: vi.fn(
+        async ({
+          dueBefore,
+          limit,
+          excludeOrganizationIds = [],
+        }: {
+          dueBefore: Date;
+          limit: number;
+          excludeOrganizationIds?: unknown[];
+        }) =>
+          rows
+            .filter(
+              (r) =>
+                r.autoGreetDueAt !== null &&
+                r.autoGreetDueAt <= dueBefore &&
+                r.autoGreetSentAt === null &&
+                !excludeOrganizationIds.map(String).includes(r.organizationId),
+            )
+            .sort((a, b) => a.autoGreetDueAt!.getTime() - b.autoGreetDueAt!.getTime())
+            .slice(0, limit),
+      ),
+      claimAutoGreet: vi.fn(async ({ conversationId }: { conversationId: unknown }) => {
+        const r = byId(conversationId);
+        if (r.autoGreetSentAt !== null) return null;
+        r.autoGreetSentAt = clock;
+        return r;
+      }),
+      releaseAutoGreetClaim: vi.fn(async ({ conversationId }: { conversationId: unknown }) => {
+        byId(conversationId).autoGreetSentAt = null;
+        return null;
+      }),
+      markAutoGreetSkipped: vi.fn(
+        async ({ conversationId, reason }: { conversationId: unknown; reason: string }) => {
+          byId(conversationId).autoGreetSkippedReason = reason;
+          return null;
+        },
+      ),
+      createActivity: vi.fn().mockResolvedValue([]),
+      findLeadSourceById: vi.fn().mockResolvedValue({ name: 'Wedding Genie', autoGreetEnabled: true }),
+      // Stands in for the brain call AND the enqueue: nothing reaches the AI provider, the credit
+      // ledger or the outbound queue without passing through here.
+      greetImportedLead: vi.fn().mockResolvedValue(undefined),
+      delay: vi.fn().mockResolvedValue(undefined),
+      logger: { info: vi.fn(), error: vi.fn() },
+      now: () => clock,
+    };
+
+    return {
+      d,
+      rows,
+      locked,
+      at: (date: Date) => {
+        clock = date;
+      },
+      sweep: () => createAutoGreetSweepService(d as never).run(),
+      greeted: () =>
+        d.greetImportedLead.mock.calls.map(([p]) => String((p as unknown as { conversation: Row }).conversation._id)),
+    };
+  };
+
+  const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
+
+  it('queues -> lock -> nothing claimed, sent or charged -> unlock -> exactly one greeting', async () => {
+    const dueAt = minutes(-1);
+    const s = store([row('g1', 'org-1', dueAt)]);
+    s.locked.add('org-1');
+
+    // Several ticks while locked: the sweep runs every minute.
+    for (const n of [0, 1, 2, 3]) {
+      s.at(minutes(n));
+      await s.sweep();
+    }
+
+    expect(s.d.claimAutoGreet).not.toHaveBeenCalled();
+    expect(s.d.greetImportedLead).not.toHaveBeenCalled();
+    // No timeline row per tick, and the due fields are untouched so the schedule resumes.
+    expect(s.d.createActivity).not.toHaveBeenCalled();
+    expect(s.d.markAutoGreetSkipped).not.toHaveBeenCalled();
+    expect(s.rows[0]).toMatchObject({ autoGreetDueAt: dueAt, autoGreetSentAt: null, autoGreetSkippedReason: null });
+
+    s.locked.delete('org-1');
+    s.at(minutes(5));
+    await s.sweep();
+    s.at(minutes(6));
+    await s.sweep();
+
+    expect(s.greeted()).toEqual(['g1']);
+    expect(s.d.createActivity).not.toHaveBeenCalled();
+  });
+
+  it('reads the entitlement once per workspace per sweep before claiming', async () => {
+    const s = store([row('g1', 'org-1', minutes(-3)), row('g2', 'org-1', minutes(-2))]);
+    s.locked.add('org-1');
+
+    await s.sweep();
+
+    expect(s.d.featureEnabled).toHaveBeenCalledTimes(1);
+    expect(s.d.featureEnabled).toHaveBeenCalledWith('org-1', 'ai_followups');
+  });
+
+  it('hands the claim back when the lock lands between the claim and the AI call', async () => {
+    const s = store([row('g1', 'org-1', minutes(-1))]);
+    // First read (before the claim) says entitled; the fresh read just before the brain says locked.
+    s.d.featureEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await s.sweep();
+
+    expect(s.d.claimAutoGreet).toHaveBeenCalledTimes(1);
+    expect(s.d.releaseAutoGreetClaim).toHaveBeenCalledTimes(1);
+    expect(s.d.greetImportedLead).not.toHaveBeenCalled();
+    expect(s.d.createActivity).not.toHaveBeenCalled();
+    expect(s.rows[0]!.autoGreetSentAt).toBeNull();
+
+    // Unlocked (the fake falls back to the empty lock set): it goes out once, on the next tick.
+    s.at(minutes(1));
+    await s.sweep();
+    await s.sweep();
+    expect(s.greeted()).toEqual(['g1']);
+  });
+
+  it('does not let a locked workspace at the head of the queue starve the others', async () => {
+    const s = store(
+      [
+        row('l1', 'org-locked', minutes(-30)),
+        row('l2', 'org-locked', minutes(-29)),
+        row('l3', 'org-locked', minutes(-28)),
+        row('b1', 'org-2', minutes(-5)),
+        row('b2', 'org-2', minutes(-4)),
+      ],
+      { maxPerSweep: 2 },
+    );
+    s.locked.add('org-locked');
+
+    await s.sweep();
+
+    expect(s.greeted()).toEqual(['b1', 'b2']);
+    expect(s.d.findConversationsDueForAutoGreet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ excludeOrganizationIds: ['org-locked'] }),
+    );
+    expect(s.d.claimAutoGreet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-locked' }),
+    );
+  });
+
+  it('keeps the per-sweep budget and the spacing after an unlock', async () => {
+    const s = store(
+      [1, 2, 3, 4, 5, 6, 7].map((n) => row(`g${n}`, 'org-1', minutes(-60 + n))),
+      { maxPerSweep: 5 },
+    );
+    s.locked.add('org-1');
+    await s.sweep();
+    s.locked.delete('org-1');
+
+    await s.sweep();
+
+    // A backlog stays a backlog: five now, paced, the rest on the next tick.
+    expect(s.greeted()).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    expect(s.d.delay).toHaveBeenCalledTimes(4);
+
+    await s.sweep();
+    expect(s.greeted()).toEqual(['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7']);
+  });
+
+  it('closes out a greeting that went stale while locked, with no AI call, instead of sending it', async () => {
+    const s = store([row('old', 'org-1', minutes(-60)), row('fresh', 'org-1', minutes(-1))]);
+    s.locked.add('org-1');
+    await s.sweep();
+
+    // Unlocked 13 hours later: both are now more than 12h late - nothing stale may burst out.
+    s.locked.delete('org-1');
+    s.at(new Date(NOW.getTime() + 13 * 60 * 60 * 1000));
+    await s.sweep();
+
+    expect(s.d.greetImportedLead).not.toHaveBeenCalled();
+    expect(s.d.markAutoGreetSkipped).toHaveBeenCalledTimes(2);
+    expect(s.rows.map((r) => r.autoGreetSkippedReason)).toEqual(['too_late', 'too_late']);
+    expect(s.d.createActivity).toHaveBeenCalledTimes(2);
+    expect(s.d.createActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'ai_brain.auto_greet_skipped',
+        metadata: expect.objectContaining({ reason: 'too_late' }),
+      }),
+    );
+
+    // Closed for good: the next tick does nothing at all.
+    await s.sweep();
+    expect(s.d.greetImportedLead).not.toHaveBeenCalled();
+    expect(s.d.createActivity).toHaveBeenCalledTimes(2);
+  });
+
+  it('still sends a greeting that is late but inside the 12-hour window', async () => {
+    const s = store([row('g1', 'org-1', minutes(-1))]);
+    s.at(new Date(minutes(-1).getTime() + 11 * 60 * 60 * 1000));
+
+    await s.sweep();
+
+    expect(s.greeted()).toEqual(['g1']);
+    expect(s.d.markAutoGreetSkipped).not.toHaveBeenCalled();
+  });
+
+  it('sees a lock that lands during the spacing pause and hands the claim back', async () => {
+    const s = store([row('g1', 'org-1', minutes(-3)), row('g2', 'org-1', minutes(-2))]);
+    // The pause before the second greeting is when Admin locks Follow-ups. The fresh entitlement
+    // read must come after it, as the last thing before the brain is called.
+    s.d.delay.mockImplementation(async () => {
+      s.locked.add('org-1');
+    });
+
+    await s.sweep();
+
+    expect(s.d.delay).toHaveBeenCalledTimes(1);
+    expect(s.greeted()).toEqual(['g1']);
+    expect(s.d.releaseAutoGreetClaim).toHaveBeenCalledTimes(1);
+    expect(s.d.releaseAutoGreetClaim).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: s.rows[1]!._id, organizationId: 'org-1' }),
+    );
+    expect(s.d.createActivity).not.toHaveBeenCalled();
+    expect(s.d.markAutoGreetSkipped).not.toHaveBeenCalled();
+    // Left due and unclaimed, so it goes out on the normal schedule after an unlock.
+    expect(s.rows[1]).toMatchObject({ autoGreetSentAt: null, autoGreetSkippedReason: null });
+  });
+
+  it('does not let too-late close-outs use up the per-sweep budget', async () => {
+    const later = new Date(NOW.getTime() + 13 * 60 * 60 * 1000);
+    const s = store(
+      [
+        row('s1', 'org-1', minutes(-60)),
+        row('s2', 'org-1', minutes(-59)),
+        row('s3', 'org-1', minutes(-58)),
+        // Due well inside the 12-hour window at `later`.
+        row('fresh', 'org-1', new Date(later.getTime() - 60_000)),
+      ],
+      { maxPerSweep: 2 },
+    );
+    s.at(later);
+
+    await s.sweep();
+
+    // Three stale rows ahead of it in the queue and a budget of two: the fresh lead is still
+    // greeted in this same sweep, as crm-api does.
+    expect(s.rows.slice(0, 3).map((r) => r.autoGreetSkippedReason)).toEqual(['too_late', 'too_late', 'too_late']);
+    expect(s.d.createActivity).toHaveBeenCalledTimes(3);
+    expect(s.greeted()).toEqual(['fresh']);
+  });
+});

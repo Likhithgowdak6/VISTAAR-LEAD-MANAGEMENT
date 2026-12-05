@@ -27,6 +27,7 @@ import { type ObjectIdLike } from '../../types/common.js';
 import * as defaultAiBrainClient from '../ai-brain/ai-brain.client.js';
 import { getOwnerActorForOrganization as defaultGetOwnerActor } from '../ai-brain/owner-actor.service.js';
 import { setPromisedFollowUp as defaultSetPromisedFollowUp } from '../conversations/conversation.repository.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import {
   createFollowUpTask as defaultCreateFollowUpTask,
   findFollowUpTasksByConversation as defaultFindTasksByConversation,
@@ -60,6 +61,8 @@ export interface ExtractLeadCommitmentParams {
 
 export interface CreateLeadCommitmentServiceOptions {
   config?: Env;
+  /** Entitlement check, read per turn from the workspace. Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'reminders' | 'ai_followups') => Promise<boolean>;
   aiBrainClient?: Pick<typeof defaultAiBrainClient, 'classifyCommitment'>;
   getOwnerActor?: typeof defaultGetOwnerActor;
   createFollowUpTask?: typeof defaultCreateFollowUpTask;
@@ -77,6 +80,7 @@ export interface CreateLeadCommitmentServiceOptions {
 
 export const createLeadCommitmentService = ({
   config = env,
+  featureEnabled = workspaceFeatureEnabled,
   aiBrainClient = defaultAiBrainClient,
   getOwnerActor = defaultGetOwnerActor,
   createFollowUpTask = defaultCreateFollowUpTask,
@@ -167,6 +171,16 @@ export const createLeadCommitmentService = ({
     }
 
     try {
+      // The two halves are sold separately: the owner's reminder is Reminders, the message to the
+      // lead at the promised time is AI follow-ups. Read now, from the workspace, and before the
+      // brain is asked - a workspace with both locked costs no AI call at all.
+      const remindersOn = await featureEnabled(organizationId, 'reminders');
+      const promisesOn = await featureEnabled(organizationId, 'ai_followups');
+
+      if (!remindersOn && !promisesOn) {
+        return nothing;
+      }
+
       const verdict = await aiBrainClient.classifyCommitment({
         conversationId: String(conversationId),
         message: body,
@@ -217,6 +231,22 @@ export const createLeadCommitmentService = ({
         return nothing;
       }
 
+      const quote = verdict.quote || body.slice(0, 300);
+
+      // Reminders locked: no owner task, but the lead is still owed the promised message.
+      if (!remindersOn) {
+        await recordPromise({
+          organizationId,
+          conversationId,
+          dueAt: when.dueAt,
+          action: verdict.action,
+          quote,
+          messageId,
+        });
+
+        return nothing;
+      }
+
       const owner = await getOwnerActor({ organizationId });
       const ownerId = owner?.actor?._id;
 
@@ -251,15 +281,18 @@ export const createLeadCommitmentService = ({
         });
 
         // "Make it 6 instead" moves BOTH halves. An unconditional `$set` on the conversation,
-        // so the lead is messaged once, at the time they last named - not twice, at both.
-        await recordPromise({
-          organizationId,
-          conversationId,
-          dueAt: when.dueAt,
-          action: verdict.action,
-          quote: verdict.quote || body.slice(0, 300),
-          messageId,
-        });
+        // so the lead is messaged once, at the time they last named - not twice, at both. Only
+        // while AI follow-ups are on: a locked workspace gets the reminder and no lead message.
+        if (promisesOn) {
+          await recordPromise({
+            organizationId,
+            conversationId,
+            dueAt: when.dueAt,
+            action: verdict.action,
+            quote,
+            messageId,
+          });
+        }
 
         // SAID SO, LIKE EVERY OTHER OUTCOME. This branch used to return in silence, and the
         // cost was real: on 2026-10-23 a lead moved their own reminder and the only trace in
@@ -304,14 +337,16 @@ export const createLeadCommitmentService = ({
         conversationId: createdTask?.conversationId ?? conversationId,
       });
 
-      await recordPromise({
-        organizationId,
-        conversationId,
-        dueAt: when.dueAt,
-        action: verdict.action,
-        quote: verdict.quote || body.slice(0, 300),
-        messageId,
-      });
+      if (promisesOn) {
+        await recordPromise({
+          organizationId,
+          conversationId,
+          dueAt: when.dueAt,
+          action: verdict.action,
+          quote,
+          messageId,
+        });
+      }
 
       logger?.info?.(
         { conversationId: String(conversationId), action: verdict.action },

@@ -6,6 +6,7 @@ import {
   LEAD_QUALIFICATION_STATUSES,
   type LeadQualificationSource,
 } from '../../constants/lead-qualification.js';
+import { CONVERSATION_CHANNELS } from '../../constants/channels.js';
 import { CONVERSATION_STAGES } from '../../constants/conversation-stages.js';
 import { type ConversationStatus } from '../../constants/conversation-statuses.js';
 import {
@@ -1094,6 +1095,10 @@ export interface FindRecentlyEscalatedConversationParams {
  * anchor it to. Deliberately excludes owner-takeover (`ownerLastTypedAt` set): that pause means
  * the owner is personally handling the thread already, not waiting for the AI to be told what to
  * do, and excludes opt-outs (`optedOutAt` set), which nothing may ever re-automate.
+ *
+ * Instagram threads are excluded too: the instruction resumes the AI on a WhatsApp thread, and
+ * an Instagram DM is not one the brain answers. `$ne` keeps historical rows with no `channel`
+ * (which are all WhatsApp) in the result.
  */
 export const findMostRecentlyEscalatedConversation = ({
   organizationId,
@@ -1104,6 +1109,7 @@ export const findMostRecentlyEscalatedConversation = ({
     aiAutomationPausedReason: { $ne: null },
     ownerLastTypedAt: null,
     optedOutAt: null,
+    channel: { $ne: CONVERSATION_CHANNELS.INSTAGRAM },
     ...NOT_DELETED,
   })
     .sort({ updatedAt: -1 })
@@ -1531,6 +1537,44 @@ export const claimPromisedFollowUp = ({
       returnDocument: 'before',
       session,
     },
+  ).exec();
+
+export interface RestorePromisedFollowUpClaimParams {
+  conversationId?: ObjectIdLike;
+  organizationId?: ObjectIdLike;
+  /** The due time the claim cleared. Put back exactly, so the normal schedule resumes. */
+  dueAt: Date;
+  /** The promise key read at claim time; a reply or a new promise since then changes it. */
+  key: string | null;
+  /** `lastInboundAt` read at claim time; a reply since then moves it. */
+  lastInboundAt: Date | null;
+}
+
+/**
+ * Hands a claimed promise back, untouched, when the sweep learns after claiming that it must not
+ * run now (the workspace's Follow-ups were locked in between).
+ *
+ * Conditional on the promise still being the one that was claimed: a lead who replied in the
+ * meantime has moved `lastInboundAt` (and had the promise nulled by `updateConversationPreview`),
+ * and a new promise has set its own due time - either way there is nothing to restore.
+ */
+export const restorePromisedFollowUpClaim = ({
+  conversationId,
+  organizationId,
+  dueAt,
+  key,
+  lastInboundAt,
+}: RestorePromisedFollowUpClaimParams) =>
+  Conversation.findOneAndUpdate(
+    {
+      _id: conversationId,
+      organizationId,
+      promisedFollowUpAt: null,
+      promisedFollowUpKey: key,
+      lastInboundAt,
+    },
+    { $set: { promisedFollowUpAt: dueAt } } as UpdateQuery<ConversationDocument>,
+    { returnDocument: 'after' },
   ).exec();
 
 export interface MarkSalesRejectedParams {
@@ -2259,6 +2303,8 @@ export const groupConversationCounts = ({
 
 export interface FindConversationsDueForAutoGreetParams {
   organizationId?: ObjectIdLike;
+  /** Workspaces the sweep already found locked, so their rows cannot starve everyone else's. */
+  excludeOrganizationIds?: ObjectIdLike[];
   dueBefore?: Date;
   limit?: number;
 }
@@ -2271,6 +2317,7 @@ export interface FindConversationsDueForAutoGreetParams {
  */
 export const findConversationsDueForAutoGreet = ({
   organizationId,
+  excludeOrganizationIds = [],
   dueBefore = new Date(),
   limit = 25,
 }: FindConversationsDueForAutoGreetParams = {}) => {
@@ -2287,6 +2334,12 @@ export const findConversationsDueForAutoGreet = ({
 
   if (organizationId) {
     filter.organizationId = organizationId;
+  }
+
+  if (excludeOrganizationIds.length > 0) {
+    filter.organizationId = organizationId
+      ? { $eq: organizationId, $nin: excludeOrganizationIds }
+      : { $nin: excludeOrganizationIds };
   }
 
   return Conversation.find(filter).sort({ autoGreetDueAt: 1 }).limit(limit).exec();
@@ -2356,6 +2409,27 @@ export const claimAutoGreet = ({
     },
     { $set: { autoGreetSentAt: now } } as UpdateQuery<ConversationDocument>,
     { returnDocument: 'after', runValidators: true },
+  ).exec();
+
+/**
+ * Records why a claimed greeting was closed out without being sent.
+ *
+ * Only on a row this sweep has claimed (`autoGreetSentAt` set), so it can never be mistaken for a
+ * consent decision on a greeting that is still pending.
+ */
+export const markAutoGreetSkipped = ({
+  conversationId,
+  organizationId,
+  reason,
+}: {
+  conversationId?: ObjectIdLike;
+  organizationId?: ObjectIdLike;
+  reason: string;
+}) =>
+  Conversation.findOneAndUpdate(
+    { _id: conversationId, organizationId, autoGreetSentAt: { $ne: null } },
+    { $set: { autoGreetSkippedReason: reason } } as UpdateQuery<ConversationDocument>,
+    { returnDocument: 'after' },
   ).exec();
 
 /**

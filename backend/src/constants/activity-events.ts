@@ -43,6 +43,8 @@ export const ACTIVITY_EVENTS = Object.freeze({
   AI_BRAIN_PROMISE_FOLLOW_UP_SENT: 'ai_brain.promise_follow_up_sent',
   /** The promised time arrived but the message was withheld, with the reason in the metadata. */
   AI_BRAIN_PROMISE_FOLLOW_UP_SKIPPED: 'ai_brain.promise_follow_up_skipped',
+  /** An automatic greeting came due but was closed out unsent (e.g. too late), reason in metadata. */
+  AI_BRAIN_AUTO_GREET_SKIPPED: 'ai_brain.auto_greet_skipped',
   /** The lead said they are not going ahead. Separate from an opt-out, which is about contact. */
   AI_BRAIN_SALES_REJECTION_DETECTED: 'ai_brain.sales_rejection_detected',
   /** An authorised human reopened a rejected lead. The only thing that clears the sticky fact. */

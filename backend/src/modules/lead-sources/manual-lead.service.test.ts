@@ -37,6 +37,8 @@ const createHarness = (overrides: Record<string, unknown> = {}) => {
   const mergeConversationAiContext = vi.fn().mockResolvedValue(undefined);
   const approveManualOutreach = vi.fn().mockResolvedValue(undefined);
   const scheduleAutoGreet = vi.fn().mockResolvedValue(undefined);
+  // Follow-ups entitled unless a test locks it. Uninjected, the real resolver finds no database.
+  const featureEnabled = vi.fn().mockResolvedValue(true);
   const recomputeLeadScore = vi.fn().mockResolvedValue(undefined);
   const createActivity = vi.fn().mockResolvedValue(undefined);
   const publishConversationChanged = vi.fn().mockResolvedValue(undefined);
@@ -59,6 +61,7 @@ const createHarness = (overrides: Record<string, unknown> = {}) => {
     mergeConversationAiContext,
     approveManualOutreach,
     scheduleAutoGreet,
+    featureEnabled,
     recomputeLeadScore,
     createActivity,
     publishConversationChanged,
@@ -78,6 +81,7 @@ const createHarness = (overrides: Record<string, unknown> = {}) => {
     mergeConversationAiContext,
     approveManualOutreach,
     scheduleAutoGreet,
+    featureEnabled,
     recomputeLeadScore,
     createActivity,
     publishConversationChanged,
@@ -126,6 +130,19 @@ describe('createManualLead — cold outbound is opt-in', () => {
         dueAt: new Date(NOW.getTime() + 300000),
       }),
     );
+  });
+
+  it('books no greeting while Follow-ups is locked, but keeps the approval and the lead', async () => {
+    const { service, scheduleAutoGreet, approveManualOutreach, featureEnabled } = createHarness();
+    featureEnabled.mockResolvedValue(false);
+
+    const result = await service.createManualLead({ ...baseParams, greetNow: true });
+
+    // Automatic greetings are part of Follow-ups. Nothing is queued to fire on unlock.
+    expect(featureEnabled).toHaveBeenCalledWith('org-1', 'ai_followups');
+    expect(scheduleAutoGreet).not.toHaveBeenCalled();
+    expect(approveManualOutreach).toHaveBeenCalled();
+    expect(result.outcome).toBe('created');
   });
 
   it('still saves the lead when scheduling the greet throws', async () => {

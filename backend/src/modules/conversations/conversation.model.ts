@@ -257,6 +257,8 @@ export interface ConversationDocument {
   autoGreetDueAt: Date | null;
   /** When it actually went. Claimed atomically, so overlapping sweeps greet once between them. */
   autoGreetSentAt: Date | null;
+  /** Why a claimed greeting was closed out without sending (e.g. 'too_late'). Null when it went. */
+  autoGreetSkippedReason: string | null;
   /** When the owner was asked whether this booking's payment came in - the day after the event.
    *  Claimed atomically like every other one-shot here, so he is asked once, not once per sweep. */
   paymentPromptSentAt: Date | null;
@@ -675,6 +677,11 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
 
     autoGreetSentAt: {
       type: Date,
+      default: null,
+    },
+
+    autoGreetSkippedReason: {
+      type: String,
       default: null,
     },
 

@@ -11,6 +11,7 @@
  */
 import { env, type Env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { createReminderSweepService, type ReminderSweepService } from './reminder-sweep.service.js';
 import {
   createCommitmentRetrySweepService,
@@ -58,7 +59,7 @@ export const createReminderRunner = ({
   config = env,
   service = createReminderSweepService({ config }),
   commitmentRetryService = createCommitmentRetrySweepService({ config }),
-  callSchedulingService = createCallSchedulingSweepService(),
+  callSchedulingService = createCallSchedulingSweepService({ featureEnabled: workspaceFeatureEnabled }),
   clockAlarmService = createClockAlarmPushService(),
 }: CreateReminderRunnerOptions = {}) => {
   let timer: ReturnType<typeof setInterval> | null = null;

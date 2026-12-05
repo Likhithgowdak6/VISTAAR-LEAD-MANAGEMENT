@@ -20,12 +20,21 @@
  * A failed send hands the claim back, so this is at-least-once. That is the right way round here:
  * a duplicate greeting is embarrassing, but an unsent one is a lead who heard nothing while the
  * owner was told the AI had it.
+ *
+ * Gated on the workspace's Follow-ups entitlement (`ai_followups`) when the sweep RUNS. A locked
+ * workspace's due greetings are left exactly as they are - not claimed, no timeline row - so the
+ * normal schedule resumes on unlock; anything that went stale meanwhile is closed out by
+ * LEAD_AUTO_GREET_MAX_LATENESS_MS instead of arriving as a burst.
  */
 import { env, type Env } from '../../config/env.js';
 import { logger as defaultLogger } from '../../config/logger.js';
+import { ACTIVITY_EVENTS } from '../../constants/activity-events.js';
+import { type ObjectIdLike } from '../../types/common.js';
+import { createActivity as defaultCreateActivity } from '../activity/activity-log.repository.js';
 import {
   claimAutoGreet as defaultClaimAutoGreet,
   findConversationsDueForAutoGreet as defaultFindConversationsDueForAutoGreet,
+  markAutoGreetSkipped as defaultMarkAutoGreetSkipped,
   releaseAutoGreetClaim as defaultReleaseAutoGreetClaim,
 } from '../conversations/conversation.repository.js';
 import { LEAD_SOURCE_KINDS } from '../../constants/lead-source-kinds.js';
@@ -34,11 +43,26 @@ import { createImportedLeadGreetingService } from './imported-lead-greeting.serv
 
 type Logger = { info?: (...args: unknown[]) => void; error?: (...args: unknown[]) => void };
 
+/**
+ * How late an opening message may be and still go out. Same rule, same reason as
+ * PROMISE_MAX_LATENESS_MS: a sweep that was down, or a workspace that was locked, must not wake
+ * up and greet a day's backlog at once - "thanks for your enquiry" a day later reads as broken
+ * automation, and a burst of first messages is the shape WhatsApp bans numbers for.
+ */
+export const LEAD_AUTO_GREET_MAX_LATENESS_MS = 12 * 60 * 60 * 1000;
+
+/** Re-queries per sweep, as in crm-api: close-outs no longer use the budget, so bound the loop. */
+const MAX_QUERIES_PER_SWEEP = 20;
+
 export interface CreateAutoGreetSweepOptions {
   config?: Env;
+  /** Entitlement check at execution time. The runner passes the real one; tests may omit it. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   findConversationsDueForAutoGreet?: typeof defaultFindConversationsDueForAutoGreet;
   claimAutoGreet?: typeof defaultClaimAutoGreet;
   releaseAutoGreetClaim?: typeof defaultReleaseAutoGreetClaim;
+  markAutoGreetSkipped?: typeof defaultMarkAutoGreetSkipped;
+  createActivity?: typeof defaultCreateActivity;
   findLeadSourceById?: typeof defaultFindLeadSourceById;
   greetImportedLead?: ReturnType<typeof createImportedLeadGreetingService>['greetImportedLead'];
   /** Injectable so tests do not wait out the real spacing. */
@@ -49,9 +73,12 @@ export interface CreateAutoGreetSweepOptions {
 
 export const createAutoGreetSweepService = ({
   config = env,
+  featureEnabled,
   findConversationsDueForAutoGreet = defaultFindConversationsDueForAutoGreet,
   claimAutoGreet = defaultClaimAutoGreet,
   releaseAutoGreetClaim = defaultReleaseAutoGreetClaim,
+  markAutoGreetSkipped = defaultMarkAutoGreetSkipped,
+  createActivity = defaultCreateActivity,
   findLeadSourceById = defaultFindLeadSourceById,
   greetImportedLead = createImportedLeadGreetingService().greetImportedLead,
   delay = (ms: number) =>
@@ -64,26 +91,54 @@ export const createAutoGreetSweepService = ({
   const maxPerSweep = Number(config.LEAD_AUTO_GREET_MAX_PER_TICK ?? 5);
   const spacingMs = Number(config.LEAD_AUTO_GREET_SPACING_MS ?? 20000);
 
+  type DueConversation = Awaited<ReturnType<typeof defaultFindConversationsDueForAutoGreet>>[number];
+
   const run = async (): Promise<void> => {
-    const due = await findConversationsDueForAutoGreet({
-      dueBefore: now(),
-      limit: maxPerSweep,
-    });
-
-    if (due.length === 0) {
-      return;
-    }
-
+    const reference = now();
+    // Memoised per sweep: one entitlement read per workspace, not one per due row.
+    const entitled = new Map<string, boolean>();
+    const lockedOrganizationIds: ObjectIdLike[] = [];
+    const seen = new Set<string>();
     let sent = 0;
 
-    for (const conversation of due) {
+    const markLocked = (organizationId: ObjectIdLike) => {
+      const key = String(organizationId);
+      if (entitled.get(key) !== false) {
+        lockedOrganizationIds.push(organizationId);
+      }
+      entitled.set(key, false);
+    };
+
+    const isEntitled = async (organizationId: ObjectIdLike): Promise<boolean> => {
+      if (!featureEnabled) {
+        return true;
+      }
+      const key = String(organizationId);
+      if (!entitled.has(key)) {
+        if (await featureEnabled(organizationId, 'ai_followups')) {
+          entitled.set(key, true);
+        } else {
+          markLocked(organizationId);
+        }
+      }
+      return entitled.get(key) === true;
+    };
+
+    /**
+     * What became of one due row. Only `too_late` stays off the per-sweep budget (as in
+     * crm-api): nothing is sent, and a stale backlog left by a long lock must not hold fresh
+     * leads behind it.
+     */
+    type GreetOutcome = 'sent' | 'too_late' | 'claim_lost' | 'not_approved' | 'locked' | 'failed';
+
+    const greetOne = async (conversation: DueConversation): Promise<GreetOutcome> => {
       const claimed = await claimAutoGreet({
         conversationId: conversation._id,
         organizationId: conversation.organizationId,
       });
 
       if (!claimed) {
-        continue;
+        return 'claim_lost';
       }
 
       try {
@@ -112,7 +167,45 @@ export const createAutoGreetSweepService = ({
             { conversationId: conversation._id.toString() },
             'Auto-greet skipped: nothing on this lead currently approves messaging them first.',
           );
-          continue;
+          return 'not_approved';
+        }
+
+        // Too late to be worth sending - see LEAD_AUTO_GREET_MAX_LATENESS_MS. Closed out without
+        // any AI call, so no credits; the claim stays, so it is never picked up again.
+        const dueAt = conversation.autoGreetDueAt ?? null;
+        if (dueAt && reference.getTime() - dueAt.getTime() > LEAD_AUTO_GREET_MAX_LATENESS_MS) {
+          await markAutoGreetSkipped({
+            conversationId: conversation._id,
+            organizationId: conversation.organizationId,
+            reason: 'too_late',
+          });
+          await createActivity({
+            organizationId: conversation.organizationId,
+            whatsappAccountId: conversation.whatsappAccountId,
+            conversationId: conversation._id,
+            eventType: ACTIVITY_EVENTS.AI_BRAIN_AUTO_GREET_SKIPPED,
+            summary: 'An automatic greeting came due but was not sent.',
+            metadata: { reason: 'too_late', dueAt: dueAt.toISOString() },
+          });
+          return 'too_late';
+        }
+
+        // Spacing between sends, never after the last one. Before the entitlement re-read, so a
+        // lock that lands during the pause is still seen.
+        if (sent > 0) {
+          await delay(spacingMs);
+        }
+
+        // Fresh, not memoised: the last moment before the AI is called and credits are spent. A
+        // lock that landed since the sweep began hands the claim back, so the greeting resumes
+        // on unlock instead of being lost.
+        if (featureEnabled && !(await featureEnabled(conversation.organizationId, 'ai_followups'))) {
+          markLocked(conversation.organizationId);
+          await releaseAutoGreetClaim({
+            conversationId: conversation._id,
+            organizationId: conversation.organizationId,
+          });
+          return 'locked';
         }
 
         await greetImportedLead({
@@ -136,11 +229,7 @@ export const createAutoGreetSweepService = ({
           originNote: conversation.manualOriginNote,
         });
 
-        sent += 1;
-
-        if (sent < due.length) {
-          await delay(spacingMs);
-        }
+        return 'sent';
       } catch (error: unknown) {
         await releaseAutoGreetClaim({
           conversationId: conversation._id,
@@ -152,6 +241,58 @@ export const createAutoGreetSweepService = ({
           { conversationId: conversation._id.toString(), name: err?.name, message: err?.message },
           'Auto-greet failed; claim released so the next sweep retries.',
         );
+        return 'failed';
+      }
+    };
+
+    // Rows handled this sweep (claimed, or claim lost). Locked rows and too-late close-outs do
+    // not count, so neither a locked workspace nor a stale backlog can use up the budget.
+    let processed = 0;
+    let queries = 0;
+
+    while (processed < maxPerSweep && queries < MAX_QUERIES_PER_SWEEP) {
+      queries += 1;
+      const lockedBefore = lockedOrganizationIds.length;
+      const limit = maxPerSweep - processed + seen.size;
+      const batch = await findConversationsDueForAutoGreet({
+        dueBefore: reference,
+        limit,
+        ...(lockedOrganizationIds.length > 0 ? { excludeOrganizationIds: [...lockedOrganizationIds] } : {}),
+      });
+      // A row whose send failed has its claim handed back and would come straight back here; it
+      // waits for the next sweep rather than being retried in a tight loop.
+      const fresh = batch.filter((conversation) => !seen.has(conversation._id.toString()));
+
+      if (fresh.length === 0) {
+        break;
+      }
+
+      for (const conversation of fresh) {
+        if (processed >= maxPerSweep) {
+          break;
+        }
+        seen.add(conversation._id.toString());
+
+        // Checked BEFORE the claim: a locked workspace's greeting stays due, untouched and with
+        // no timeline row (this runs every minute), and goes out on the normal schedule on unlock.
+        if (!(await isEntitled(conversation.organizationId))) {
+          continue;
+        }
+
+        const outcome = await greetOne(conversation);
+
+        if (outcome === 'sent') {
+          sent += 1;
+        }
+        if (outcome !== 'too_late') {
+          processed += 1;
+        }
+      }
+
+      // Look again only when this batch could have hidden more work: it came back full, or a
+      // workspace newly found locked can now be excluded so the rows queued behind it come through.
+      if (batch.length < limit && lockedOrganizationIds.length === lockedBefore) {
+        break;
       }
     }
 

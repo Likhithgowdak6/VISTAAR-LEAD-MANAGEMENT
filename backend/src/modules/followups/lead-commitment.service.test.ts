@@ -39,7 +39,16 @@ const verdict = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const createHarness = ({ existing = [] }: { existing?: Record<string, unknown>[] } = {}) => {
+const createHarness = ({
+  existing = [],
+  features = { reminders: true, ai_followups: true },
+}: {
+  existing?: Record<string, unknown>[];
+  /** The workspace's entitlements. Both on unless a test locks one. */
+  features?: { reminders: boolean; ai_followups: boolean };
+} = {}) => {
+  // Injected: uninjected, the real resolver finds no database and reads both as locked.
+  const featureEnabled = vi.fn(async (_org: unknown, key: 'reminders' | 'ai_followups') => features[key]);
   const classifyCommitment = vi.fn(async (_p?: Record<string, unknown>) => verdict());
   const getOwnerActor = vi.fn(async (_p?: Record<string, unknown>) => ({
     actor: { _id: 'owner-1' },
@@ -57,6 +66,7 @@ const createHarness = ({ existing = [] }: { existing?: Record<string, unknown>[]
   const enqueueCommitmentRetry = vi.fn(async (_p?: Record<string, unknown>) => null);
 
   const service = createLeadCommitmentService({
+    featureEnabled,
     aiBrainClient: { classifyCommitment } as never,
     getOwnerActor: getOwnerActor as never,
     createFollowUpTask: createFollowUpTask as never,
@@ -82,6 +92,8 @@ const createHarness = ({ existing = [] }: { existing?: Record<string, unknown>[]
     run,
     service,
     logger,
+    features,
+    featureEnabled,
     enqueueCommitmentRetry,
     classifyCommitment,
     getOwnerActor,
@@ -796,5 +808,76 @@ describe('every outcome is logged exactly once', () => {
       expect.objectContaining({ taskId: 'task-old', dueAt: new Date('2026-10-12T12:30:00.000Z') }),
     );
     expect(h.createFollowUpTask).not.toHaveBeenCalled();
+  });
+});
+
+describe('entitlements: Reminders and AI follow-ups are sold separately', () => {
+  it('asks the brain nothing when both are locked', async () => {
+    const h = createHarness({ features: { reminders: false, ai_followups: false } });
+
+    const result = await h.run('contact me tomorrow at 5');
+
+    // No AI call at all, so no credits and no monthly AI request are spent.
+    expect(h.classifyCommitment).not.toHaveBeenCalled();
+    expect(h.createFollowUpTask).not.toHaveBeenCalled();
+    expect(h.setPromisedFollowUp).not.toHaveBeenCalled();
+    expect(result).toEqual({ created: false, updated: false });
+  });
+
+  it('keeps the owner reminder but promises the lead nothing while AI follow-ups is locked', async () => {
+    const h = createHarness({ features: { reminders: true, ai_followups: false } });
+
+    const result = await h.run('contact me tomorrow at 5');
+
+    expect(h.classifyCommitment).toHaveBeenCalledTimes(1);
+    expect(h.createFollowUpTask).toHaveBeenCalledTimes(1);
+    expect(h.setPromisedFollowUp).not.toHaveBeenCalled();
+    expect(result).toEqual({ created: true, updated: false });
+  });
+
+  it('moves the reminder but not a promise on reschedule while AI follow-ups is locked', async () => {
+    const h = createHarness({
+      features: { reminders: true, ai_followups: false },
+      existing: [
+        { _id: 'task-old', source: 'lead_commitment', dueAt: new Date('2026-10-12T11:30:00.000Z') },
+      ],
+    });
+    h.classifyCommitment.mockResolvedValue(verdict({ when: 'tomorrow at 6 pm' }));
+
+    await h.run('actually make it 6');
+
+    expect(h.rescheduleReminder).toHaveBeenCalledTimes(1);
+    expect(h.setPromisedFollowUp).not.toHaveBeenCalled();
+  });
+
+  it('records only the lead-facing promise while Reminders is locked', async () => {
+    const h = createHarness({ features: { reminders: false, ai_followups: true } });
+
+    await h.run('contact me tomorrow at 5');
+
+    expect(h.createFollowUpTask).not.toHaveBeenCalled();
+    expect(h.getOwnerActor).not.toHaveBeenCalled();
+    expect(h.setPromisedFollowUp).toHaveBeenCalledTimes(1);
+    expect(h.setPromisedFollowUp).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'lead-commit:msg-1', dueAt: new Date('2026-10-12T11:30:00.000Z') }),
+    );
+  });
+
+  it('reads both entitlements from the workspace on every turn, so an unlock applies at once', async () => {
+    const features = { reminders: false, ai_followups: false };
+    const h = createHarness({ features });
+
+    await h.run('contact me tomorrow at 5');
+    expect(h.classifyCommitment).not.toHaveBeenCalled();
+
+    features.reminders = true;
+    features.ai_followups = true;
+    await h.run('contact me tomorrow at 5');
+
+    expect(h.classifyCommitment).toHaveBeenCalledTimes(1);
+    expect(h.createFollowUpTask).toHaveBeenCalledTimes(1);
+    expect(h.setPromisedFollowUp).toHaveBeenCalledTimes(1);
+    expect(h.featureEnabled).toHaveBeenCalledWith('org-1', 'reminders');
+    expect(h.featureEnabled).toHaveBeenCalledWith('org-1', 'ai_followups');
   });
 });

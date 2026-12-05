@@ -6,6 +6,7 @@
 import { type HydratedDocument } from 'mongoose';
 
 import { ACTIVITY_EVENTS } from '../../constants/activity-events.js';
+import { CONVERSATION_CHANNELS, channelOf } from '../../constants/channels.js';
 import { AI_INTENTS } from '../../constants/ai-intents.js';
 import {
   AI_ELIGIBILITY_REASONS,
@@ -61,7 +62,9 @@ import { createOutboundMessageService } from '../messages/outbound-message.servi
 import { REALTIME_REASONS } from '../realtime/realtime.events.js';
 import { enqueueConversationChanged } from '../realtime/realtime-outbox.repository.js';
 import { type UserDocument } from '../users/user.model.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import * as aiBrainClient from './ai-brain.client.js';
+import { aiPauseCode, runWithAiAction } from './ai-action-context.js';
 import { type AiBrainProposalContent } from './ai-brain.client.js';
 import { buildAiBrainContext } from './ai-brain-context.service.js';
 import { CATEGORY_PLAYBOOKS } from './category-playbooks.js';
@@ -126,6 +129,8 @@ export interface HandleInboundForAutomationParams {
    * below, the only caller that sets this today. Absent for every ordinary lead message.
    */
   ownerInstruction?: string;
+  /** Entitlement check, injectable for tests. Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'whatsapp') => Promise<boolean>;
 }
 
 /**
@@ -153,7 +158,48 @@ export const buildUnreadableMediaReason = ({
 const INTENT_TRANSCRIPT_MESSAGE_LIMIT = 8;
 
 
-export const handleInboundMessageForAutomation = async ({
+/**
+ * One inbound turn is one billable AI action per kind of work (screening, the reply), keyed by
+ * the message: a redelivered webhook joins the action already charged instead of paying again.
+ */
+export const handleInboundMessageForAutomation = async (params: HandleInboundForAutomationParams): Promise<void> => {
+  // An Instagram DM is never answered by the brain: no action is opened and nothing is charged.
+  if (channelOf(params.conversation) === CONVERSATION_CHANNELS.INSTAGRAM) {
+    return;
+  }
+
+  // The workspace's CURRENT WhatsApp entitlement, before any action opens. A locked workspace's
+  // inbound message is still filed for a person; the AI just does not answer it (or spend
+  // credits drafting a reply the delivery gate would refuse). A failed read counts as locked.
+  const featureEnabled = params.featureEnabled ?? workspaceFeatureEnabled;
+  let whatsappOn = false;
+  try {
+    whatsappOn = await featureEnabled(params.organizationId, 'whatsapp');
+  } catch (error: unknown) {
+    logger.error(
+      { err: error, conversationId: params.conversation._id.toString() },
+      'WhatsApp entitlement check failed; treated as locked and the AI left this turn alone.',
+    );
+  }
+  if (!whatsappOn) {
+    logger.info(
+      { conversationId: params.conversation._id.toString() },
+      'WhatsApp is locked for this workspace; the AI did not answer this message.',
+    );
+    return;
+  }
+
+  return runWithAiAction(
+    {
+      organizationId: params.organizationId,
+      actionKey: `inbound:${params.conversation._id.toString()}:${params.inboundMessageId.toString()}`,
+      trigger: 'automation',
+    },
+    () => handleInboundMessageTurn(params),
+  );
+};
+
+const handleInboundMessageTurn = async ({
   organizationId,
   conversation,
   inboundMessageId,
@@ -167,6 +213,18 @@ export const handleInboundMessageForAutomation = async ({
 }: HandleInboundForAutomationParams): Promise<void> => {
   // Stages 10-12.
   const trace = createPipelineTrace({ id: traceId, seed: inboundMessageId.toString() });
+
+  // Instagram threads are not answered by the brain, whichever path reached here (an owner
+  // instruction resuming an escalation included). Before any brain call, so no credits move.
+  if (channelOf(conversation) === CONVERSATION_CHANNELS.INSTAGRAM) {
+    trace.stop(
+      PIPELINE_STAGE.AI_ELIGIBILITY,
+      'this is an Instagram conversation, which the AI brain does not answer',
+      () => ({ conversation: conversation._id.toString() }),
+    );
+
+    return;
+  }
 
   if (!env.AI_BRAIN_ENABLED) {
     trace.stop(
@@ -722,10 +780,21 @@ export const handleInboundMessageForAutomation = async ({
       outcome: 'conversation left unautomated for this turn',
     }));
 
-    logger.error(
-      { err: error, conversationId: conversation._id.toString() },
-      'ai-brain-service call failed while handling an inbound message; conversation left unautomated for this turn.',
-    );
+    const paused = aiPauseCode(error);
+    if (paused) {
+      // Out of credits, over the automation limit, the workspace's own key is missing or
+      // rejected, or the feature was locked mid-turn. Not a fault: the message waits for a
+      // person, and the app shows why.
+      logger.warn(
+        { code: paused, conversationId: conversation._id.toString() },
+        'AI is paused for this workspace; conversation left for a person this turn.',
+      );
+    } else {
+      logger.error(
+        { err: error, conversationId: conversation._id.toString() },
+        'ai-brain-service call failed while handling an inbound message; conversation left unautomated for this turn.',
+      );
+    }
   }
 };
 

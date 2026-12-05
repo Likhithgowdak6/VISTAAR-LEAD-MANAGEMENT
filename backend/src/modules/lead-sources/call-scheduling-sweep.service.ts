@@ -66,6 +66,8 @@ export const followUpIdempotencyKey = (initialMessageId: ObjectIdLike): string =
   `call-scheduling:${String(initialMessageId)}:no-response-followup`;
 
 export interface CreateCallSchedulingSweepOptions {
+  /** Entitlement check at execution time. The runner passes the real one; tests may omit it. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   claimDueCallSchedulingAttempt?: typeof defaultClaimDue;
   claimFollowUpSend?: typeof defaultClaimFollowUpSend;
   releaseFollowUpSendClaim?: typeof defaultReleaseFollowUpSendClaim;
@@ -93,6 +95,7 @@ export interface CallSchedulingSweepResult {
 }
 
 export const createCallSchedulingSweepService = ({
+  featureEnabled,
   claimDueCallSchedulingAttempt = defaultClaimDue,
   claimFollowUpSend = defaultClaimFollowUpSend,
   releaseFollowUpSendClaim = defaultReleaseFollowUpSendClaim,
@@ -288,6 +291,30 @@ export const createCallSchedulingSweepService = ({
         // Through the existing outbound queue, so opt-out, manual takeover, the allowlist,
         // quiet hours and session availability all apply unchanged - including the queue
         // holding it until morning if the hour runs out at midnight.
+        //
+        // Follow-ups locked: the owner's reminder above still stands, but the AI does not chase
+        // the customer. Not held for an unlock either - "we will call you today" days later is
+        // wrong - so the attempt settles with the reason. A failed read throws into the retry.
+        if (
+          !attempt.followUpMessageId &&
+          featureEnabled &&
+          !(await featureEnabled(attempt.organizationId, 'ai_followups'))
+        ) {
+          await settleCallSchedulingAttempt({
+            attemptId: attempt._id,
+            claimToken,
+            status: CALL_SCHEDULING_STATUSES.COMPLETED,
+            lastError: 'feature_locked:ai_followups; no-response follow-up not sent',
+          });
+
+          logger?.info?.(
+            { conversationId: String(attempt.conversationId) },
+            'CALL_SCHEDULING: Follow-ups locked; owner reminded, customer not chased.',
+          );
+
+          continue;
+        }
+
         if (!attempt.followUpMessageId) {
           // LAST GATE BEFORE SPEAKING TO THE CUSTOMER. Everything above read state; this one
           // changes it conditionally, so a reply that landed in the moments since the

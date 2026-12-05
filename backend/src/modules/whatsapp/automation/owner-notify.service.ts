@@ -19,6 +19,7 @@
  */
 import { env, type Env } from '../../../config/env.js';
 import { getOrganizationSettingsService } from '../../organizations/organization-settings.service.js';
+import { workspaceFeatureEnabled } from '../../organizations/feature-access.service.js';
 import { type ObjectIdLike } from '../../../types/common.js';
 import { getSessionManager } from '../sessions/session-manager.instance.js';
 import { WhatsAppProviderError } from '../whatsapp.errors.js';
@@ -44,7 +45,7 @@ export interface NotifyOwnerResult {
    * Set when test mode refused the send. Callers already handle a null id (no session, no owner
    * number); this says which of those it was, for the log and for tests.
    */
-  blocked?: 'not_on_test_allowlist';
+  blocked?: 'not_on_test_allowlist' | 'feature_locked:whatsapp';
 }
 
 /**
@@ -79,6 +80,8 @@ export interface CreateOwnerNotifyServiceOptions {
   echoGuardService?: EchoGuardService;
   organizationSettingsService?: OwnerNotifySettingsService;
   config?: Env;
+  /** Entitlement check, injectable for tests. Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'whatsapp') => Promise<boolean>;
 }
 
 /**
@@ -110,6 +113,7 @@ export const createOwnerNotifyService = ({
   echoGuardService = defaultCreateEchoGuardService(),
   organizationSettingsService = getOrganizationSettingsService(),
   config = env,
+  featureEnabled = workspaceFeatureEnabled,
 }: CreateOwnerNotifyServiceOptions = {}): OwnerNotifyServiceHandle => {
   const allowlist = createNumberAllowlist(String(config?.WHATSAPP_TEST_ALLOWED_NUMBERS ?? ''));
 
@@ -118,6 +122,13 @@ export const createOwnerNotifyService = ({
     organizationId,
     text,
   }: NotifyOwnerParams = {}): Promise<NotifyOwnerResult> => {
+    // WhatsApp locked: nothing goes out on the number, owner alerts included. Answered like the
+    // test-mode block (handled, not an error), so callers do not retry it every tick. A failed
+    // read throws, which sends nothing. Without an organization there is nothing to check.
+    if (organizationId && !(await featureEnabled(organizationId, 'whatsapp'))) {
+      return { providerMessageId: null, blocked: 'feature_locked:whatsapp' };
+    }
+
     // The organization's own setting wins, then the env default (both resolved by the settings
     // service, off a short-lived cache); without an organization there is only the env default.
     const ownerNumber = organizationId

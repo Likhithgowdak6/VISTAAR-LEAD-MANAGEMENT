@@ -1,3 +1,4 @@
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { env, type Env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import {
@@ -21,11 +22,12 @@ export interface CreateAutoGreetRunnerOptions {
  *
  * Gated on WHATSAPP_ENABLED because the entire output is a WhatsApp message. It is NOT gated on
  * anything else: whether any greeting actually goes out is decided per lead source, by the owner,
- * and defaults to off - so an always-on runner with no opted-in source does nothing at all.
+ * and defaults to off - so an always-on runner with no opted-in source does nothing at all. The
+ * workspace's Follow-ups entitlement is checked inside the sweep, per workspace, at run time.
  */
 export const createAutoGreetRunner = ({
   config = env,
-  service = createAutoGreetSweepService({ config }),
+  service = createAutoGreetSweepService({ config, featureEnabled: workspaceFeatureEnabled }),
 }: CreateAutoGreetRunnerOptions = {}) => {
   let timer: ReturnType<typeof setInterval> | null = null;
   let running = false;

@@ -9,6 +9,7 @@
  *  - `_resolve_target()` -> splitIntoCodeSegments + resolveApprovalTarget below.
  *  - `_classify()`       -> classifyApprovalReplyText below.
  */
+import { runWithAiAction } from './ai-action-context.js';
 import { type ObjectIdLike } from '../../types/common.js';
 import { logger as defaultLogger } from '../../config/logger.js';
 import { ACTIVITY_EVENTS } from '../../constants/activity-events.js';
@@ -45,9 +46,10 @@ import {
 } from './ai-brain.service.js';
 import { getOwnerActorForOrganization as defaultGetOwnerActorForOrganization } from './owner-actor.service.js';
 import { handleOwnerQuestion as defaultHandleOwnerQuestion } from './owner-assistant.service.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { getPaymentFollowUpService } from './payment-followup.service.js';
 
-type Logger = { error?: (...args: unknown[]) => void };
+type Logger = { error?: (...args: unknown[]) => void; info?: (...args: unknown[]) => void };
 type NotifyOwnerFn = (params?: NotifyOwnerParams) => Promise<NotifyOwnerResult>;
 type ListPendingApprovalsFn = (options: {
   organizationId?: ObjectIdLike;
@@ -825,6 +827,8 @@ export interface HandleOwnerApprovalReplyParams {
     text: string;
   }) => Promise<boolean>;
   notifyOwner?: NotifyOwnerFn;
+  /** Entitlement check, injectable for tests. Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'whatsapp') => Promise<boolean>;
   logger?: Logger;
 }
 
@@ -852,6 +856,7 @@ export const handleOwnerApprovalReply = async ({
   handleOwnerQuestion = defaultHandleOwnerQuestion,
   handleOwnerPaymentReply = getPaymentFollowUpService().handleOwnerReply,
   notifyOwner = getOwnerNotifyService().notifyOwner,
+  featureEnabled = workspaceFeatureEnabled,
   logger = defaultLogger,
 }: HandleOwnerApprovalReplyParams = {}): Promise<void> => {
   if (!organizationId || !text?.trim()) {
@@ -903,12 +908,31 @@ export const handleOwnerApprovalReply = async ({
     // Before the assistant existed, a message with no escalation open fell through here and did
     // nothing at all.
     try {
+      // WhatsApp locked: no assistant answer and no instruction resume, so no AI action opens
+      // and nothing is drafted for a lead. A payment answer above is still recorded. A failed
+      // read throws into the catch below, which also opens nothing.
+      if (!(await featureEnabled(organizationId, 'whatsapp'))) {
+        logger?.info?.(
+          { organizationId: String(organizationId) },
+          'Owner self-chat message ignored: WhatsApp is locked for this workspace.',
+        );
+        return;
+      }
+
       const escalated = await findMostRecentlyEscalatedConversation({ organizationId });
-      const outcome = await handleOwnerQuestion({
-        organizationId,
-        question: text.trim(),
-        parkedLeadName: escalated?.displayName ?? '',
-      });
+      // One question is one billable action, whether the assistant needs one brain call or two.
+      const outcome = await runWithAiAction(
+        {
+          organizationId,
+          actionKey: `owner:${messageId ?? `${organizationId.toString()}:${Date.now()}`}`,
+          trigger: 'interactive',
+        },
+        () => handleOwnerQuestion({
+          organizationId,
+          question: text.trim(),
+          parkedLeadName: escalated?.displayName ?? '',
+        }),
+      );
 
       if (outcome.kind === 'answered') {
         await notifyOwner({

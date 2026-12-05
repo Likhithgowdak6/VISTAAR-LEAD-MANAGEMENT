@@ -490,3 +490,181 @@ describe('a rejected lead gets no promise follow-up', () => {
     expect(result).toMatchObject({ sent: 0, skipped: 1 });
   });
 });
+
+/**
+ * Follow-ups locked in Admin, then unlocked, against a small in-memory store that honours the
+ * repository's contract (due filter, compare-and-set claim, conditional restore). What is left in
+ * the store is asserted as well as what was called.
+ */
+describe('Follow-ups lock and unlock', () => {
+  type Row = ReturnType<typeof conversationFixture> & { lastInboundAt: Date | null };
+
+  const store = (rows: Row[]) => {
+    const locked = new Set<string>();
+    let clock = NOW;
+    const byId = (id: unknown) => rows.find((r) => r._id === String(id))!;
+
+    const featureEnabled = vi.fn(
+      async (organizationId: unknown, _key: 'ai_followups') => !locked.has(String(organizationId)),
+    );
+    const findDuePromisedFollowUps = vi.fn(
+      async ({ afterId, now }: { afterId?: unknown; now: Date }) =>
+        rows
+          .filter(
+            (r) =>
+              r.promisedFollowUpAt instanceof Date &&
+              r.promisedFollowUpAt <= now &&
+              (afterId === undefined || r._id > String(afterId)),
+          )
+          .sort((a, b) => a._id.localeCompare(b._id))
+          .map((r) => ({ ...r })),
+    );
+    const claimPromisedFollowUp = vi.fn(async ({ conversationId, dueAt }: { conversationId: unknown; dueAt: Date }) => {
+      const r = byId(conversationId);
+      if (!(r.promisedFollowUpAt instanceof Date) || r.promisedFollowUpAt.getTime() !== dueAt.getTime()) return null;
+      const before = { ...r };
+      r.promisedFollowUpAt = null as never;
+      return before;
+    });
+    const restorePromisedFollowUpClaim = vi.fn(
+      async ({ conversationId, dueAt, key, lastInboundAt }: { conversationId: unknown; dueAt: Date; key: string | null; lastInboundAt: Date | null }) => {
+        const r = byId(conversationId);
+        if (r.promisedFollowUpAt !== null || r.promisedFollowUpKey !== key || r.lastInboundAt !== lastInboundAt) return null;
+        r.promisedFollowUpAt = dueAt;
+        return r;
+      },
+    );
+    // getFollowup is the AI call (and so the credit spend); enqueueOutboundMessage is the send.
+    const getFollowup = vi.fn().mockResolvedValue({ message: 'Here are the packages as promised.' });
+    const enqueueOutboundMessage = vi.fn().mockResolvedValue({ created: true, message: {} });
+    const createActivity = vi.fn().mockResolvedValue(undefined);
+
+    const service = createPromiseFollowUpService({
+      featureEnabled,
+      findDuePromisedFollowUps: findDuePromisedFollowUps as never,
+      claimPromisedFollowUp: claimPromisedFollowUp as never,
+      restorePromisedFollowUpClaim: restorePromisedFollowUpClaim as never,
+      findMessagesByConversationCursor: vi.fn().mockResolvedValue([]) as never,
+      outboundMessageService: { enqueueOutboundMessage } as never,
+      buildAiBrainContext: vi.fn().mockResolvedValue({ knowledgeText: '', styleExamples: '' }) as never,
+      getOrCreateAiSystemUser: vi.fn().mockResolvedValue({ _id: 'ai-user' }) as never,
+      getFollowup: getFollowup as never,
+      createActivity: createActivity as never,
+      logger: { error: vi.fn() } as never,
+      now: () => clock,
+    });
+
+    return {
+      rows,
+      locked,
+      featureEnabled,
+      claimPromisedFollowUp,
+      restorePromisedFollowUpClaim,
+      getFollowup,
+      enqueueOutboundMessage,
+      createActivity,
+      at: (date: Date) => {
+        clock = date;
+      },
+      sweep: () => service.sweepOnce({}),
+      sentKeys: () => enqueueOutboundMessage.mock.calls.map(([p]) => (p as { idempotencyKey: string }).idempotencyKey),
+    };
+  };
+
+  const row = (overrides: Record<string, unknown> = {}): Row => ({
+    ...conversationFixture(overrides),
+    lastInboundAt: null,
+  });
+  const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60 * 1000);
+
+  it('queues -> lock -> no claim, no AI call, no send -> unlock -> exactly one send', async () => {
+    const s = store([row()]);
+    s.locked.add('org-1');
+
+    for (const n of [0, 5, 10]) {
+      s.at(later(n));
+      const result = await s.sweep();
+      expect(result).toMatchObject({ scanned: 1, sent: 0, skipped: 1, failed: 0 });
+    }
+
+    expect(s.claimPromisedFollowUp).not.toHaveBeenCalled();
+    expect(s.getFollowup).not.toHaveBeenCalled();
+    expect(s.enqueueOutboundMessage).not.toHaveBeenCalled();
+    // No timeline row every five minutes, and the promise is left exactly as it was.
+    expect(s.createActivity).not.toHaveBeenCalled();
+    expect(s.rows[0]!.promisedFollowUpAt).toEqual(DUE);
+
+    s.locked.delete('org-1');
+    s.at(later(15));
+    await s.sweep();
+    s.at(later(20));
+    await s.sweep();
+
+    expect(s.getFollowup).toHaveBeenCalledTimes(1);
+    expect(s.sentKeys()).toEqual(['promise:lead-commit:msg-9']);
+  });
+
+  it('reads the entitlement once per workspace per sweep before claiming', async () => {
+    const s = store([row({ _id: 'conv-1' }), row({ _id: 'conv-2', promisedFollowUpKey: 'lead-commit:msg-10' })]);
+    s.locked.add('org-1');
+
+    await s.sweep();
+
+    expect(s.featureEnabled).toHaveBeenCalledTimes(1);
+    expect(s.featureEnabled).toHaveBeenCalledWith('org-1', 'ai_followups');
+  });
+
+  it('puts the promise back when the lock lands between the claim and the AI call', async () => {
+    const s = store([row()]);
+    s.featureEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    const result = await s.sweep();
+
+    expect(result).toMatchObject({ sent: 0, skipped: 1, failed: 0 });
+    expect(s.claimPromisedFollowUp).toHaveBeenCalledTimes(1);
+    expect(s.restorePromisedFollowUpClaim).toHaveBeenCalledWith(
+      expect.objectContaining({ dueAt: DUE, key: 'lead-commit:msg-9', lastInboundAt: null }),
+    );
+    expect(s.getFollowup).not.toHaveBeenCalled();
+    expect(s.enqueueOutboundMessage).not.toHaveBeenCalled();
+    expect(s.createActivity).not.toHaveBeenCalled();
+    expect(s.rows[0]!.promisedFollowUpAt).toEqual(DUE);
+
+    // Unlocked on the next tick: kept once.
+    s.at(later(5));
+    await s.sweep();
+    await s.sweep();
+    expect(s.sentKeys()).toEqual(['promise:lead-commit:msg-9']);
+  });
+
+  it('drops, rather than bursts, a promise that went stale while locked', async () => {
+    const s = store([row()]);
+    s.locked.add('org-1');
+    await s.sweep();
+
+    s.locked.delete('org-1');
+    s.at(new Date(DUE.getTime() + PROMISE_MAX_LATENESS_MS + 60 * 60 * 1000));
+    await s.sweep();
+
+    expect(s.getFollowup).not.toHaveBeenCalled();
+    expect(s.enqueueOutboundMessage).not.toHaveBeenCalled();
+    expect(skipReason(s.createActivity)).toBe('too_late');
+    expect(s.createActivity).toHaveBeenCalledTimes(1);
+
+    await s.sweep();
+    expect(s.createActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lock on one workspace does not hold up another', async () => {
+    const s = store([
+      row({ _id: 'conv-1', organizationId: 'org-locked' }),
+      row({ _id: 'conv-2', organizationId: 'org-2', promisedFollowUpKey: 'lead-commit:msg-20' }),
+    ]);
+    s.locked.add('org-locked');
+
+    await s.sweep();
+
+    expect(s.sentKeys()).toEqual(['promise:lead-commit:msg-20']);
+    expect(s.rows[0]!.promisedFollowUpAt).toEqual(DUE);
+  });
+});

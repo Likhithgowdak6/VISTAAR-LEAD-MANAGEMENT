@@ -33,6 +33,11 @@
  * AND NONE IF THEY ANSWER FIRST. `updateConversationPreview` nulls the due time in the same write
  * that records an inbound message, so a lead who replies on Thursday is not told on Friday that
  * they said they would reply by Friday.
+ *
+ * AND NONE WHILE FOLLOW-UPS ARE LOCKED. The workspace's `ai_followups` entitlement is read when
+ * the sweep runs, before the claim, and again immediately before the AI is called. A locked
+ * promise is left due and untouched (no timeline row - this runs every five minutes), so it is
+ * kept on unlock if it is still within PROMISE_MAX_LATENESS_MS and dropped as too late if not.
  */
 import { type HydratedDocument } from 'mongoose';
 
@@ -50,6 +55,7 @@ import { type ConversationDocument } from '../conversations/conversation.model.j
 import {
   claimPromisedFollowUp as defaultClaimPromisedFollowUp,
   findDuePromisedFollowUps as defaultFindDuePromisedFollowUps,
+  restorePromisedFollowUpClaim as defaultRestorePromisedFollowUpClaim,
 } from '../conversations/conversation.repository.js';
 import { findMessagesByConversationCursor as defaultFindMessagesByConversationCursor } from '../messages/message.repository.js';
 import { createOutboundMessageService } from '../messages/outbound-message.service.js';
@@ -107,8 +113,11 @@ export const buildPromiseFact = (
 };
 
 export interface PromiseFollowUpDeps {
+  /** Entitlement check at execution time. The runner passes the real one; tests may omit it. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   findDuePromisedFollowUps?: typeof defaultFindDuePromisedFollowUps;
   claimPromisedFollowUp?: typeof defaultClaimPromisedFollowUp;
+  restorePromisedFollowUpClaim?: typeof defaultRestorePromisedFollowUpClaim;
   findMessagesByConversationCursor?: typeof defaultFindMessagesByConversationCursor;
   outboundMessageService?: {
     enqueueOutboundMessage: ReturnType<
@@ -131,8 +140,10 @@ export interface PromiseSweepResult {
 }
 
 export const createPromiseFollowUpService = ({
+  featureEnabled,
   findDuePromisedFollowUps = defaultFindDuePromisedFollowUps,
   claimPromisedFollowUp = defaultClaimPromisedFollowUp,
+  restorePromisedFollowUpClaim = defaultRestorePromisedFollowUpClaim,
   findMessagesByConversationCursor = defaultFindMessagesByConversationCursor,
   outboundMessageService = createOutboundMessageService(),
   buildAiBrainContext = defaultBuildAiBrainContext,
@@ -164,7 +175,7 @@ export const createPromiseFollowUpService = ({
   const processConversation = async (
     conversation: DueConversation,
     reference: Date,
-  ): Promise<'sent' | 'skipped'> => {
+  ): Promise<'sent' | 'skipped' | 'locked'> => {
     const dueAt = conversation.promisedFollowUpAt ?? null;
 
     if (!dueAt) {
@@ -257,6 +268,20 @@ export const createPromiseFollowUpService = ({
       category: claimed.aiCategory,
     });
 
+    // Fresh, not memoised: the last moment before the AI is called. A lock that landed after the
+    // claim puts the promise back exactly as it was, so it is kept on unlock rather than lost.
+    if (featureEnabled && !(await featureEnabled(organizationId, 'ai_followups'))) {
+      await restorePromisedFollowUpClaim({
+        conversationId: claimed._id,
+        organizationId,
+        dueAt,
+        key: claimed.promisedFollowUpKey ?? null,
+        lastInboundAt: claimed.lastInboundAt ?? null,
+      });
+
+      return 'locked';
+    }
+
     const result = await getFollowup(claimed._id.toString(), {
       facts: claimed.aiFacts ?? {},
       transcript,
@@ -323,6 +348,8 @@ export const createPromiseFollowUpService = ({
   }: { organizationId?: ObjectIdLike } = {}): Promise<PromiseSweepResult> => {
     const reference = now();
     const result: PromiseSweepResult = { scanned: 0, sent: 0, skipped: 0, failed: 0 };
+    // Memoised per sweep: one entitlement read per workspace, not one per due promise.
+    const entitled = new Map<string, boolean>();
 
     let afterId: ObjectIdLike | undefined;
 
@@ -342,7 +369,23 @@ export const createPromiseFollowUpService = ({
         result.scanned += 1;
 
         try {
+          // Checked BEFORE the claim: a locked workspace's promise stays due and untouched.
+          if (featureEnabled) {
+            const orgKey = String(conversation.organizationId);
+            if (!entitled.has(orgKey)) {
+              entitled.set(orgKey, await featureEnabled(conversation.organizationId, 'ai_followups'));
+            }
+            if (!entitled.get(orgKey)) {
+              result.skipped += 1;
+              continue;
+            }
+          }
+
           const outcome = await processConversation(conversation, reference);
+
+          if (outcome === 'locked') {
+            entitled.set(String(conversation.organizationId), false);
+          }
 
           if (outcome === 'sent') {
             result.sent += 1;

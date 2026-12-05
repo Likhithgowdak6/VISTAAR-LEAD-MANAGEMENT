@@ -38,6 +38,7 @@ import {
   upsertConversationForContact as defaultUpsertConversationForContact,
 } from '../conversations/conversation.repository.js';
 import { recomputeLeadScore as defaultRecomputeLeadScore } from '../conversations/lead-score.service.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import { type ConversationDocument } from '../conversations/conversation.model.js';
 import {
   computeContactProviderKeyFromPhone as defaultComputeContactProviderKeyFromPhone,
@@ -145,6 +146,8 @@ export interface CreateLeadPipelineOptions {
   sendNewLeadAlert?: typeof defaultSendNewLeadAlert;
   /** Books when the AI may open the chat. The sending itself is auto-greet-sweep.service.ts. */
   scheduleAutoGreet?: typeof defaultScheduleAutoGreet;
+  /** Entitlement check for the greeting (`ai_followups`). Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   /**
    * Rescores the lead off the facts this form just contributed. Internally failure-isolated and
    * never throws, exactly like `sendNewLeadAlert` above - one unscoreable row must not abandon
@@ -183,6 +186,7 @@ export const createLeadPipeline = ({
   createActivity = defaultCreateActivity,
   sendNewLeadAlert = defaultSendNewLeadAlert,
   scheduleAutoGreet = defaultScheduleAutoGreet,
+  featureEnabled = workspaceFeatureEnabled,
   recomputeLeadScore = defaultRecomputeLeadScore,
   publishEvent = defaultPublishConversationChanged as CreateLeadPipelineOptions['publishEvent'],
   computeContactProviderKeyFromPhone = defaultComputeContactProviderKeyFromPhone,
@@ -500,11 +504,15 @@ export const createLeadPipeline = ({
       const dueAt = new Date(Math.max(submitted.getTime(), Date.now()) + greetDelayMs);
 
       try {
-        await scheduleAutoGreet({
-          conversationId: conversation._id,
-          organizationId,
-          dueAt,
-        });
+        // Automatic greetings are part of Follow-ups. A locked workspace books nothing: the lead
+        // is imported and the owner alerted, and no greeting is left queued to fire on unlock.
+        if (await featureEnabled(organizationId, 'ai_followups')) {
+          await scheduleAutoGreet({
+            conversationId: conversation._id,
+            organizationId,
+            dueAt,
+          });
+        }
       } catch (error: unknown) {
         logger.error?.(
           { conversationId: conversation._id.toString(), reason: describeError(error) },

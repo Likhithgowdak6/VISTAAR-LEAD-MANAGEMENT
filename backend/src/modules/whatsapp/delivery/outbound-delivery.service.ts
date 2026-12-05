@@ -22,6 +22,7 @@ import {
 import { confirmLeadQualification as defaultConfirmLeadQualification } from '../../conversations/conversation.repository.js';
 import { recordOutboundDeliveryOutcome as defaultRecordOutboundDeliveryOutcome } from '../../conversations/conversation.repository.js';
 import {
+  AUTO_GREET_KEY_PREFIX,
   createCallSchedulingService,
   type CallSchedulingService,
 } from '../../lead-sources/call-scheduling.service.js';
@@ -955,15 +956,47 @@ export const createOutboundDeliveryService = ({
 
 export type OutboundDeliveryService = ReturnType<typeof createOutboundDeliveryService>;
 
-/** The production gate: WhatsApp itself for every send, AI follow-ups for a nurture nudge. */
+/**
+ * Everything the AI sends on its own initiative under Follow-ups: a silence nudge, a promised
+ * follow-up, the opening greeting and the call-scheduling no-response chase. Matched on the
+ * idempotency key each sweep mints, so a reply to the lead's own message is never caught by a
+ * Follow-ups lock.
+ */
+const AI_FOLLOWUP_KEY_PREFIXES = ['nurture:', 'promise:', AUTO_GREET_KEY_PREFIX] as const;
+
+// Prefix AND suffix: other `call-scheduling:` keys (the owner reminder) are not lead messages.
+const CALL_SCHEDULING_CHASE_PREFIX = 'call-scheduling:';
+const CALL_SCHEDULING_CHASE_SUFFIX = ':no-response-followup';
+
+export const isAiFollowUpMessage = (idempotencyKey: string | null | undefined): boolean =>
+  typeof idempotencyKey === 'string' &&
+  (AI_FOLLOWUP_KEY_PREFIXES.some((prefix) => idempotencyKey.startsWith(prefix)) ||
+    (idempotencyKey.startsWith(CALL_SCHEDULING_CHASE_PREFIX) && idempotencyKey.endsWith(CALL_SCHEDULING_CHASE_SUFFIX)));
+
+/**
+ * Payment reminders to a client: the one-shot booking chase and crm-api's invoice chase. Same
+ * prefixes as crm-api's PAYMENT_REMINDER_KEY_PREFIXES.
+ */
+const PAYMENT_REMINDER_KEY_PREFIXES = ['payment-chase:', 'invoice-payment:'] as const;
+
+export const isPaymentReminderMessage = (idempotencyKey: string | null | undefined): boolean =>
+  typeof idempotencyKey === 'string' && PAYMENT_REMINDER_KEY_PREFIXES.some((prefix) => idempotencyKey.startsWith(prefix));
+
+/**
+ * The production gate: WhatsApp itself for every send, AI follow-ups for unprompted AI sends,
+ * Billing for a payment reminder queued before a Billing lock.
+ */
 export const defaultDeliveryFeatureGate = async (
   message: { idempotencyKey?: string | null },
   organizationId: ObjectIdLike | undefined,
 ): Promise<string | null> => {
   const { workspaceFeatureEnabled } = await import('../../organizations/feature-access.service.js');
   if (!(await workspaceFeatureEnabled(organizationId, 'whatsapp'))) return 'whatsapp';
-  if (message.idempotencyKey?.startsWith('nurture:') && !(await workspaceFeatureEnabled(organizationId, 'ai_followups'))) {
+  if (isAiFollowUpMessage(message.idempotencyKey) && !(await workspaceFeatureEnabled(organizationId, 'ai_followups'))) {
     return 'ai_followups';
+  }
+  if (isPaymentReminderMessage(message.idempotencyKey) && !(await workspaceFeatureEnabled(organizationId, 'billing'))) {
+    return 'billing';
   }
   return null;
 };

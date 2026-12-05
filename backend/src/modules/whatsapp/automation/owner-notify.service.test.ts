@@ -26,6 +26,10 @@ vi.mock('../../../config/database.js', () => ({
   runInTransaction: (command: (session: undefined) => unknown) => command(undefined),
 }));
 
+// The default entitlement resolver reads Mongo. Entitled unless a test says otherwise.
+const featureAccessMock = vi.hoisted(() => ({ workspaceFeatureEnabled: vi.fn() }));
+vi.mock('../../organizations/feature-access.service.js', () => featureAccessMock);
+
 import { WhatsAppProviderError } from '../whatsapp.errors.js';
 import { createOwnerNotifyService } from './owner-notify.service.js';
 
@@ -46,6 +50,7 @@ const createHarness = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(true);
 });
 
 describe('notifyOwner', () => {
@@ -295,5 +300,72 @@ describe('notifyOwner under WHATSAPP_TEST_ALLOWED_NUMBERS', () => {
       expect.objectContaining({ to: '919999999999@s.whatsapp.net' }),
     );
     expect(result.blocked).toBeUndefined();
+  });
+});
+
+describe('notifyOwner - WhatsApp locked', () => {
+  const lockedService = (enabled: boolean) => {
+    const sessionManager = {
+      getOwnJid: vi.fn().mockReturnValue('911234567890@s.whatsapp.net'),
+      sendTextMessage: vi.fn().mockResolvedValue({ providerMessageId: 'MSG-1' }),
+    };
+    const echoGuardService = { remember: vi.fn().mockResolvedValue(undefined), isOwnMessage: vi.fn() };
+    const getOwnerNumber = vi.fn().mockResolvedValue('919999999999');
+    const featureEnabled = vi.fn().mockResolvedValue(enabled);
+    const service = createOwnerNotifyService({
+      sessionManager: sessionManager as never,
+      echoGuardService: echoGuardService as never,
+      organizationSettingsService: { getOwnerNumber },
+      config: { WHATSAPP_TEST_ALLOWED_NUMBERS: '' } as never,
+      featureEnabled,
+    });
+    return { service, sessionManager, echoGuardService, getOwnerNumber, featureEnabled };
+  };
+
+  it('sends nothing and reports a handled block, so callers do not retry every tick', async () => {
+    const h = lockedService(false);
+
+    const result = await h.service.notifyOwner({ accountId: 'account-1', organizationId: 'org-1', text: 'New lead' });
+
+    expect(result).toEqual({ providerMessageId: null, blocked: 'feature_locked:whatsapp' });
+    expect(h.featureEnabled).toHaveBeenCalledWith('org-1', 'whatsapp');
+    expect(h.sessionManager.sendTextMessage).not.toHaveBeenCalled();
+    expect(h.echoGuardService.remember).not.toHaveBeenCalled();
+    expect(h.getOwnerNumber).not.toHaveBeenCalled();
+  });
+
+  it('sends as before when WhatsApp is on', async () => {
+    const h = lockedService(true);
+
+    const result = await h.service.notifyOwner({ accountId: 'account-1', organizationId: 'org-1', text: 'New lead' });
+
+    expect(result).toEqual({ providerMessageId: 'MSG-1' });
+    expect(h.sessionManager.sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when the entitlement read fails: the error reaches the caller', async () => {
+    const h = lockedService(true);
+    h.featureEnabled.mockRejectedValue(new Error('mongo down'));
+
+    await expect(
+      h.service.notifyOwner({ accountId: 'account-1', organizationId: 'org-1', text: 'New lead' }),
+    ).rejects.toThrow('mongo down');
+    expect(h.sessionManager.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('uses the real resolver by default', async () => {
+    featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(false);
+    const sessionManager = { getOwnJid: vi.fn().mockReturnValue('911234567890@s.whatsapp.net'), sendTextMessage: vi.fn() };
+    const service = createOwnerNotifyService({
+      sessionManager: sessionManager as never,
+      echoGuardService: { remember: vi.fn(), isOwnMessage: vi.fn() } as never,
+      organizationSettingsService: { getOwnerNumber: vi.fn().mockResolvedValue('') },
+    });
+
+    const result = await service.notifyOwner({ accountId: 'account-1', organizationId: 'org-1', text: 'hi' });
+
+    expect(featureAccessMock.workspaceFeatureEnabled).toHaveBeenCalledWith('org-1', 'whatsapp');
+    expect(result.blocked).toBe('feature_locked:whatsapp');
+    expect(sessionManager.sendTextMessage).not.toHaveBeenCalled();
   });
 });

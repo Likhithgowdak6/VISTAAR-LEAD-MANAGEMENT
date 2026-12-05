@@ -45,6 +45,7 @@ import {
   upsertConversationForContact as defaultUpsertConversationForContact,
 } from '../conversations/conversation.repository.js';
 import { recomputeLeadScore as defaultRecomputeLeadScore } from '../conversations/lead-score.service.js';
+import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import {
   computeContactProviderKeyFromPhone as defaultComputeContactProviderKeyFromPhone,
   normalizePhoneNumber as defaultNormalizePhoneNumber,
@@ -108,6 +109,8 @@ export interface CreateManualLeadServiceOptions {
   mergeConversationAiContext?: typeof defaultMergeConversationAiContext;
   approveManualOutreach?: typeof defaultApproveManualOutreach;
   scheduleAutoGreet?: typeof defaultScheduleAutoGreet;
+  /** Entitlement check for the greeting (`ai_followups`). Defaults to the real resolver. */
+  featureEnabled?: (organizationId: ObjectIdLike, key: 'ai_followups') => Promise<boolean>;
   recomputeLeadScore?: typeof defaultRecomputeLeadScore;
   createActivity?: typeof defaultCreateActivity;
   publishConversationChanged?: typeof defaultPublishConversationChanged;
@@ -127,6 +130,7 @@ export const createManualLeadService = ({
   mergeConversationAiContext = defaultMergeConversationAiContext,
   approveManualOutreach = defaultApproveManualOutreach,
   scheduleAutoGreet = defaultScheduleAutoGreet,
+  featureEnabled = workspaceFeatureEnabled,
   recomputeLeadScore = defaultRecomputeLeadScore,
   createActivity = defaultCreateActivity,
   publishConversationChanged = defaultPublishConversationChanged,
@@ -278,11 +282,15 @@ export const createManualLeadService = ({
           now: now(),
         });
 
-        await scheduleAutoGreet({
-          conversationId: conversation._id,
-          organizationId,
-          dueAt: new Date(now().getTime() + greetDelayMs),
-        });
+        // Automatic greetings are part of Follow-ups. The approval is still recorded - it is the
+        // owner's decision about this lead - but nothing is booked while the feature is locked.
+        if (await featureEnabled(organizationId, 'ai_followups')) {
+          await scheduleAutoGreet({
+            conversationId: conversation._id,
+            organizationId,
+            dueAt: new Date(now().getTime() + greetDelayMs),
+          });
+        }
       } catch {
         logger.error?.(
           { conversationId: conversation._id.toString() },

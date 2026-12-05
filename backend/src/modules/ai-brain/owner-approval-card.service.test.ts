@@ -27,6 +27,10 @@ vi.mock('../../config/database.js', () => ({
   runInTransaction: (command: (session: undefined) => unknown) => command(undefined),
 }));
 
+// The default entitlement resolver reads Mongo. Entitled unless a test says otherwise.
+const featureAccessMock = vi.hoisted(() => ({ workspaceFeatureEnabled: vi.fn() }));
+vi.mock('../organizations/feature-access.service.js', () => featureAccessMock);
+
 import { AI_BRAIN_APPROVAL_RESOLUTIONS } from '../../constants/ai-brain-statuses.js';
 import { CONVERSATION_STAGES } from '../../constants/conversation-stages.js';
 import {
@@ -48,6 +52,7 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(true);
 });
 
 // --------------------------------------------------------------------------
@@ -432,6 +437,51 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringContaining('Likhith') }),
     );
+  });
+
+  it('opens no AI action for a question while WhatsApp is locked', async () => {
+    const h = createHarness([], { _id: 'conv-escalated', displayName: 'Likhith' });
+    featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(false);
+
+    await h.run('how many birthday bookings do we have');
+
+    expect(featureAccessMock.workspaceFeatureEnabled).toHaveBeenCalledWith(organizationId, 'whatsapp');
+    expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+    expect(h.resumeEscalatedConversationWithInstruction).not.toHaveBeenCalled();
+    expect(h.findMostRecentlyEscalatedConversation).not.toHaveBeenCalled();
+    expect(h.notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it('does not resume an escalated lead on an instruction while WhatsApp is locked', async () => {
+    const h = createHarness([], { _id: 'conv-escalated', displayName: 'Likhith' }, { kind: 'instruction' });
+    featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(false);
+
+    await h.run('ask them the budget and try to handle');
+
+    expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+    expect(h.resumeEscalatedConversationWithInstruction).not.toHaveBeenCalled();
+  });
+
+  it('opens no AI action when the WhatsApp entitlement read fails', async () => {
+    const h = createHarness([], { _id: 'conv-escalated', displayName: 'Likhith' }, { kind: 'instruction' });
+    featureAccessMock.workspaceFeatureEnabled.mockRejectedValue(new Error('mongo down'));
+
+    await h.run('ask them the budget and try to handle');
+
+    expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+    expect(h.resumeEscalatedConversationWithInstruction).not.toHaveBeenCalled();
+  });
+
+  it('still records a payment the owner says was collected while WhatsApp is locked', async () => {
+    const h = createHarness([]);
+    featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(false);
+    h.handleOwnerPaymentReply.mockResolvedValue(true);
+
+    await h.run('B4 collected');
+
+    // Reconciling money already in flight is never blocked by a lock.
+    expect(h.handleOwnerPaymentReply).toHaveBeenCalledWith(expect.objectContaining({ text: 'B4 collected' }));
+    expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
   });
 
   it('does not touch a lead when the assistant answered instead', async () => {

@@ -7,10 +7,12 @@ const { errorHandler } = await import('../../middleware/error.middleware.js');
 const body = { organizationId: '507f1f77bcf86cd799439011', accountId: '507f1f77bcf86cd799439012', text: 'Approval needed' };
 const findAccount = vi.fn();
 const notifyOwner = vi.fn();
+// Injected: the default resolver reads Mongo, which these tests never reach.
+const featureEnabled = vi.fn();
 const app = (serviceKey = 'test-service-key') => {
   const server = express();
   server.use(express.json());
-  server.use('/internal/v1/whatsapp', createGatewayRouter({ serviceKey, findAccount, notifyOwner }));
+  server.use('/internal/v1/whatsapp', createGatewayRouter({ serviceKey, findAccount, notifyOwner, featureEnabled }));
   server.use(errorHandler);
   return server;
 };
@@ -18,6 +20,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   findAccount.mockResolvedValue({ _id: body.accountId, organizationId: body.organizationId });
   notifyOwner.mockResolvedValue({ providerMessageId: 'sent-by-baileys' });
+  featureEnabled.mockResolvedValue(true);
 });
 describe('internal Baileys owner-notification gateway', () => {
   it('requires a configured, correct service key', async () => {
@@ -46,5 +49,23 @@ describe('internal Baileys owner-notification gateway', () => {
       .set('X-Service-Key', 'test-service-key').send({ ...body, to: 'foreign-number' });
     expect(response.status).toBe(400);
     expect(notifyOwner).not.toHaveBeenCalled();
+  });
+  it('answers a WhatsApp-locked workspace with a handled 200 "blocked", and sends nothing', async () => {
+    featureEnabled.mockResolvedValue(false);
+    const response = await request(app()).post('/internal/v1/whatsapp/owner-notify')
+      .set('X-Service-Key', 'test-service-key').send(body);
+    // Not a 4xx: crm-api treats a blocked result as handled, and an error as "retry next tick".
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ providerMessageId: null, blocked: 'feature_locked:whatsapp' });
+    expect(featureEnabled).toHaveBeenCalledWith(body.organizationId, 'whatsapp');
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+  it('checks the account before the entitlement, so a foreign account is still a 404', async () => {
+    featureEnabled.mockResolvedValue(false);
+    findAccount.mockResolvedValue(null);
+    const response = await request(app()).post('/internal/v1/whatsapp/owner-notify')
+      .set('X-Service-Key', 'test-service-key').send(body);
+    expect(response.status).toBe(404);
+    expect(featureEnabled).not.toHaveBeenCalled();
   });
 });

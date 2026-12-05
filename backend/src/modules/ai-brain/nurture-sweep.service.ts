@@ -281,6 +281,7 @@ export const createNurtureSweepService = ({
     conversation: NurturableConversation,
     reference: Date,
     banquetStartedAt: Date | null,
+    stillEntitled: () => Promise<boolean> = async () => true,
   ): Promise<'nudged' | 'cold' | 'skipped'> => {
     const organizationId = conversation.organizationId;
     const banquet = banquetStartedAt !== null && conversation.createdAt >= banquetStartedAt;
@@ -442,6 +443,12 @@ export const createNurtureSweepService = ({
       category: conversation.aiCategory,
     });
 
+    // Fresh, not memoised: the last moment before the AI is called and credits are spent. A lock
+    // that landed mid-sweep leaves the step where it was, so the sequence resumes on unlock.
+    if (!(await stillEntitled())) {
+      return 'skipped';
+    }
+
     const result = await getFollowup(conversation._id.toString(), {
       facts: conversation.aiFacts ?? {},
       transcript,
@@ -533,7 +540,19 @@ export const createNurtureSweepService = ({
           if (!banquetStarts.has(orgKey)) {
             banquetStarts.set(orgKey, await banquetAppliedAt(conversation.organizationId));
           }
-          const outcome = await processConversation(conversation, reference, banquetStarts.get(orgKey) ?? null);
+          const stillEntitled = async (): Promise<boolean> => {
+            if (!featureEnabled) return true;
+            const enabled = await featureEnabled(conversation.organizationId, 'ai_followups');
+            // The rest of this workspace's rows are skipped without another read.
+            if (!enabled) entitled.set(orgKey, false);
+            return enabled;
+          };
+          const outcome = await processConversation(
+            conversation,
+            reference,
+            banquetStarts.get(orgKey) ?? null,
+            stillEntitled,
+          );
 
           if (outcome === 'nudged') {
             result.nudged += 1;
