@@ -31,6 +31,9 @@ from app.request_context import RequestContextMiddleware
 from app.routers import razorpay as razorpay_routes
 from app.routers import capi as capi_routes
 from app.routers import payment_gateway
+from app.routers import ai_brain_proxy
+from app.routers import ai_credits as ai_credits_routes
+from app.routers import platform_ai
 from app.routers import settings as settings_router
 from app.routers import (
     ai_brain,
@@ -185,6 +188,11 @@ from app.routers.saas import public_router, workspace_router
 app.include_router(public_router, prefix=f"{API_PREFIX}/auth")
 app.include_router(workspace_router, prefix=f"{API_PREFIX}/workspace")
 app.include_router(platform_operations.router, prefix=f"{API_PREFIX}/platform")
+# AI usage, credits and the credit calculator for operators. Same operator gate as the console.
+app.include_router(platform_ai.router, prefix=f"{API_PREFIX}/platform/ai", tags=["platform-ai"])
+# The workspace's AI mode, credits, own API key and usage; and Vistaar's top-up webhook.
+app.include_router(ai_credits_routes.router, prefix=f"{API_PREFIX}/ai", tags=["ai-credits"])
+app.include_router(ai_credits_routes.public_router, prefix=f"{API_PREFIX}/ai/credits", tags=["ai-credits-webhook"])
 app.include_router(venue_bookings.router, prefix=f"{API_PREFIX}/venue")
 app.include_router(venue_bookings.public_router, prefix=f"{API_PREFIX}/public/quotes")
 app.include_router(website_enquiries.settings_router, prefix=f"{API_PREFIX}/workspace/website-form")
@@ -236,6 +244,9 @@ app.include_router(capi_routes.settings_router, prefix=f"{API_PREFIX}/settings",
 app.include_router(razorpay_routes.invoice_router, prefix=f"{API_PREFIX}/invoices", tags=["razorpay"])
 app.include_router(razorpay_routes.public_router, prefix=f"{API_PREFIX}/payments/razorpay", tags=["razorpay-webhook"])
 app.include_router(payment_gateway.router, prefix="/internal/v1/payments", tags=["internal-payments"])
+# Node's route to the AI brain, so inbound AI is billed (credits or the workspace's own key)
+# in the same place as everything else. Internal only, service-key authenticated.
+app.include_router(ai_brain_proxy.router, prefix="/internal/v1/ai-brain", tags=["internal-ai"])
 
 # Phase 4. `/contacts` is the only path by which a customer's phone number leaves this backend.
 # Reading a contact needs conversations.read and returns NO phone at all; revealing one needs

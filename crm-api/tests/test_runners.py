@@ -277,6 +277,11 @@ class TestTheRegistry:
             # one, and also not gated on WHATSAPP_ENABLED: it posts to Meta's ads infrastructure,
             # not to a customer.
             "capi_delivery",
+            # Releases AI credit holds whose request never finished (a crashed worker, a lost
+            # connection), so a reservation can never strand a workspace's balance.
+            "ai_action_sweep",
+            # Verifies AI-credit top-ups whose webhook never arrived, and picks up refunds.
+            "ai_credit_reconciliation",
         }
 
     def test_EVERY_RUNNER_NAME_IS_snake_case(self):

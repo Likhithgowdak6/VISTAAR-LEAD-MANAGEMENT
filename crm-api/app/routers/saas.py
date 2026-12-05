@@ -19,6 +19,7 @@ from app.auth_cookies import build_refresh_cookie
 from app.sales_setup import apply_banquet_setup, setup_summary
 from app.saas_subscription import subscription_status, subscription_summary
 from app.features import FEATURES_BY_KEY, load_plan, load_plans
+from app.ai_billing import create_account_with_welcome_grant
 
 public_router = APIRouter()
 workspace_router = APIRouter()
@@ -118,6 +119,9 @@ async def provision_workspace(body: Registration, request: Request, response: Re
         await database.organizations.insert_one(dict(organization), session=session)
         await database.users.insert_one(dict(user), session=session)
         await database.aiknowledges.insert_one(identity_record(org_id, user_id, body.organizationName), session=session)
+        # The one-time free AI credits. Inside this transaction so a workspace and its grant exist
+        # together or not at all; this is the only code path that ever grants them.
+        await create_account_with_welcome_grant(org_id, session=session, database=database)
         result = await _create_session(organization=organization, user=user, context=context, session=session)
         await database.auditlogs.insert_one({"organizationId": org_id, "actorId": user_id,
             "eventType": "WORKSPACE_CREATED", "outcome": "success", "createdAt": now,

@@ -124,7 +124,26 @@ async def handle_owner_question(
     """
     Parses and answers the owner's WhatsApp question.
     Returns: {"kind": "instruction"} or {"kind": "answered", "message": str}
+
+    One question is one billable action, however many brain calls it takes (plan, then answer):
+    both calls join the action opened here.
     """
+    from app import ai_billing
+
+    workspace = organization_id if isinstance(organization_id, ObjectId) else (
+        ObjectId(str(organization_id)) if ObjectId.is_valid(str(organization_id or "")) else None)
+    async with ai_billing.ai_action(workspace, "owner_assistant", trigger=ai_billing.INTERACTIVE):
+        return await _handle_owner_question(organization_id=organization_id, question=question,
+                                            parked_lead_name=parked_lead_name, now_fn=now_fn)
+
+
+async def _handle_owner_question(
+    *,
+    organization_id: Any,
+    question: str,
+    parked_lead_name: str = "",
+    now_fn: Optional[Callable[[], datetime]] = None,
+) -> dict[str, Any]:
     plan = await ai_brain.plan_assistant_action({
         "organizationId": organization_id,
         "question": question,

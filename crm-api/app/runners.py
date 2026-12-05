@@ -247,6 +247,8 @@ def create_all_runners() -> RunnerRegistry:
     from app.razorpay_reconciliation import create_razorpay_reconciliation_runner
     from app.recurring_invoice_runner import create_recurring_invoice_runner
     from app.capi_runner import create_capi_runner
+    from app.ai_billing import create_ai_action_sweep_runner
+    from app.ai_credit_topups import create_ai_credit_reconciliation_runner
 
     registry = RunnerRegistry()
     registry.register(create_delivery_runner())
@@ -266,6 +268,8 @@ def create_all_runners() -> RunnerRegistry:
     registry.register(create_razorpay_reconciliation_runner())
     registry.register(create_recurring_invoice_runner())
     registry.register(create_capi_runner())
+    registry.register(create_ai_action_sweep_runner())
+    registry.register(create_ai_credit_reconciliation_runner())
 
     return registry
 

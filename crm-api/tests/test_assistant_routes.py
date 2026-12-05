@@ -11,6 +11,7 @@ So `test_the_body_cannot_influence_identity` is the one to read first.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -77,6 +78,11 @@ def as_admin():
 VALIDATION_STATUS = 400
 
 
+@asynccontextmanager
+async def _no_billing(*args, **kwargs):
+    yield None
+
+
 @pytest.fixture
 def stubbed():
     """
@@ -96,7 +102,10 @@ def stubbed():
         assistant_router.assistant_threads, "create_thread", new_callable=AsyncMock
     ) as create, patch.object(
         assistant_router.assistant_threads, "save_turn", new_callable=AsyncMock
-    ) as save:
+    ) as save, patch.object(
+        # Credit metering is its own suite (test_ai_billing*.py). Here it is a pass-through.
+        assistant_router.ai_billing, "ai_action", _no_billing
+    ):
         # ALLOWED, explicitly. The limiter now fails CLOSED, and `conftest.py` refuses real
         # Redis connections — so without this every route test would get a 503 about an
         # infrastructure outage that has nothing to do with what it is testing.

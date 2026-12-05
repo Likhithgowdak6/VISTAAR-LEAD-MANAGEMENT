@@ -42,58 +42,61 @@ class AiProvider(Protocol):
         ...
 
 
+def managed_draft_route() -> dict[str, str]:
+    """Vistaar's own provider for reply drafts: AI_PROVIDER / AI_MODEL and that provider's key."""
+    provider = settings.ai_provider
+    if provider == "anthropic" and settings.anthropic_api_key:
+        key = settings.anthropic_api_key
+    elif provider in ("grok", "groq"):
+        key = settings.xai_api_key if provider == "grok" else settings.groq_api_key
+    else:
+        key = ""
+    if not key:
+        raise _http_error(502, "AI_PROVIDER_NOT_READY", "AI reply suggestions are not configured. Ask an admin to check the AI settings.")
+    return {"provider": provider, "model": settings.ai_model, "apiKey": key}
+
+
+def _attempt_rows(attempts: list[dict[str, Any]], provider: str, model: str) -> list[dict[str, Any]]:
+    return [{**entry, "provider": provider, "model": model} for entry in attempts]
+
+
 class DefaultAiProvider:
-    """Configured provider only; failures must never masquerade as generated replies."""
+    """
+    Configured provider only; failures must never masquerade as generated replies.
 
-    async def generate_reply_draft(self, *, system_prompt: str, thread_text: str) -> dict[str, str]:
-        import httpx
+    `route` is the customer's own provider, model and key in "My API key" mode. Without it this
+    uses Vistaar's configured provider - and it never falls from one to the other.
+    """
 
-        provider = settings.ai_provider
-        if provider == "anthropic" and settings.anthropic_api_key:
-            url = "https://api.anthropic.com/v1/messages"
-            headers = {
-                "x-api-key": settings.anthropic_api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            }
-            payload = {
-                "model": settings.ai_model,
-                "max_tokens": settings.ai_max_output_tokens,
-                "system": system_prompt,
-                "messages": [{"role": "user", "content": thread_text}],
-            }
-        elif provider in ("grok", "groq"):
-            key = settings.xai_api_key if provider == "grok" else settings.groq_api_key
-            if not key:
-                raise _http_error(502, "AI_PROVIDER_NOT_READY", "AI reply suggestions are not configured. Ask an admin to check the AI settings.")
-            url = "https://api.x.ai/v1/chat/completions" if provider == "grok" else "https://api.groq.com/openai/v1/chat/completions"
-            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-            payload = {
-                "model": settings.ai_model,
-                "max_tokens": settings.ai_max_output_tokens,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": thread_text},
-                ],
-            }
-        else:
-            raise _http_error(502, "AI_PROVIDER_NOT_READY", "AI reply suggestions are not configured. Ask an admin to check the AI settings.")
+    async def generate_reply_draft(self, *, system_prompt: str, thread_text: str,
+                                   route: dict[str, str] | None = None) -> dict[str, Any]:
+        from app.llm_providers import ProviderError, complete_text
 
+        target = route or managed_draft_route()
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                response = await client.post(url, json=payload, headers=headers)
-                response.raise_for_status()
-                data = response.json()
-            if provider == "anthropic":
-                text = "\n".join(block["text"] for block in data["content"] if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str))
-            else:
-                text = data["choices"][0]["message"]["content"]
-            if not isinstance(text, str) or not text.strip():
-                raise ValueError("Empty draft")
-            return {"draftText": text.strip()}
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
-            logger.warning("AI reply suggestion failed (%s)", type(error).__name__)
-            raise _http_error(502, "AI_PROVIDER_ERROR", "Unable to generate a reply right now. Please try again.") from None
+            completion = await complete_text(
+                provider=target["provider"], api_key=target["apiKey"], model=target["model"],
+                system=system_prompt, user=thread_text, max_tokens=settings.ai_max_output_tokens,
+                timeout_seconds=30.0, max_retries=0,
+            )
+        except ProviderError as error:
+            logger.warning("AI reply suggestion failed (%s)", error.code)
+            message = error.message if route else "Unable to generate a reply right now. Please try again."
+            failure = _http_error(502, "AI_PROVIDER_ERROR", message)
+            failure.attempts = _attempt_rows(error.attempts, target["provider"], target["model"])  # type: ignore[attr-defined]
+            failure.provider_code = error.code  # type: ignore[attr-defined]
+            raise failure from None
+        attempts = _attempt_rows(completion.attempts, completion.provider, completion.model)
+        if not completion.text:
+            # Tokens were spent, so they are logged - but an empty draft is not something the
+            # customer is charged for.
+            for entry in attempts:
+                if entry["status"] == "ok":
+                    entry["status"], entry["errorCode"] = "error", "EMPTY_OUTPUT"
+            failure = _http_error(502, "AI_PROVIDER_ERROR", "Unable to generate a reply right now. Please try again.")
+            failure.attempts = attempts  # type: ignore[attr-defined]
+            raise failure
+        return {"draftText": completion.text, "attempts": attempts}
 
 
 _ai_provider: AiProvider | None = None
@@ -245,14 +248,48 @@ async def generate_reply_draft_for_actor(
         context_message_count=settings.ai_draft_context_message_count,
     )
 
+    from app import ai_billing
+    from app.ai_usage import empty_usage
     from app.saas_subscription import reserve_ai_request
 
     provider = get_ai_provider()
-    await reserve_ai_request(organization_id=organization_id)
-    result = await provider.generate_reply_draft(
-        system_prompt=context["systemPrompt"],
-        thread_text=context["threadText"],
-    )
+    # One suggested reply is one billable action: credits are held before the provider is called
+    # and charged only if a draft comes back. In "My API key" mode the customer's own provider is
+    # used, and a failure there is reported as such - never retried on Vistaar's key.
+    async with ai_billing.ai_action(organization_id, "reply_suggestion", user_id=actor["_id"],
+                                    conversation_id=conv["_id"]) as action:
+        await action.before_call()
+        # The plan's monthly AI request is counted only once credits (or the workspace's key) are
+        # confirmed, right before the provider call: a refusal above costs neither. A plan
+        # refusal here releases the held credits as the action closes.
+        await reserve_ai_request(organization_id=organization_id)
+        try:
+            if action.byok or isinstance(provider, DefaultAiProvider):
+                result = await (provider if isinstance(provider, DefaultAiProvider) else DefaultAiProvider()) \
+                    .generate_reply_draft(system_prompt=context["systemPrompt"], thread_text=context["threadText"],
+                                          route=action.route if action.byok else None)
+                attempts = result["attempts"]
+            else:
+                # An injected provider (tests, or a future adapter) reports no usage.
+                result = await provider.generate_reply_draft(
+                    system_prompt=context["systemPrompt"],
+                    thread_text=context["threadText"],
+                )
+                attempts = [{"status": "ok" if (result.get("draftText") or "").strip() else "error",
+                             "usage": empty_usage(), "provider": "custom", "model": "unknown", "attempt": 1,
+                             "errorCode": "USAGE_MISSING"}]
+        except HTTPException as failure:
+            failed_attempts = getattr(failure, "attempts", [])
+            await action.record(failed_attempts, source="crm-api")
+            if action.byok and getattr(failure, "provider_code", None) in (
+                "PROVIDER_AUTH_FAILED", "PROVIDER_NO_CREDIT", "PROVIDER_MODEL_UNAVAILABLE",
+            ):
+                from app.ai_provider_keys import mark_runtime_failure
+
+                await mark_runtime_failure(organization_id, key_version=action.route.get("keyVersion", 0),
+                                           code=failure.provider_code, message=failure.detail["error"]["message"])
+            raise
+        await action.record(attempts, source="crm-api")
     draft_text = result.get("draftText", "").strip()
     if not draft_text:
         raise _http_error(502, "AI_PROVIDER_ERROR", "AI provider returned an empty draft.")

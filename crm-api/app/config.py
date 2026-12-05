@@ -115,7 +115,8 @@ class Settings(BaseSettings):
     assistant_input_cost_per_mtok: float = 0.0
     assistant_output_cost_per_mtok: float = 0.0
     ai_provider: str = "anthropic"
-    ai_model: str = "claude-3-5-sonnet-20241022"
+    # claude-3-5-sonnet-20241022 (the old default) was retired on 28 Oct 2025. Production sets AI_MODEL.
+    ai_model: str = "claude-haiku-4-5-20251001"
     ai_max_output_tokens: int = 1000
     anthropic_api_key: str = ""
     grok_api_key: str = ""
@@ -219,6 +220,65 @@ class Settings(BaseSettings):
     google_calendar_oauth_state_ttl_ms: int = 600_000
     google_calendar_sweep_interval_ms: int = 60_000
     google_calendar_channel_renew_window_hours: int = 24
+
+    # ---------------------------------------------------------------------------------------
+    # AI credits and bring-your-own-key. See AI-CREDITS.md.
+    #
+    # `AI_CREDITS_ENFORCED` is a kill switch, not the rollout switch. Rollout is per workspace:
+    # a workspace is only metered once its billing account says so (every new workspace, and an
+    # existing one an operator has moved). With the switch off, usage is still recorded but no
+    # managed AI request is refused for lack of credits.
+    # ---------------------------------------------------------------------------------------
+    ai_credits_enforced: bool = True
+    ai_welcome_credits: int = 100
+    ai_low_balance_threshold: int = 20
+    # How long an action may hold a reservation before the sweeper releases it. Comfortably
+    # longer than the slowest brain request (90 s) times the assistant's six steps.
+    ai_action_ttl_seconds: int = 900
+    # Provider calls one customer-facing action may make, retries included.
+    ai_max_calls_per_action: int = 16
+
+    # The server's model choice per provider for customer-owned keys. Customers never choose.
+    byok_openai_model: str = "gpt-4.1-mini"
+    byok_anthropic_model: str = "claude-haiku-4-5-20251001"
+    byok_openrouter_model: str = "anthropic/claude-haiku-4.5"
+    # Feature-specific overrides, only where a default model is incompatible with a feature.
+    # JSON, e.g. {"openai": {"assistant_question": "gpt-4.1"}}. Empty by default.
+    byok_model_overrides: str = ""
+    ai_openai_base_url: str = "https://api.openai.com/v1"
+    ai_anthropic_base_url: str = "https://api.anthropic.com/v1"
+    ai_openrouter_base_url: str = "https://openrouter.ai/api/v1"
+
+    # Selling AI credit packs. OFF for the free-credits pilot: no order can be created, the
+    # workspace screens offer no "Buy credits" and the operator screens hide pack management,
+    # whether or not the Razorpay keys below are set. The payment code stays in place, dormant.
+    # Turning it on also needs those keys and a pack on sale.
+    ai_credit_purchases_enabled: bool = False
+
+    # Vistaar's OWN Razorpay merchant account, used only to sell AI credit packs. Entirely
+    # separate from the account a workspace connects to invoice its own clients. Secrets: never
+    # logged, never in a response.
+    vistaar_razorpay_key_id: str = ""
+    vistaar_razorpay_key_secret: str = ""
+    vistaar_razorpay_webhook_secret: str = ""
+    # Empty means Razorpay itself. A loopback mock is accepted outside production only.
+    vistaar_razorpay_api_base_url: str = ""
+    # Where Razorpay sends the buyer back after paying. Defaults to <first FRONTEND_ORIGIN>/settings.
+    ai_credits_return_url: str = ""
+
+    def byok_model_override_map(self) -> dict:
+        import json
+
+        if not self.byok_model_overrides.strip():
+            return {}
+        try:
+            parsed = json.loads(self.byok_model_overrides)
+        except ValueError:
+            return {}
+        if not isinstance(parsed, dict):
+            return {}
+        return {str(provider): {str(feature): str(model) for feature, model in features.items()}
+                for provider, features in parsed.items() if isinstance(features, dict)}
 
 
 settings = Settings()

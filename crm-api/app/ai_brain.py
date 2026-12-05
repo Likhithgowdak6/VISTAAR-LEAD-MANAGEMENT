@@ -25,12 +25,19 @@ Collapsing them into one 500 would tell the owner "try again" for a condition no
 trying will fix.
 """
 
+import base64
+import json
+import re
+import time
 from typing import Any
 
 import httpx
+from bson import ObjectId
 
+from app import ai_billing
+from app.ai_usage import empty_usage, from_brain_report
 from app.config import settings
-from app.saas_subscription import reserve_ai_request
+from app.saas_subscription import quota_workspace, reserve_ai_request
 
 
 class AiBrainNotConfiguredError(Exception):
@@ -53,25 +60,160 @@ def _base_url() -> str:
     return settings.ai_brain_service_url.rstrip("/")
 
 
+# Which billable AI action each brain endpoint is. The rate card prices these, not endpoints.
+# `/v1/proposals/render` makes no model call; `owner-decision` makes one only for an edit.
+_BRAIN_FEATURES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"/v1/conversations/[^/]+/lead-message"), "lead_reply"),
+    (re.compile(r"/v1/(intent|commitment|rejection)"), "lead_screening"),
+    (re.compile(r"/v1/assistant/(plan|answer)"), "owner_assistant"),
+    (re.compile(r"/v1/assistant/agent-turn"), "assistant_question"),
+    (re.compile(r"/v1/templates/price"), "template_generation"),
+    (re.compile(r"/v1/knowledge/optimize"), "knowledge_optimize"),
+    (re.compile(r"/v1/proposals/(generate|revise)"), "proposal"),
+    (re.compile(r"/v1/conversations/[^/]+/outcome"), "outcome_check"),
+    (re.compile(r"/v1/conversations/[^/]+/followup"), "follow_up"),
+    (re.compile(r"/v1/conversations/[^/]+/summary"), "summary"),
+)
+
+USAGE_HEADER = "x-llm-usage"
+MAX_REPORTED_ATTEMPTS = 64
+_KEY_FAILURES = ("PROVIDER_AUTH_FAILED", "PROVIDER_NO_CREDIT", "PROVIDER_MODEL_UNAVAILABLE")
+
+
+class UnknownBrainPath(ValueError):
+    """A brain endpoint with no billing classification. Fails closed rather than run unmetered."""
+
+
+def brain_feature(path: str, body: dict[str, Any]) -> str | None:
+    """The billable action for a brain request, or None when it makes no model call at all."""
+    if path == "/v1/proposals/render":
+        return None
+    if re.fullmatch(r"/v1/conversations/[^/]+/owner-decision", path):
+        return "draft_revision" if body.get("verdict") == "edit" else None
+    for pattern, feature in _BRAIN_FEATURES:
+        if pattern.fullmatch(path):
+            return feature
+    raise UnknownBrainPath(path)
+
+
+async def _billing_workspace(organization_id: Any, conversation_id: Any) -> ObjectId | None:
+    workspace = await quota_workspace(organization_id=organization_id, conversation_id=conversation_id)
+    if workspace is None:
+        return None
+    return workspace["_id"] if isinstance(workspace.get("_id"), ObjectId) else None
+
+
+_capabilities: dict[str, Any] = {"checkedAt": 0.0, "byok": False}
+
+
+async def _brain_supports_byok(base: str) -> bool:
+    """
+    Asked of the brain before the first customer-key request (and once a minute after).
+
+    THIS IS THE GUARD AGAINST THE ONE SILENT FALLBACK THAT COULD EXIST. A brain from before
+    customer keys ignores the X-LLM-* headers and would answer on Vistaar's own key. So a
+    customer-key request is refused outright unless the brain says it routes them.
+    """
+    now = time.monotonic()
+    if _capabilities["byok"] and now - _capabilities["checkedAt"] < 60:
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            response = await client.get(f"{base}/health")
+        capabilities = (response.json() or {}).get("capabilities") or []
+    except (httpx.HTTPError, ValueError, AttributeError):
+        capabilities = []
+    _capabilities.update({"checkedAt": now, "byok": "byok" in capabilities})
+    return _capabilities["byok"]
+
+
+def _route_headers(action: ai_billing.ActionHandle) -> dict[str, str]:
+    if not action.byok:
+        return {"X-LLM-Mode": "managed", "X-LLM-Feature": action.feature}
+    route = action.route or {}
+    return {
+        "X-LLM-Mode": "byok",
+        "X-LLM-Feature": action.feature,
+        "X-LLM-Provider": route["provider"],
+        "X-LLM-Model": route["model"],
+        # Loopback only, to a service authenticated by X-Service-Key. Never logged on either side.
+        "X-LLM-Api-Key": route["apiKey"],
+    }
+
+
+def parse_usage_header(value: str | None) -> list[dict[str, Any]] | None:
+    """
+    The brain's per-attempt usage report: base64 JSON. None when the header is absent - which is
+    different from an empty list (the brain made no provider call at all).
+    """
+    if value is None:
+        return None
+    try:
+        entries = json.loads(base64.b64decode(value.encode("ascii"), validate=True).decode("utf-8"))
+    except (ValueError, UnicodeError):
+        return [{"status": "unknown", "usage": empty_usage(), "provider": "unknown", "model": "unknown",
+                 "attempt": 1, "errorCode": "USAGE_UNREADABLE"}]
+    if not isinstance(entries, list):
+        return []
+    attempts = []
+    for entry in entries[:MAX_REPORTED_ATTEMPTS]:
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status") if entry.get("status") in ("ok", "error", "timeout") else "unknown"
+        attempts.append({
+            "status": status, "usage": from_brain_report(entry),
+            "provider": str(entry.get("provider") or "unknown")[:40],
+            "model": str(entry.get("model") or "unknown")[:120],
+            "attempt": entry.get("attempt") if isinstance(entry.get("attempt"), int) else 1,
+            "latencyMs": entry.get("latencyMs") if isinstance(entry.get("latencyMs"), int) else None,
+            "errorCode": str(entry.get("errorCode"))[:60] if entry.get("errorCode") else None,
+        })
+    return attempts
+
+
+async def _note_key_failure(action: ai_billing.ActionHandle, attempts: list[dict[str, Any]]) -> None:
+    if not action.byok or not action.route:
+        return
+    for entry in attempts:
+        if entry.get("errorCode") in _KEY_FAILURES:
+            from app.ai_provider_keys import mark_runtime_failure
+            from app.llm_providers import PROVIDER_LABELS
+
+            label = PROVIDER_LABELS.get(action.route["provider"], "The provider")
+            await mark_runtime_failure(
+                action.organization_id, key_version=action.route.get("keyVersion", 0), code=entry["errorCode"],
+                message=f"{label} rejected the workspace's API key during AI work ({entry['errorCode']}).",
+            )
+            return
+
+
 async def _post(
     path: str, body: dict[str, Any], timeout_ms: int | None = None, *, organization_id: Any = None,
+    skip_quota: bool = False, action_key: str | None = None, trigger: str | None = None,
 ) -> Any:
     """
-    One POST, with the shared timeout.
+    One POST, with the shared timeout - run as a billable AI action.
 
     `timeout_ms` is an OVERRIDE, not a new default - the same contract the Node client has.
     `AI_BRAIN_REQUEST_TIMEOUT_MS` is sized for the slowest thing the brain does; only callers
     that must give up sooner pass their own.
+
+    BILLING. The request runs inside an AI action (ai_billing.py): managed credits are reserved,
+    or the workspace's own key is resolved - at execution time, never from a queued payload - and
+    the brain's per-attempt usage report settles or releases it.
+
+    The plan's monthly request counter (`reserve_ai_request`) is taken only AFTER those checks
+    pass, immediately before the brain is called: a request refused for credits, a missing or
+    rejected key, or a brain that cannot route customer keys never reached a provider, so it uses
+    neither credits nor a monthly AI request. A plan refusal (allowance used up, subscription
+    expired) is raised inside the action, so the held credits are released. `skip_quota` is for
+    a Node caller that has already counted the request itself (a Node older than this change).
     """
     url = f"{_base_url()}{path}"
-    if path != "/v1/proposals/render" and not (
-        path.endswith("/owner-decision") and body.get("verdict") != "edit"
-    ):
-        conversation_id = path.split("/")[3] if path.startswith("/v1/conversations/") else body.get(
-            "conversation_id"
-        )
-        await reserve_ai_request(organization_id=organization_id, conversation_id=conversation_id)
-
+    feature = brain_feature(path, body)
+    conversation_id = path.split("/")[3] if path.startswith("/v1/conversations/") else body.get(
+        "conversation_id"
+    )
     headers = {"Content-Type": "application/json"}
 
     # Sent only when configured, matching Node. An empty header is not the same as an absent one
@@ -81,9 +223,48 @@ async def _post(
 
     timeout = (timeout_ms or settings.ai_brain_request_timeout_ms) / 1000
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        response = await client.post(url, json=body, headers=headers)
+    if feature is None:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(url, json=body, headers=headers)
+        return _parsed(response, path)
 
+    workspace_id = await _billing_workspace(organization_id, conversation_id)
+    conversation_oid = ObjectId(str(conversation_id)) if ObjectId.is_valid(str(conversation_id or "")) else None
+    async with ai_billing.ai_action(workspace_id, feature, key=action_key, trigger=trigger,
+                                    conversation_id=conversation_oid) as action:
+        await action.before_call()
+        if action.byok and not await _brain_supports_byok(_base_url()):
+            raise ai_billing.billing_error(
+                503, "AI_BYOK_UNAVAILABLE",
+                "Your own API key cannot be used for this AI feature yet. Nothing was sent to any provider.")
+        if not skip_quota:
+            await reserve_ai_request(organization_id=organization_id, conversation_id=conversation_id)
+        headers.update(_route_headers(action))
+        provider_label = (action.route or {}).get("provider", "unknown") if action.byok else "managed"
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response = await client.post(url, json=body, headers=headers)
+        except httpx.HTTPError as exc:
+            # The brain may or may not have reached the provider. Unknown is recorded as such -
+            # missing usage the operator can see - and the action is not charged.
+            await action.record([{
+                "status": "timeout" if isinstance(exc, httpx.TimeoutException) else "unknown",
+                "usage": empty_usage(), "provider": provider_label, "model": "unknown", "attempt": 1,
+                "errorCode": "BRAIN_TIMEOUT" if isinstance(exc, httpx.TimeoutException) else "BRAIN_UNREACHABLE",
+            }], source="brain")
+            raise
+        attempts = parse_usage_header(response.headers.get(USAGE_HEADER))
+        if attempts is None:
+            # A brain that does not report usage. A success still delivered an answer, so the
+            # action is charged; the missing tokens are flagged rather than recorded as zero.
+            attempts = [{"status": "ok", "usage": empty_usage(), "provider": provider_label, "model": "unknown",
+                         "attempt": 1, "errorCode": "USAGE_MISSING"}] if response.status_code < 400 else []
+        await action.record(attempts, source="brain")
+        await _note_key_failure(action, attempts)
+        return _parsed(response, path)
+
+
+def _parsed(response: httpx.Response, path: str) -> Any:
     # `response.text` then parse, rather than `response.json()`, because the brain answers some
     # errors with an empty body and Node treats that as null rather than as a parse failure.
     text = response.text

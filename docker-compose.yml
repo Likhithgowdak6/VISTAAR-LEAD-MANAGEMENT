@@ -104,6 +104,26 @@ services:
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      # Managed model for crm-api's own calls (inbox reply drafts). The code's old default,
+      # claude-3-5-sonnet-20241022, is retired; set AI_MODEL explicitly in backend/.env.
+      AI_MODEL: ${AI_MODEL:-claude-haiku-4-5-20251001}
+
+      # AI credits and customer API keys (AI-CREDITS.md). Purchasing stays off until the three
+      # VISTAAR_RAZORPAY_* values are set AND an operator puts a pack on sale.
+      AI_CREDITS_ENFORCED: ${AI_CREDITS_ENFORCED:-true}
+      AI_CREDIT_PURCHASES_ENABLED: ${AI_CREDIT_PURCHASES_ENABLED:-false}
+      AI_WELCOME_CREDITS: ${AI_WELCOME_CREDITS:-100}
+      AI_LOW_BALANCE_THRESHOLD: ${AI_LOW_BALANCE_THRESHOLD:-20}
+      AI_ACTION_TTL_SECONDS: ${AI_ACTION_TTL_SECONDS:-900}
+      AI_MAX_CALLS_PER_ACTION: ${AI_MAX_CALLS_PER_ACTION:-16}
+      BYOK_OPENAI_MODEL: ${BYOK_OPENAI_MODEL:-gpt-4.1-mini}
+      BYOK_ANTHROPIC_MODEL: ${BYOK_ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
+      BYOK_OPENROUTER_MODEL: ${BYOK_OPENROUTER_MODEL:-anthropic/claude-haiku-4.5}
+      BYOK_MODEL_OVERRIDES: ${BYOK_MODEL_OVERRIDES:-}
+      VISTAAR_RAZORPAY_KEY_ID: ${VISTAAR_RAZORPAY_KEY_ID:-}
+      VISTAAR_RAZORPAY_KEY_SECRET: ${VISTAAR_RAZORPAY_KEY_SECRET:-}
+      VISTAAR_RAZORPAY_WEBHOOK_SECRET: ${VISTAAR_RAZORPAY_WEBHOOK_SECRET:-}
+      AI_CREDITS_RETURN_URL: ${AI_CREDITS_RETURN_URL:-}
 
       # Timezone & Security
       WHATSAPP_BUSINESS_TIMEZONE: ${WHATSAPP_BUSINESS_TIMEZONE:-Asia/Kolkata}
@@ -187,6 +207,26 @@ services:
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      # Managed model for crm-api's own calls (inbox reply drafts). The code's old default,
+      # claude-3-5-sonnet-20241022, is retired; set AI_MODEL explicitly in backend/.env.
+      AI_MODEL: ${AI_MODEL:-claude-haiku-4-5-20251001}
+
+      # AI credits and customer API keys (AI-CREDITS.md). Purchasing stays off until the three
+      # VISTAAR_RAZORPAY_* values are set AND an operator puts a pack on sale.
+      AI_CREDITS_ENFORCED: ${AI_CREDITS_ENFORCED:-true}
+      AI_CREDIT_PURCHASES_ENABLED: ${AI_CREDIT_PURCHASES_ENABLED:-false}
+      AI_WELCOME_CREDITS: ${AI_WELCOME_CREDITS:-100}
+      AI_LOW_BALANCE_THRESHOLD: ${AI_LOW_BALANCE_THRESHOLD:-20}
+      AI_ACTION_TTL_SECONDS: ${AI_ACTION_TTL_SECONDS:-900}
+      AI_MAX_CALLS_PER_ACTION: ${AI_MAX_CALLS_PER_ACTION:-16}
+      BYOK_OPENAI_MODEL: ${BYOK_OPENAI_MODEL:-gpt-4.1-mini}
+      BYOK_ANTHROPIC_MODEL: ${BYOK_ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
+      BYOK_OPENROUTER_MODEL: ${BYOK_OPENROUTER_MODEL:-anthropic/claude-haiku-4.5}
+      BYOK_MODEL_OVERRIDES: ${BYOK_MODEL_OVERRIDES:-}
+      VISTAAR_RAZORPAY_KEY_ID: ${VISTAAR_RAZORPAY_KEY_ID:-}
+      VISTAAR_RAZORPAY_KEY_SECRET: ${VISTAAR_RAZORPAY_KEY_SECRET:-}
+      VISTAAR_RAZORPAY_WEBHOOK_SECRET: ${VISTAAR_RAZORPAY_WEBHOOK_SECRET:-}
+      AI_CREDITS_RETURN_URL: ${AI_CREDITS_RETURN_URL:-}
 
       # Timezone & Security
       WHATSAPP_BUSINESS_TIMEZONE: ${WHATSAPP_BUSINESS_TIMEZONE:-Asia/Kolkata}

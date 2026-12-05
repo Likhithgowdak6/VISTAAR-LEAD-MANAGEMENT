@@ -132,8 +132,12 @@ async def _request(
     params: dict[str, Any] | None = None,
     client: httpx.AsyncClient | None = None,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    base_url: str | None = None,
 ) -> dict[str, Any]:
-    url = f"{RAZORPAY_BASE_URL}/{path.lstrip('/')}"
+    # `base_url` exists for one reason: AI-credit top-ups are collected on Vistaar's own account,
+    # and the local preview points that at a mock. Every customer-invoice call leaves it unset
+    # and talks to Razorpay.
+    url = f"{(base_url or RAZORPAY_BASE_URL).rstrip('/')}/{path.lstrip('/')}"
     timeout = timeout_ms / 1000.0
 
     headers = {
@@ -191,6 +195,8 @@ async def create_payment_link(
     expire_by: datetime | None = None,
     client: httpx.AsyncClient | None = None,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    callback_url: str | None = None,
+    base_url: str | None = None,
 ) -> dict[str, Any]:
     """
     Creates a payment link.
@@ -237,6 +243,12 @@ async def create_payment_link(
         # minutes out.
         payload["expire_by"] = int(expire_by.replace(tzinfo=expire_by.tzinfo or timezone.utc).timestamp())
 
+    if callback_url:
+        # Where Razorpay sends the payer afterwards. The redirect proves nothing - the page it
+        # lands on asks the server to verify the payment with Razorpay before anything changes.
+        payload["callback_url"] = callback_url
+        payload["callback_method"] = "get"
+
     return await _request(
         method="POST",
         path="payment_links",
@@ -245,6 +257,7 @@ async def create_payment_link(
         json_body=payload,
         client=client,
         timeout_ms=timeout_ms,
+        base_url=base_url,
     )
 
 
@@ -255,6 +268,7 @@ async def fetch_payment_link(
     link_id: str,
     client: httpx.AsyncClient | None = None,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    base_url: str | None = None,
 ) -> dict[str, Any]:
     """
     One payment link's current state.
@@ -269,6 +283,7 @@ async def fetch_payment_link(
         key_secret=key_secret,
         client=client,
         timeout_ms=timeout_ms,
+        base_url=base_url,
     )
 
 
@@ -279,18 +294,25 @@ def _entity_id(value: str, prefix: str) -> str:
 
 
 async def list_payment_links(*, key_id: str, key_secret: str, reference_id: str | None = None,
-                             client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+                             client: httpx.AsyncClient | None = None, base_url: str | None = None) -> dict[str, Any]:
     params: dict[str, Any] = {"count": 100 if reference_id else 1}
     if reference_id:
         params["reference_id"] = reference_id
     return await _request(method="GET", path="payment_links", key_id=key_id,
-                          key_secret=key_secret, params=params, client=client)
+                          key_secret=key_secret, params=params, client=client, base_url=base_url)
 
 
 async def fetch_payment(*, key_id: str, key_secret: str, payment_id: str,
-                        client: httpx.AsyncClient | None = None) -> dict[str, Any]:
+                        client: httpx.AsyncClient | None = None, base_url: str | None = None) -> dict[str, Any]:
     return await _request(method="GET", path=f"payments/{_entity_id(payment_id, 'pay')}",
-                          key_id=key_id, key_secret=key_secret, client=client)
+                          key_id=key_id, key_secret=key_secret, client=client, base_url=base_url)
+
+
+async def fetch_dispute(*, key_id: str, key_secret: str, dispute_id: str,
+                        client: httpx.AsyncClient | None = None, base_url: str | None = None) -> dict[str, Any]:
+    """A chargeback's current state, read from Razorpay rather than trusted from a webhook."""
+    return await _request(method="GET", path=f"disputes/{_entity_id(dispute_id, 'disp')}",
+                          key_id=key_id, key_secret=key_secret, client=client, base_url=base_url)
 
 
 async def cancel_payment_link(*, key_id: str, key_secret: str, link_id: str,

@@ -17,3 +17,15 @@ async def ensure_billing_indexes(database=None):
     # standing between a retried sweep and a conversion counted twice in an ad account, so it
     # fails startup alongside the financial ones rather than being created lazily.
     await ensure_capi_indexes(database)
+    # AI credits. The ledger's unique (organizationId, idempotencyKey) and the actions' unique
+    # (organizationId, actionKey) are what make a grant, a charge and a top-up apply exactly once,
+    # so they fail startup like the financial indexes above.
+    from app import ai_billing, ai_credit_topups, ai_usage
+    from app.ai_billing_config import ensure_indexes as ensure_ai_config_indexes
+    from app.ai_provider_keys import ensure_indexes as ensure_ai_key_indexes
+
+    await ai_billing.ensure_indexes(database)
+    await ai_usage.ensure_indexes(database)
+    await ai_credit_topups.ensure_indexes(database)
+    await ensure_ai_config_indexes(database)
+    await ensure_ai_key_indexes(database)

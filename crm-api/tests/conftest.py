@@ -248,3 +248,19 @@ def _no_real_connections(monkeypatch):
         return await _real_send(self, *args, **kwargs)
 
     monkeypatch.setattr(httpx.AsyncClient, "send", _guarded_send, raising=True)
+
+    # AI CREDITS. Every AI call runs inside a billable action (app/ai_billing.py), which reads
+    # the workspace's credit account. A unit test that injects fake AI functions and patches no
+    # database has no account to read, so in that one case the action runs unbilled - exactly as
+    # the work ran before credits existed. Decided per call, so a test that patches
+    # `get_database` (before or after this fixture) gets real billing against its mongomock data.
+    from app import ai_billing as ai_billing_module
+
+    _real_ai_action = ai_billing_module.ai_action
+
+    def _ai_action(organization_id, feature, **kwargs):
+        if db_module.get_database is _refuse_mongo:
+            organization_id = None
+        return _real_ai_action(organization_id, feature, **kwargs)
+
+    monkeypatch.setattr(ai_billing_module, "ai_action", _ai_action)

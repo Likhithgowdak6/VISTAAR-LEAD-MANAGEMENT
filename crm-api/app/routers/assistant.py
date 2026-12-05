@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app import ai_billing
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -278,33 +279,37 @@ async def ask(
             },
         )
 
-    if body.thread_id:
-        thread = await assistant_threads.get_thread(
-            thread_id=body.thread_id,
-            organization_id=auth.organization_id,
-            user_id=auth.user_id,
+    # ONE QUESTION IS ONE BILLABLE ACTION, however many steps it takes. Entered BEFORE the thread
+    # is touched, for the same reason as the rate limit above: a workspace with no credits (or a
+    # broken key of its own) is refused before an empty thread appears in the sidebar.
+    async with ai_billing.ai_action(auth.organization_id, "assistant_question", user_id=auth.user_id):
+        if body.thread_id:
+            thread = await assistant_threads.get_thread(
+                thread_id=body.thread_id,
+                organization_id=auth.organization_id,
+                user_id=auth.user_id,
+            )
+
+            if not thread:
+                raise _not_found()
+        else:
+            thread = await assistant_threads.create_thread(
+                organization_id=auth.organization_id,
+                user_id=auth.user_id,
+                title=question,
+            )
+
+        background = ""
+
+        if body.use_history:
+            background = await retrieve_background(query=question, context=context)
+
+        result = await run_assistant(
+            question=question,
+            context=context,
+            history=list(thread.get("messages") or []),
+            extra_context=background,
         )
-
-        if not thread:
-            raise _not_found()
-    else:
-        thread = await assistant_threads.create_thread(
-            organization_id=auth.organization_id,
-            user_id=auth.user_id,
-            title=question,
-        )
-
-    background = ""
-
-    if body.use_history:
-        background = await retrieve_background(query=question, context=context)
-
-    result = await run_assistant(
-        question=question,
-        context=context,
-        history=list(thread.get("messages") or []),
-        extra_context=background,
-    )
 
     await assistant_threads.save_turn(
         thread_id=thread["_id"],

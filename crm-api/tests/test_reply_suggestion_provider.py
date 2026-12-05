@@ -42,7 +42,12 @@ async def test_provider_results_are_real_or_an_error(monkeypatch, provider, resu
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs))
     if result == "success":
         draft = await DefaultAiProvider().generate_reply_draft(system_prompt="Business facts", thread_text="Customer transcript")
-        assert draft == {"draftText": "Real generated draft"}
+        assert draft["draftText"] == "Real generated draft"
+        # Every provider attempt is reported for the usage log, with no prompt or reply text in it.
+        assert [entry["status"] for entry in draft["attempts"]] == ["ok"]
+        assert draft["attempts"][0]["provider"] == provider
+        assert draft["attempts"][0]["model"] == "configured-model"
+        assert "Real generated draft" not in repr(draft["attempts"])
     else:
         with pytest.raises(HTTPException) as failure:
             await DefaultAiProvider().generate_reply_draft(system_prompt="Business facts", thread_text="Customer transcript")
