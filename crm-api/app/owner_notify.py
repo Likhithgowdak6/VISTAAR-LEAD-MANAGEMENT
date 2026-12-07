@@ -14,6 +14,8 @@ import re
 import httpx
 from typing import Any, Callable
 
+from bson import ObjectId
+
 from app import db
 from app.allowlist import create_number_allowlist
 from app.config import settings
@@ -30,6 +32,31 @@ def owner_jid_from_config(raw_number: Any) -> str | None:
     return f"{digits}@s.whatsapp.net" if digits else None
 
 
+async def resolve_owner_account_id(organization_id: Any) -> Any:
+    """The organization's active WhatsApp account, for owner messages that belong to no conversation.
+
+    The account id selects the number the message goes out from, so it is required for a real send.
+    Jobs that summarise the whole workspace (payment prompts, the booking countdown) have no
+    conversation to borrow it from, so they borrow the organization's, the same way a personal
+    reminder does in reminder_sweep. Returns None when there is no active number or the lookup fails.
+    """
+    if not organization_id:
+        return None
+    oid = organization_id
+    if isinstance(organization_id, str) and ObjectId.is_valid(organization_id):
+        oid = ObjectId(organization_id)
+    try:
+        account = await db.get_database()["whatsappaccounts"].find_one(
+            {"organizationId": oid, "status": "active"},
+            {"_id": 1},
+            sort=[("createdAt", -1)],
+        )
+    except Exception as exc:
+        logger.warning("Owner account lookup failed for %s: %s", organization_id, type(exc).__name__)
+        return None
+    return account.get("_id") if account else None
+
+
 class OwnerNotifyService:
     """Delivers owner notifications to the owner's WhatsApp handset or self-chat."""
 
@@ -38,9 +65,11 @@ class OwnerNotifyService:
         *,
         send_fn: Callable[..., Any] | None = None,
         get_owner_number_fn: Callable[..., Any] | None = None,
+        resolve_account_fn: Callable[..., Any] | None = None,
     ) -> None:
         self._send_fn = send_fn
         self._get_owner_number_fn = get_owner_number_fn
+        self._resolve_account_fn = resolve_account_fn or resolve_owner_account_id
 
     async def get_owner_number(self, organization_id: Any) -> str:
         if self._get_owner_number_fn:
@@ -62,11 +91,17 @@ class OwnerNotifyService:
     async def notify_owner(
         self,
         *,
-        account_id: Any,
+        account_id: Any = None,
         organization_id: Any = None,
         text: str = "",
     ) -> dict[str, Any]:
-        """Delivers text notification to owner JID."""
+        """Delivers text notification to owner JID.
+
+        Pass the account of the conversation the message is about whenever there is one, so the
+        owner hears from the same number. Without one, the organization's active account is used;
+        with no active account at all, nothing is sent and the result says so (no exception: an
+        organization without a WhatsApp number is not a fault for a daily job to raise every day).
+        """
         owner_num = await self.get_owner_number(organization_id)
         owner_jid = owner_jid_from_config(owner_num)
 
@@ -78,6 +113,11 @@ class OwnerNotifyService:
         sender = self._send_fn
         if sender is None and settings.node_env != "test":
             sender = self._gateway_send
+        if sender and not account_id:
+            account_id = await self._resolve_account_fn(organization_id)
+            if not account_id:
+                logger.warning("Owner alert skipped for %s: no active WhatsApp account.", organization_id)
+                return {"providerMessageId": None, "skipped": "no_active_whatsapp_account"}
         if sender:
             # THE SEND IS UNCHANGED AND STILL COMES FIRST.
             #

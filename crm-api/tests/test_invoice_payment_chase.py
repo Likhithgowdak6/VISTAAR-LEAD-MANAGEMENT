@@ -103,6 +103,8 @@ async def test_missing_or_ambiguous_invoice_never_guesses_a_debt(ctx):
     assert await approve(ctx)
     assert await ctx[0].messages.count_documents({}) == 0
     assert "multiple unpaid" in ctx[7].call_args.kwargs["text"]
+    # The owner hears it from the booking's own number (notify_owner needs an account id).
+    assert ctx[7].call_args.kwargs["account_id"] == ctx[4]["whatsappAccountId"]
 
 @pytest.mark.asyncio
 async def test_invoice_is_not_matched_by_contact_alone_or_other_tenant(ctx):

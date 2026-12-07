@@ -2,7 +2,7 @@
 Payment follow-up service.
 
 A DIRECT PORT OF backend/src/modules/ai-brain/payment-followup.service.ts.
-Asks the owner about finished shoots ("B4 collected or pending?").
+Asks the owner about finished bookings ("B4 collected or pending?").
 If owner says collected -> records payment settled.
 If owner says pending -> claims payment chase, sends exactly ONE polite reminder to client,
 and assigns to owner with a follow-up task.
@@ -68,17 +68,20 @@ def build_payment_prompt(display_name: str, event_date: datetime | None, code: s
     """WhatsApp prompt sent to owner."""
     when = f" ({format_event_date(event_date)})" if event_date else ""
     return "\n".join([
-        f"💰 {display_name}{when} — shoot done. Payment collected?",
+        f"💰 {display_name}{when} has finished. Payment collected?",
         "",
         f"Reply *{code} collected* or *{code} pending*.",
     ])
 
 
 def build_payment_chase_message(display_name: str) -> str:
-    """Gentle reminder sent to client, once."""
+    """Gentle reminder sent to client, once.
+
+    Worded for any business (venues, studios, caterers): it names the booking, not a shoot or photos.
+    """
     return (
-        f"Hi {display_name}, hope you loved the photos! Just a gentle reminder that the payment for "
-        "the shoot is still pending. Let us know if you need any details from our side 😊"
+        f"Hi {display_name}, just a gentle reminder that the payment for your booking is still "
+        "pending. Let us know if you need any details from our side 😊"
     )
 
 
@@ -193,7 +196,15 @@ class PaymentFollowUpService:
                     event_date=booking.get("eventDate"),
                     code=code,
                 )
-                await self._notify_owner(organization_id=organization_id, text=prompt_text)
+                result = await self._notify_owner(
+                    account_id=booking.get("whatsappAccountId"),
+                    organization_id=organization_id,
+                    text=prompt_text,
+                )
+                if isinstance(result, dict) and (result.get("skipped") or result.get("blocked")):
+                    # Nothing reached the owner, so nobody can answer this code: free the booking
+                    # for the next run instead of leaving it claimed with an unasked question.
+                    raise RuntimeError(f"owner prompt not delivered ({result.get('skipped') or result.get('blocked')})")
             except Exception as exc:
                 try:
                     await self.release_prompt_fn(conversation_id=conv_id, organization_id=organization_id)
@@ -214,8 +225,12 @@ class PaymentFollowUpService:
             except Exception as exc:
                 logger.error("Payment follow-up failed for organization %s: %s", org["_id"], exc)
 
-    async def handle_owner_reply(self, organization_id: Any, text: str) -> bool:
+    async def handle_owner_reply(self, organization_id: Any, text: str, account_id: Any = None) -> bool:
         """Handles owner reply like 'B4 collected' or 'B4 pending'.
+
+        `account_id` is the WhatsApp account the owner wrote from; answers go back on it. Without
+        it, an answer about a booking uses the booking's account, and anything else uses the
+        organization's active account (see owner_notify.resolve_owner_account_id).
 
         Returns True if text was a payment reply, False otherwise.
         """
@@ -240,7 +255,7 @@ class PaymentFollowUpService:
                 "organizationId": organization_id, "paymentPromptCode": code,
                 "paymentSettledAt": None, "isDeleted": {"$ne": True}})
             if matches > 1:
-                await self._notify_owner(organization_id=organization_id,
+                await self._notify_owner(account_id=account_id, organization_id=organization_id,
                     text="No payment reminder sent: that code matches more than one booking. Please review the bookings manually.")
                 return True
 
@@ -251,6 +266,7 @@ class PaymentFollowUpService:
 
         if not conv:
             await self._notify_owner(
+                account_id=account_id,
                 organization_id=organization_id,
                 text=f"I don't have an open payment question for code {code}.",
             )
@@ -258,6 +274,7 @@ class PaymentFollowUpService:
 
         conv_id = conv["_id"]
         display_name = conv.get("displayName") or "there"
+        reply_account_id = account_id or conv.get("whatsappAccountId")
 
         if collected:
             await self.record_settled_fn(conversation_id=conv_id, organization_id=organization_id)
@@ -275,7 +292,7 @@ class PaymentFollowUpService:
             return True
 
         # Invoice-backed collections use the same owner gate and outbound queue.
-        if await self._invoice_chase().approve(conv, code):
+        if await self._invoice_chase().approve(conv, code, account_id=reply_account_id):
             return True
 
         # A booking without an invoice retains its original one-shot reminder.
@@ -286,6 +303,7 @@ class PaymentFollowUpService:
 
         if not claimed:
             await self._notify_owner(
+                account_id=reply_account_id,
                 organization_id=organization_id,
                 text=f"Already sent {display_name} one reminder about that. It's with you now.",
             )
@@ -319,6 +337,7 @@ class PaymentFollowUpService:
                 pass
 
         await self._notify_owner(
+            account_id=reply_account_id,
             organization_id=organization_id,
             text=(
                 f"Sent {display_name} one polite reminder. "

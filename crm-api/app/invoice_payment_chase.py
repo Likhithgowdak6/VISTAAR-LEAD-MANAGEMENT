@@ -149,15 +149,21 @@ class InvoicePaymentChase:
     def store(self):
         return self.database if self.database is not None else db.get_database()
 
-    async def tell_owner(self, organization_id, text):
+    async def tell_owner(self, organization_id, text, account_id=None):
+        """Message the owner. `account_id` picks the sending number; None borrows the organization's."""
         if self.notify:
-            return await self.notify(organization_id=organization_id, text=text)
-        return await create_owner_notify_service().notify_owner(organization_id=organization_id, text=text)
+            return await self.notify(account_id=account_id, organization_id=organization_id, text=text)
+        return await create_owner_notify_service().notify_owner(
+            account_id=account_id, organization_id=organization_id, text=text)
 
-    async def approve(self, conversation, code):
-        """Return False only when this booking has no linked invoice (legacy one-shot path)."""
+    async def approve(self, conversation, code, account_id=None):
+        """Return False only when this booking has no linked invoice (legacy one-shot path).
+
+        `account_id` is the account the owner answered from; replies go back on it, else on the
+        booking's own account."""
         database = self.store
         org, cid = conversation["organizationId"], conversation["_id"]
+        acct = account_id or conversation.get("whatsappAccountId")
         invoices = await database.invoices.find({"organizationId": org, "conversationId": cid,
             "contactId": conversation.get("contactId"), "deletedAt": None,
             "status": {"$in": ["issued", "sent", "paid"]}}).limit(100).to_list(length=100)
@@ -165,20 +171,20 @@ class InvoicePaymentChase:
             return False
         unpaid = [i for i in invoices if i["status"] != "paid" and await balance_due(database, i) > 0]
         if len(unpaid) != 1:
-            await self.tell_owner(org, "No reminder sent: this booking has no outstanding balance." if not unpaid
+            await self.tell_owner(org, account_id=acct, text="No reminder sent: this booking has no outstanding balance." if not unpaid
                 else "No reminder sent: multiple unpaid invoices are linked to this booking. Please review them manually.")
             return True
         invoice = unpaid[0]
         reason = booking_stop_reason(conversation, self.now(), self.now())
         if reason:
-            await self.tell_owner(org, "No payment reminder sent: this booking is settled, paused, opted out, or not yet ready for collection.")
+            await self.tell_owner(org, account_id=acct, text="No payment reminder sent: this booking is settled, paused, opted out, or not yet ready for collection.")
             return True
         approval = conversation.get("paymentInvoiceApproval")
         if approval and str(approval.get("invoiceId")) != str(invoice["_id"]):
-            await self.tell_owner(org, "No new reminders started: this booking already has approval for another invoice. Please review it manually.")
+            await self.tell_owner(org, account_id=acct, text="No new reminders started: this booking already has approval for another invoice. Please review it manually.")
             return True
         if invoice.get("paymentChase") and invoice["paymentChase"].get("state") != "active":
-            await self.tell_owner(org, "This invoice's automatic follow-up has already stopped. Please review it manually.")
+            await self.tell_owner(org, account_id=acct, text="This invoice's automatic follow-up has already stopped. Please review it manually.")
             return True
         if not approval:
             stamp = self.now()
@@ -190,12 +196,12 @@ class InvoicePaymentChase:
                 "paymentChaseSentAt": None, "stage": "won", "isDeleted": {"$ne": True}},
                 {"$set": {"paymentInvoiceApproval": approval, "paymentChaseSentAt": stamp}}, return_document=True)
             if not claimed:
-                await self.tell_owner(org, "This booking already has a payment reminder or is no longer awaiting approval.")
+                await self.tell_owner(org, account_id=acct, text="This booking already has a payment reminder or is no longer awaiting approval.")
                 return True
             conversation = claimed
         await self.restore_approval(conversation)
         await self.process(invoice["_id"], org)
-        await self.tell_owner(org, "Payment follow-up approved: up to three reminders, with fresh balance checks before each send. Payment, opt-out or manual takeover stops the sequence.")
+        await self.tell_owner(org, account_id=acct, text="Payment follow-up approved: up to three reminders, with fresh balance checks before each send. Payment, opt-out or manual takeover stops the sequence.")
         return True
 
     async def restore_approval(self, conversation):
@@ -230,7 +236,8 @@ class InvoicePaymentChase:
                 except DuplicateKeyError:
                     pass
         if not chase.get("handoffNotifiedAt"):
-            await self.tell_owner(org, f"Payment follow-up needs your attention for invoice {invoice.get('invoiceNumber')}: {explanation}. Automatic reminders have stopped.")
+            await self.tell_owner(org, account_id=(conversation or {}).get("whatsappAccountId"),
+                text=f"Payment follow-up needs your attention for invoice {invoice.get('invoiceNumber')}: {explanation}. Automatic reminders have stopped.")
             await self.store.invoices.update_one({"_id": invoice["_id"], "organizationId": org},
                 {"$set": {"paymentChase.handoffNotifiedAt": self.now()}})
         await self.store.invoices.update_one({"_id": invoice["_id"], "organizationId": org,

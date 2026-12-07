@@ -106,7 +106,7 @@ Every morning, 7 days out: "📸 2 bookings this week
 Something on tomorrow? Your phone rings with the names.
 Nothing on tomorrow? No call. Silence means clear.
     ↓
-Day after the shoot: "💰 Likhith (12 Sep) — shoot done. Payment collected?
+Day after the booking: "💰 Likhith (12 Sep) has finished. Payment collected?
                       Reply B4 collected or B4 pending"
     ↓
 You say collected  → done, nothing more said

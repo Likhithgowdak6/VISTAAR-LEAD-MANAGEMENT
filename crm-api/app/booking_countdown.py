@@ -148,7 +148,10 @@ class BookingCountdownService:
         if not message:
             return
 
-        await self._notify_owner(organization_id=organization_id, text=message)
+        # A summary of several bookings belongs to no single conversation: send it from the number
+        # those bookings came in on, or let owner_notify borrow the organization's active account.
+        account_id = next((c.get("whatsappAccountId") for c in won_convs if c.get("whatsappAccountId")), None)
+        await self._notify_owner(account_id=account_id, organization_id=organization_id, text=message)
 
         tomorrow = [b for b in bookings if b.get("daysAway") == 1]
         if not tomorrow:
