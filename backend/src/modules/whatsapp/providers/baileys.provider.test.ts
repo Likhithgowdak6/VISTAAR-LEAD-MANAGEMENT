@@ -20,6 +20,7 @@ import { MESSAGE_TYPES } from '../../../constants/message-types.js';
 import { createPipelineTrace, type PipelineTrace } from '../../../observability/pipeline-trace.js';
 import {
   classifyBaileysGatewayDrop,
+  createBaileysProvider,
   describeBaileysGatewayDrop,
   isRoutineGatewayDrop,
   extractBaileysMedia,
@@ -28,6 +29,42 @@ import {
   resolveBaileysMessageType,
   shouldIgnoreBaileysInboundMessage,
 } from './baileys.provider.js';
+
+describe('Baileys Web version', () => {
+  const setup = (fetchLatestBaileysVersion: () => Promise<unknown>) => {
+    const makeWASocket = vi.fn((_options: unknown) => ({ ev: { on: vi.fn() } }));
+    const provider = createBaileysProvider({
+      loadPackage: async () => ({ makeWASocket, fetchLatestBaileysVersion }),
+      createAuthState: async () => ({
+        state: { creds: {}, keys: { get: async () => ({}), set: async () => {} } },
+        saveCreds: async () => { throw new Error('Unexpected credentials update in version test'); },
+      }),
+    });
+    return { provider, makeWASocket };
+  };
+
+  it('uses one upstream revision lookup for concurrent sockets and preserves an explicit version', async () => {
+    const version = [2, 3000, 1057620564];
+    const fetch = vi.fn(async () => ({ isLatest: true, version }));
+    const { provider, makeWASocket } = setup(fetch);
+    const explicit = [2, 3000, 1056491763];
+    await provider.createSession({ socketOptions: { version: explicit } });
+    expect(fetch).not.toHaveBeenCalled();
+    await Promise.all([provider.createSession(), provider.createSession()]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(makeWASocket.mock.calls.map(([options]) => options)).toEqual([
+      expect.objectContaining({ version: explicit }),
+      expect.objectContaining({ version }),
+      expect.objectContaining({ version }),
+    ]);
+  });
+
+  it('uses the package default if the upstream lookup fails before a revision is known', async () => {
+    const { provider, makeWASocket } = setup(async () => ({ isLatest: false }));
+    await provider.createSession();
+    expect(makeWASocket.mock.calls[0]?.[0]).not.toHaveProperty('version');
+  });
+});
 
 /** A trace that records its lines, for the gateway-drop assertions below. */
 const recordingTrace = (): { trace: PipelineTrace; lines: string[] } => {

@@ -120,6 +120,41 @@ export interface CreateBaileysProviderOptions {
   logger?: { error?: (...args: unknown[]) => void };
 }
 
+type WaWebVersion = [number, number, number];
+const WEB_VERSION_TTL_MS = 15 * 60_000;
+const WEB_VERSION_RETRY_MS = 30_000;
+
+const createWebVersionResolver = () => {
+  let lastGood: WaWebVersion | undefined;
+  let refreshAfter = 0;
+  let pending: Promise<WaWebVersion | undefined> | undefined;
+
+  return (baileysPackage: BaileysPackage): Promise<WaWebVersion | undefined> => {
+    if (Date.now() < refreshAfter || typeof baileysPackage.fetchLatestBaileysVersion !== 'function') {
+      return Promise.resolve(lastGood);
+    }
+
+    pending ??= Promise.resolve().then(async () => {
+      try {
+        const { version, isLatest } = await baileysPackage.fetchLatestBaileysVersion({
+          signal: AbortSignal.timeout(5000),
+        });
+        if (isLatest && Array.isArray(version) && version.length === 3 &&
+          version.every((part: unknown) => typeof part === 'number' && Number.isSafeInteger(part) && part > 0)) {
+          lastGood = [version[0], version[1], version[2]];
+          refreshAfter = Date.now() + WEB_VERSION_TTL_MS;
+          return lastGood;
+        }
+      } catch {
+        // Keep a known-good revision through temporary upstream failures.
+      }
+      refreshAfter = Date.now() + WEB_VERSION_RETRY_MS;
+      return lastGood;
+    }).finally(() => { pending = undefined; });
+    return pending;
+  };
+};
+
 export const loadBaileysPackage = (): Promise<BaileysPackage> => import(BAILEYS_IMPORT_TARGET);
 
 const safeCall = async ({ callback, logger, label, value }: SafeCallOptions) => {
@@ -668,8 +703,9 @@ export const createBaileysProvider = ({
   renderQr = renderTerminalQr,
   renderPairingCode = renderTerminalPairingCode,
   logger = console,
-}: CreateBaileysProviderOptions = {}) =>
-  assertWhatsAppProvider({
+}: CreateBaileysProviderOptions = {}) => {
+  const resolveWebVersion = createWebVersionResolver();
+  return assertWhatsAppProvider({
     name: WHATSAPP_PROVIDER_NAMES.BAILEYS,
 
     async createSession(sessionInput: CreateSessionOptions = {}) {
@@ -687,12 +723,14 @@ export const createBaileysProvider = ({
         proto: baileysPackage.proto,
       });
 
+      const version = sessionInput.socketOptions?.version ?? await resolveWebVersion(baileysPackage);
       const socket: BaileysSocket = makeWASocket({
         auth: authState.state,
         browser: ['WAM CRM AI', 'Chrome', '1.0.0'],
         markOnlineOnConnect: false,
         logger: createSafeBaileysLogger(),
         syncFullHistory: false,
+        ...(version ? { version } : {}),
         ...(sessionInput.socketOptions ?? {}),
       });
 
@@ -1035,3 +1073,4 @@ export const createBaileysProvider = ({
       };
     },
   });
+};
