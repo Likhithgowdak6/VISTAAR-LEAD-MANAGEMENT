@@ -12,6 +12,7 @@ from app import db
 from app.config import settings
 from app.errors import install_error_handlers
 from app.routers import google_auth as g
+from app.routers import saas
 
 class Redis:
     def __init__(self): self.values = {}
@@ -27,11 +28,13 @@ def setup(monkeypatch):
     monkeypatch.setattr(db, 'get_database', lambda: database)
     monkeypatch.setattr(g.cache, 'get_client', lambda: redis)
     for name, value in dict(google_auth_client_id='test-client-id', bcrypt_rounds=4,
-        auth_cookie_cross_site=False, saas_signup_enabled=True, saas_signup_invite_code='').items():
+        auth_cookie_cross_site=False, saas_signup_enabled=True, saas_google_signup_enabled=None,
+        saas_signup_invite_code='').items():
         monkeypatch.setattr(settings, name, value)
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(g.router, prefix='/api/v1/auth/google')
+    app.include_router(saas.public_router, prefix='/api/v1/auth')
     monkeypatch.setattr(g, 'check_login_rate_limit', AsyncMock(return_value={'limited': False}))
     return TestClient(app), database
 
@@ -69,6 +72,29 @@ def test_multi_workspace_selection_cannot_access_foreign_business(setup, monkeyp
     chosen = client.post('/api/v1/auth/google', json={'credential': 'signed-token', 'organizationId': str(orgs[1])})
     assert chosen.status_code == 200
     assert chosen.json()['data']['organization']['id'] == str(orgs[1])
+
+
+@pytest.mark.parametrize('google_enabled, expected', [(True, 200), (False, 403), (None, 403)])
+def test_public_google_signup_can_be_enabled_separately(setup, monkeypatch, google_enabled, expected):
+    client, database = setup
+    monkeypatch.setattr(settings, 'saas_signup_enabled', False)
+    monkeypatch.setattr(settings, 'saas_google_signup_enabled', google_enabled)
+    monkeypatch.setattr(g, 'verify_identity', AsyncMock(return_value={
+        'email': 'new@gmail.com', 'sub': 'new-google-user', 'name': 'New Owner',
+    }))
+    client.get('/api/v1/auth/google/nonce')
+    result = client.post('/api/v1/auth/google', json={'credential': 'signed-token'})
+    assert result.status_code == expected, result.text
+    assert asyncio.run(database.organizations.count_documents({})) == (1 if expected == 200 else 0)
+    options = client.get('/api/v1/auth/signup-options').json()['data']
+    assert options['enabled'] is False
+    assert options['googleSignupEnabled'] is (expected == 200)
+    password_signup = client.post('/api/v1/auth/register', json={
+        'organizationName': 'Password CRM', 'name': 'Other Owner',
+        'email': 'other@example.com', 'password': 'strong-password-123',
+    })
+    assert password_signup.status_code == 403, password_signup.text
+    assert password_signup.json()['error']['code'] == 'SIGNUP_DISABLED'
 
 
 @pytest.mark.asyncio

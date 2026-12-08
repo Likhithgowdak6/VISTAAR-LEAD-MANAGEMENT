@@ -30,12 +30,19 @@ class Settings(BaseSettings):
     whatsapp_gateway_service_key: str = ""
     google_auth_client_id: str = ""
     saas_signup_enabled: bool = True
+    saas_google_signup_enabled: bool | None = None
     saas_signup_invite_code: str = ""
     saas_operator_user_ids: str = ""
     # The workspace (by slug) that public-website enquiries are filed in as leads. Empty = store only.
     landing_inquiry_workspace_slug: str = ""
     saas_admin_user_id: str = ""
     whatsapp_test_allowed_numbers: str = ""
+
+    @property
+    def google_signup_enabled(self) -> bool:
+        if self.saas_google_signup_enabled is None:
+            return self.saas_signup_enabled
+        return self.saas_google_signup_enabled
 
     mongodb_uri: str = ""
 

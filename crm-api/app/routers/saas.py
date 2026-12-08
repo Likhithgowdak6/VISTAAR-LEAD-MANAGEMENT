@@ -66,6 +66,7 @@ class Registration(LoginBody):
 async def signup_options():
     return {"data": {"enabled": settings.saas_signup_enabled,
                      "inviteRequired": bool(settings.saas_signup_invite_code),
+                     "googleSignupEnabled": bool(settings.google_auth_client_id) and settings.google_signup_enabled,
                      "googleClientId": settings.google_auth_client_id}}
 
 
@@ -88,7 +89,10 @@ async def register(body: Registration, request: Request, response: Response):
 
 
 async def provision_workspace(body: Registration, request: Request, response: Response, google_subject: str | None = None):
-    if not settings.saas_signup_enabled:
+    signup_enabled = (
+        settings.google_signup_enabled if google_subject is not None else settings.saas_signup_enabled
+    )
+    if not signup_enabled:
         raise error(403, "SIGNUP_DISABLED", "New workspace registration is currently closed.")
     await signup_limit(request)
     if settings.saas_signup_invite_code and not hmac.compare_digest(
