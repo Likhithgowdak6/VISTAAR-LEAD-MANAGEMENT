@@ -1051,6 +1051,9 @@ export const disableUser = ({ token, userId }: UserIdParams): Promise<ApiSuccess
 export const enableUser = ({ token, userId }: UserIdParams): Promise<ApiSuccessResponse<User>> =>
   apiFetch(`/users/${userId}/enable`, { method: 'PATCH', token });
 
+export const removeUser = ({ token, userId }: UserIdParams): Promise<ApiSuccessResponse<{ removed: boolean }>> =>
+  apiFetch(`/users/${userId}`, { method: 'DELETE', token });
+
 export interface ResetUserPasswordParams extends UserIdParams {
   password: string;
   mustChangePassword?: boolean;

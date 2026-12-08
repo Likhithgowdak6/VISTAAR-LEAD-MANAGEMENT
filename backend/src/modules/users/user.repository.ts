@@ -135,6 +135,7 @@ export const listUsersByOrganization = ({
 }: ListUsersByOrganizationParams = {}) => {
   const filter: QueryFilter<UserDocument> = {
     organizationId,
+    removedAt: null,
   };
 
   if (role) {
@@ -192,6 +193,7 @@ export const updateUserById = ({
 }: UpdateUserByIdParams) => {
   const filter: QueryFilter<UserDocument> = {
     _id: userId,
+    removedAt: null,
   };
 
   if (organizationId) {

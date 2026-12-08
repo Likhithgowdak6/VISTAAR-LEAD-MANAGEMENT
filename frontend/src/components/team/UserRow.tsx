@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
-import { disableUser, enableUser, resetUserPassword, updateUser } from '../../api/endpoints';
+import { disableUser, enableUser, removeUser, resetUserPassword, updateUser } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Avatar, Button, Pill, StatusDot, Switch } from '../../crm/ui/primitives';
 import { TOUCH } from '../../crm/workspace-admin/layout';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
+import ConfirmDialog from '../ConfirmDialog';
 import { type AuthValue, type AuthedRequest, errorMessage, type TeamMember } from '../types';
 import RoleBadge from './RoleBadge';
 
@@ -20,6 +21,7 @@ type Props = {
 const UserRow = ({ user, currentUserId, onChanged }: Props) => {
   const { authedRequest, permissions } = useAuth() as AuthValue;
   const [busy, setBusy] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canManage = hasPermission(permissions, PERMISSIONS.USERS_MANAGE);
 
@@ -28,6 +30,7 @@ const UserRow = ({ user, currentUserId, onChanged }: Props) => {
   const isSelf = user.id === currentUserId;
   const isSuperAdmin = user.role === 'super_admin';
   const showActions = canManage && !isSelf && !isSuperAdmin;
+  const canRemove = showActions && user.email !== 'ai-assistant@internal.local';
   const phonePermission = PERMISSIONS.CLIENT_PII_REVEAL;
   const allowed = user.permissionOverrides?.allow ?? [];
   const denied = user.permissionOverrides?.deny ?? [];
@@ -141,10 +144,29 @@ const UserRow = ({ user, currentUserId, onChanged }: Props) => {
           <Button size="sm" variant="secondary" icon="key" onClick={handleResetPassword} disabled={busy} className={TOUCH}>
             Reset password
           </Button>
+          {canRemove ? (
+            <Button size="sm" variant="ghost" className={`text-negative hover:bg-negative-soft ${TOUCH}`}
+              disabled={busy} onClick={() => setConfirmRemoval(true)}>
+              Remove member
+            </Button>
+          ) : null}
         </div>
       ) : (
         <span className="hidden lg:block" aria-hidden="true" />
       )}
+      {confirmRemoval ? (
+        <ConfirmDialog
+          title={`Remove ${user.name}?`}
+          message="This ends their access to this workspace. Past activity stays in the CRM. To give them access again, add them as a new member."
+          confirmLabel="Remove member"
+          tone="danger"
+          onCancel={() => setConfirmRemoval(false)}
+          onConfirm={() => {
+            setConfirmRemoval(false);
+            void run((token) => removeUser({ token, userId: user.id }));
+          }}
+        />
+      ) : null}
     </li>
   );
 };

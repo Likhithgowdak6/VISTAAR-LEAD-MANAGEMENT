@@ -55,6 +55,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import audit, db
+from app.ai_brain_system_user import AI_SYSTEM_USER_EMAIL
 from app.config import settings
 from app.deps import AuthContext, require_permission, require_feature
 from app.passwords import PasswordPolicyError, hash_password, validate_plain_password
@@ -115,6 +116,7 @@ _require_manage = require_permission(USERS_MANAGE)
 # code -> (status, message). Ported verbatim from USER_MANAGEMENT_ERROR_MAP.
 ERROR_MAP: dict[str, tuple[int, str]] = {
     "USER_NOT_FOUND": (404, "User not found."),
+    "SYSTEM_USER_CANNOT_BE_REMOVED": (403, "The AI Assistant cannot be removed from Team Management."),
     "USER_EMAIL_ALREADY_EXISTS": (409, "A user with this email already exists."),
     "USER_CANNOT_MANAGE_SELF": (400, "You cannot perform this action on your own user."),
     "SUPER_ADMIN_CANNOT_BE_MANAGED": (
@@ -301,7 +303,7 @@ class ResetPassword(BaseModel):
 
 async def _find_user(user_id: ObjectId, organization_id: ObjectId) -> dict[str, Any] | None:
     return await db.get_database()[COLLECTION].find_one(
-        {"_id": user_id, "organizationId": organization_id}
+        {"_id": user_id, "organizationId": organization_id, "removedAt": None}
     )
 
 
@@ -376,7 +378,7 @@ async def list_users(
     skip: int = Query(default=0, ge=0),
     auth: AuthContext = Depends(_require_read),
 ):
-    query: dict[str, Any] = {"organizationId": auth.organization_id}
+    query: dict[str, Any] = {"organizationId": auth.organization_id, "removedAt": None}
 
     if role:
         query["role"] = role
@@ -534,11 +536,14 @@ async def update_user(
             from app.saas import admit_resource
             await admit_resource(auth.organization_id, "users", session, exclude_id=target_id)
         updated = await db.get_database()[COLLECTION].find_one_and_update(
-            {"_id": target_id, "organizationId": auth.organization_id},
+            {"_id": target_id, "organizationId": auth.organization_id, "removedAt": None},
             {"$set": update},
             return_document=True,
             session=session,
         )
+
+        if not updated:
+            raise _error("USER_NOT_FOUND")
 
         await _audit(
             auth=auth,
@@ -567,24 +572,35 @@ async def _set_status(
     event_type: str,
     reason_code: str,
     revoke: bool,
+    remove: bool = False,
 ):
     target_id = _object_id_or_none(user_id)
 
     if not target_id:
         raise _error("USER_NOT_FOUND")
 
-    _assert_manageable(auth, await _find_user(target_id, auth.organization_id))
+    target = _assert_manageable(auth, await _find_user(target_id, auth.organization_id))
+    if remove and target.get("email") == AI_SYSTEM_USER_EMAIL:
+        raise _error("SYSTEM_USER_CANNOT_BE_REMOVED")
 
     async def body(session: Any) -> dict[str, Any] | None:
         if status == USER_STATUS_ACTIVE:
             from app.saas import admit_resource
             await admit_resource(auth.organization_id, "users", session, exclude_id=target_id)
+        now = db.utc_now()
+        fields: dict[str, Any] = {"status": status, "updatedBy": auth.user_id, "updatedAt": now}
+        changes = {"$set": fields}
+        if remove:
+            fields.update({"removedAt": now, "email": f"removed+{target_id}@users.invalid"})
+            changes["$unset"] = {"passwordHash": ""}
         updated = await db.get_database()[COLLECTION].find_one_and_update(
-            {"_id": target_id, "organizationId": auth.organization_id},
-            {"$set": {"status": status, "updatedBy": auth.user_id, "updatedAt": db.utc_now()}},
+            {"_id": target_id, "organizationId": auth.organization_id, "removedAt": None},
+            changes,
             return_document=True,
             session=session,
         )
+        if not updated:
+            raise _error("USER_NOT_FOUND")
 
         if revoke:
             # In the SAME transaction. A disabled user whose refresh sessions survive keeps
@@ -603,6 +619,23 @@ async def _set_status(
         return updated
 
     return {"data": serialize_user(await run_in_transaction(body))}
+
+
+@router.delete("/{user_id}", dependencies=[Depends(require_feature("team"))])
+async def remove_user(
+    user_id: str, request: Request, auth: AuthContext = Depends(_require_manage)
+):
+    await _set_status(
+        user_id=user_id,
+        request=request,
+        auth=auth,
+        status=USER_STATUS_DISABLED,
+        event_type="USER_REMOVED",
+        reason_code="user_removed",
+        revoke=True,
+        remove=True,
+    )
+    return {"data": {"removed": True}}
 
 
 @router.patch("/{user_id}/disable", dependencies=[Depends(require_feature("team"))])
@@ -663,7 +696,7 @@ async def reset_user_password(
 
     async def body(session: Any) -> dict[str, Any] | None:
         updated = await db.get_database()[COLLECTION].find_one_and_update(
-            {"_id": target_id, "organizationId": auth.organization_id},
+            {"_id": target_id, "organizationId": auth.organization_id, "removedAt": None},
             {
                 "$set": {
                     "passwordHash": password_hash,
@@ -676,6 +709,9 @@ async def reset_user_password(
             return_document=True,
             session=session,
         )
+
+        if not updated:
+            raise _error("USER_NOT_FOUND")
 
         # The old sessions must die with the old password.
         await _revoke_sessions(target_id, "password_reset", session)

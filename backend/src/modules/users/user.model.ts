@@ -33,6 +33,7 @@ export interface UserDocument {
   /** Per-person Permit / Deny within the workspace's entitlement. See feature-access.service.ts. */
   featureOverrides?: Record<string, 'permit' | 'deny'>;
   status: UserStatus;
+  removedAt?: Date | null;
   mustChangePassword: boolean;
   passwordChangedAt: Date | null;
   lastLoginAt: Date | null;
@@ -139,6 +140,8 @@ const userSchema = new mongoose.Schema<UserDocument>(
       enum: USER_STATUS_VALUES,
       default: USER_STATUSES.ACTIVE,
     },
+
+    removedAt: Date,
 
     mustChangePassword: {
       type: Boolean,

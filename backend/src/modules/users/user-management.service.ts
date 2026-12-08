@@ -37,7 +37,7 @@ export interface AssertTargetUserCanBeManagedParams {
 const assertTargetUserCanBeManaged = (params: AssertTargetUserCanBeManagedParams): void => {
   const { actor, targetUser } = params;
 
-  if (!targetUser) {
+  if (!targetUser || targetUser.removedAt) {
     throw createUserManagementError('USER_NOT_FOUND');
   }
 
@@ -126,7 +126,7 @@ export const getOrganizationUser = async ({
     organizationId,
   });
 
-  if (!user) {
+  if (!user || user.removedAt) {
     throw createUserManagementError('USER_NOT_FOUND');
   }
 

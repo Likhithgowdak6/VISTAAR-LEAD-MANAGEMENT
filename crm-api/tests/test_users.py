@@ -725,6 +725,41 @@ class _RecordingDatabase:
         return _RecordingCollection(self._inner[name], name, self._log)
 
 
+class TestRemoveUser:
+    @pytest.mark.asyncio
+    async def test_removal_retires_the_login_and_keeps_member_history(self, client, database):
+        await seed_auth(database)
+        target = await seed_user(database)
+        await database.refreshsessions.insert_one({"userId": target["_id"], "status": "active"})
+        url = f"/api/v1/users/{target['_id']}"
+
+        result = client.delete(url, headers=auth_headers())
+
+        assert result.status_code == 200
+        assert result.json()["data"] == {"removed": True}
+        record = await database.users.find_one({"_id": target["_id"]})
+        assert record["name"] == target["name"]
+        assert record["status"] == "disabled"
+        assert record.get("removedAt")
+        assert record["email"] != target["email"]
+        assert "passwordHash" not in record
+        assert (await database.refreshsessions.find_one({"userId": target["_id"]}))["status"] == "revoked"
+        assert client.get(url, headers=auth_headers()).status_code == 404
+        assert client.patch(f"{url}/enable", headers=auth_headers()).status_code == 404
+        assert target["email"] not in {
+            user["email"] for user in client.get("/api/v1/users", headers=auth_headers()).json()["data"]
+        }
+
+    @pytest.mark.asyncio
+    async def test_removal_protects_internal_and_cross_workspace_users(self, client, database):
+        await seed_auth(database)
+        assistant = await seed_user(database, email="ai-assistant@internal.local")
+        outside = await seed_user(database, organizationId=OTHER_ORG)
+        for target, status in ((assistant["_id"], 403), (outside["_id"], 404), (ACTOR, 400)):
+            result = client.delete(f"/api/v1/users/{target}", headers=auth_headers())
+            assert result.status_code == status
+
+
 class TestTransactionParticipation:
     """
     mongomock implements no transactions, so these assert the thing a PORT gets wrong: that

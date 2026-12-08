@@ -124,7 +124,24 @@ describe('TeamPage', () => {
     expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reset password' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove member' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('removes a member after confirmation and reloads the member list', async () => {
+    asAdmin();
+    endpoints.removeUser.mockImplementation(async () => {
+      endpoints.listUsers.mockResolvedValue({ data: USERS.filter((user) => user.id !== 'u2') });
+      return { data: { removed: true } };
+    });
+    renderAuthed(<TeamPage />);
+    const member = (await screen.findByText('Vikram Rao')).closest('li')!;
+    fireEvent.click(within(member).getByRole('button', { name: 'Remove member' }));
+    expect(endpoints.removeUser).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Remove Vikram Rao?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove member' }));
+    await waitFor(() => expect(screen.queryByText('Vikram Rao')).not.toBeInTheDocument());
+    expect(endpoints.removeUser).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u2' }));
   });
 
   it('offers no self-management controls for the signed-in user', async () => {
