@@ -54,6 +54,24 @@ def test_verified_google_provisions_without_workspace_address_and_blocks_replay(
     assert client.post('/api/v1/auth/google', json={'credential': 'signed-token'}).status_code == 401
 
 
+def test_google_nonce_and_session_cookies_support_the_android_webview(setup, monkeypatch):
+    client, _ = setup
+    client.base_url = "https://crm.example"
+    monkeypatch.setattr(settings, 'auth_cookie_cross_site', True)
+    monkeypatch.setattr(g, 'verify_identity', AsyncMock(return_value={
+        'email': 'android@gmail.com', 'sub': 'android-user', 'name': 'Android User',
+    }))
+    headers = {'Origin': 'https://localhost'}
+    nonce = client.get('/api/v1/auth/google/nonce', headers=headers)
+    assert 'SameSite=none; Secure' in nonce.headers['set-cookie']
+    result = client.post('/api/v1/auth/google', json={'credential': 'signed-token'}, headers=headers)
+    assert result.status_code == 200, result.text
+    cookies = result.headers.get_list('set-cookie')
+    assert any(cookie.startswith('wam_google_nonce=') and 'Max-Age=0' in cookie for cookie in cookies)
+    assert any(cookie.startswith('wam_refresh=') for cookie in cookies)
+    assert all('SameSite=none; Secure' in cookie for cookie in cookies)
+
+
 def test_multi_workspace_selection_cannot_access_foreign_business(setup, monkeypatch):
     from bson import ObjectId
     client, database = setup

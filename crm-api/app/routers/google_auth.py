@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, ConfigDict
 from app import cache, db
 from app.config import settings
-from app.auth_cookies import build_refresh_cookie, refresh_cookie_secure
+from app.auth_cookies import build_refresh_cookie, refresh_cookie_same_site, refresh_cookie_secure
 from app.routers.auth import _create_session, _auth_payload, _request_context
 from app.routers.saas import Registration, provision_workspace
 from app.saas import atomic, error
@@ -37,7 +37,7 @@ async def nonce(response: Response, request: Request):
     value = secrets.token_urlsafe(32)
     await cache.get_client().set(nonce_key(value), "1", ex=600)
     response.set_cookie(COOKIE, value, httponly=True, secure=refresh_cookie_secure(),
-                        samesite="lax", path="/api/v1/auth", max_age=600)
+                        samesite=refresh_cookie_same_site().lower(), path="/api/v1/auth", max_age=600)
     response.headers["Cache-Control"] = "no-store"
     return {"data": {"nonce": value}}
 
@@ -105,7 +105,8 @@ async def google_login(body: GoogleLogin, request: Request, response: Response):
     # Atomically consume the browser-bound challenge only when ready to issue a session.
     if not await cache.get_client().getdel(nonce_key(value)):
         raise error(401, "GOOGLE_LOGIN_EXPIRED", "Google sign-in expired. Please try again.")
-    response.delete_cookie(COOKIE, path="/api/v1/auth")
+    response.delete_cookie(COOKIE, path="/api/v1/auth", httponly=True,
+                           secure=refresh_cookie_secure(), samesite=refresh_cookie_same_site().lower())
     if not choices:
         # Existing disabled accounts are never replaced by a newly provisioned identity.
         if await database.users.find_one({"email": email}):
