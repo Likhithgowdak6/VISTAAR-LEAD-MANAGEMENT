@@ -76,6 +76,7 @@ describe('homepage', () => {
     const footer = screen.getByRole('navigation', { name: 'Footer' });
     expect(within(footer).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/pricing#features');
     expect(within(footer).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/pricing#contact');
+    expect(within(footer).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy.html');
   });
 
   it('asks for access on /pricing when sign-up is closed', async () => {

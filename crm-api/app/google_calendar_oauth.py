@@ -30,7 +30,7 @@ GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
 GOOGLE_CALENDAR_SCOPES = (
     "https://www.googleapis.com/auth/calendar.events",
-    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
 )
 
@@ -161,7 +161,6 @@ def build_google_authorization_url(
         "access_type": "offline",
         "prompt": "consent",
         "state": state,
-        "include_granted_scopes": "true",
     }
     return str(httpx.URL(GOOGLE_AUTH_URL, params=params))
 

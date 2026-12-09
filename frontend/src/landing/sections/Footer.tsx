@@ -13,7 +13,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
   { title: 'Solutions', links: [{ label: 'Small businesses', to: 'solutions' }, { label: 'Sales teams', to: 'solutions' }, { label: 'Agencies', to: 'solutions' }, { label: 'Enterprises', to: 'contact' }] },
   { title: 'Resources', links: [{ label: 'Help centre', soon: true }, { label: 'Documentation', soon: true }, { label: 'FAQ', to: 'faq' }] },
   { title: 'Company', links: [{ label: 'About', soon: true }, { label: 'Contact', to: 'contact' }, { label: 'PulpLabs', href: 'https://pulplabs.ai', external: true }] },
-  { title: 'Legal', links: [{ label: 'Privacy policy', soon: true }, { label: 'Terms of service', soon: true }, { label: 'Refund policy', soon: true }, { label: 'Cookie policy', soon: true }] },
+  { title: 'Legal', links: [{ label: 'Privacy policy', href: '/privacy.html' }, { label: 'Terms of service', soon: true }, { label: 'Refund policy', soon: true }, { label: 'Cookie policy', soon: true }] },
 ];
 
 export default function Footer({ home = false }: { home?: boolean }) {

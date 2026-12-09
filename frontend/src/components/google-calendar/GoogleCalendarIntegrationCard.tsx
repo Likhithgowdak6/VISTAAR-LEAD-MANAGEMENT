@@ -245,6 +245,12 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
             <p className="mt-0.5 text-dense text-fg-muted">
               Two-way calendar sync, smart event classification, WhatsApp reminders &amp; Android alarms.
             </p>
+            <p className="mt-1 text-meta text-fg-muted">
+              Vistaar uses data from your selected calendars for sync and reminders.{' '}
+              <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">
+                Read the privacy policy
+              </a>
+            </p>
           </div>
         </div>
 

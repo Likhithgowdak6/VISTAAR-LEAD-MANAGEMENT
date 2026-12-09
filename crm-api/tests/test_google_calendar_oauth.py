@@ -91,6 +91,12 @@ def test_build_google_authorization_url():
     assert q["client_id"] == [client_id]
     assert q["redirect_uri"] == [redirect_uri]
     assert q["response_type"] == ["code"]
+    assert set(q["scope"][0].split()) == {
+        "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        "https://www.googleapis.com/auth/userinfo.email",
+    }
+    assert "include_granted_scopes" not in q
 
 
 def test_encrypt_and_decrypt_google_token(monkeypatch):
