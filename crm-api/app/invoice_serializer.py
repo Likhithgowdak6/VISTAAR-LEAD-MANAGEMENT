@@ -58,6 +58,7 @@ def serialize_invoice(invoice: dict[str, Any] | None) -> dict[str, Any] | None:
         "conversationId": serialize_id(invoice.get("conversationId")),
         "invoiceNumber": invoice.get("invoiceNumber"),
         "status": invoice.get("status"),
+        "archivedAt": serialize_date(invoice.get("archivedAt")),
         # Derived, not stored - see `is_overdue`. Exposed as its own flag rather than folded into
         # `status`, so the client can show "issued, overdue" without the two disagreeing.
         "isOverdue": is_overdue(invoice),

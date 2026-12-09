@@ -23,7 +23,15 @@ from bson import ObjectId
 from fastapi import HTTPException
 from mongomock_motor import AsyncMongoMockClient
 
-from app.invoices_repository import ensure_invoice_indexes, find_invoice_by_id, soft_delete_invoice
+from app.invoices_repository import (
+    archive_invoice,
+    count_invoices,
+    ensure_invoice_indexes,
+    find_invoice_by_id,
+    find_invoices,
+    soft_delete_invoice,
+)
+from app import db
 from app.invoices_service import (
     balance_paise,
     cancel_invoice,
@@ -107,6 +115,26 @@ async def test_issued_and_cancelled_invoices_keep_their_numbers_when_delete_is_a
     assert await soft_delete_invoice(**params) is None
     stored = await find_invoice_by_id(**params)
     assert stored["invoiceNumber"] == invoice["invoiceNumber"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["issued", "paid", "cancelled"])
+async def test_archived_invoice_keeps_its_number_and_stays_addressable(mock_db, monkeypatch, status):
+    monkeypatch.setattr(db, "get_database", lambda: mock_db)
+    invoice = await _create(mock_db, issue=True)
+    target = {"invoice_id": invoice["_id"], "organization_id": ORG}
+    await mock_db["invoices"].update_one({"_id": invoice["_id"]}, {"$set": {"status": status}})
+    assert not await archive_invoice(invoice_id=invoice["_id"], organization_id=OTHER_ORG)
+    assert await archive_invoice(**target)
+    assert not await archive_invoice(**target)
+    assert await count_invoices(organization_id=ORG, archived=False) == 0
+    assert await count_invoices(organization_id=ORG, archived=True) == 1
+    assert await find_invoices(organization_id=ORG, archived=False) == []
+    assert (await find_invoices(organization_id=ORG, archived=True))[0]["_id"] == invoice["_id"]
+    stored = await find_invoice_by_id(**target)
+    assert stored["invoiceNumber"] == invoice["invoiceNumber"]
+    assert stored["status"] == status
+    assert stored["deletedAt"] is None
 
 
 class TestCompute:

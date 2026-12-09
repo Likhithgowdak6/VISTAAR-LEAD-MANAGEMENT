@@ -234,6 +234,7 @@ async def find_invoices(
     contact_id: Any = None,
     status: str | None = None,
     recurring_template_id: Any = None,
+    archived: bool | None = None,
     limit: int = 50,
     skip: int = 0,
     db_override: Any = None,
@@ -250,6 +251,8 @@ async def find_invoices(
 
     if status:
         query["status"] = status
+    if archived is not None:
+        query["archivedAt"] = {"$ne": None} if archived else None
 
     # "What has this schedule actually billed?" - the history behind a recurring template's
     # generated count. A filter rather than a route of its own: it is the same list, the same
@@ -277,6 +280,7 @@ async def count_invoices(
     contact_id: Any = None,
     status: str | None = None,
     recurring_template_id: Any = None,
+    archived: bool | None = None,
     db_override: Any = None,
 ) -> int:
     database = db_override if db_override is not None else db.get_database()
@@ -291,6 +295,8 @@ async def count_invoices(
 
     if status:
         query["status"] = status
+    if archived is not None:
+        query["archivedAt"] = {"$ne": None} if archived else None
 
     if recurring_template_id is not None:
         query["recurringTemplateId"] = _to_object_id(recurring_template_id)
@@ -346,6 +352,25 @@ async def soft_delete_invoice(
         {"$set": {"deletedAt": now, "updatedAt": now}},
         return_document=True,
     )
+
+
+async def archive_invoice(*, invoice_id: Any, organization_id: Any) -> bool:
+    """Keep the ledger addressable while removing an invoice from the active list."""
+    object_id = _to_object_id(invoice_id)
+    if object_id is None:
+        return False
+
+    now = db.utc_now()
+    result = await db.get_database()[INVOICES].update_one(
+        {
+            "_id": object_id,
+            "organizationId": _to_object_id(organization_id),
+            **NOT_DELETED,
+            "archivedAt": None,
+        },
+        {"$set": {"archivedAt": now, "updatedAt": now}},
+    )
+    return result.modified_count == 1
 
 
 async def highest_sequence_for_year(

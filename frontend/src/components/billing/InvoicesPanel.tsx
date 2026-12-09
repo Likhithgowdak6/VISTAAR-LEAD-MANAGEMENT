@@ -6,20 +6,23 @@ import { formatDate, formatRupees } from '../../lib/money';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import { SkeletonRows, TOUCH } from '../../crm/billing/ui';
 import { cx } from '../../crm/ui/cx';
-import { Button, EmptyState, ErrorState, Input, Select } from '../../crm/ui/primitives';
+import { Button, EmptyState, ErrorState, IconButton, Input, Select } from '../../crm/ui/primitives';
 import { errorMessage } from '../types';
 import { type Invoice, type InvoiceStatus } from '../../types';
 import InvoiceDetailDialog from './InvoiceDetailDialog';
 import InvoiceFormDialog from './InvoiceFormDialog';
 import InvoiceStatusBadge from './InvoiceStatusBadge';
 
-const STATUS_FILTERS: { value: InvoiceStatus | 'all'; label: string }[] = [
+type InvoiceFilter = InvoiceStatus | 'all' | 'archived';
+
+const STATUS_FILTERS: { value: InvoiceFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'draft', label: 'Drafts' },
   { value: 'issued', label: 'Issued' },
   { value: 'sent', label: 'Sent' },
   { value: 'paid', label: 'Paid' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'archived', label: 'Archived' },
 ];
 
 const PAGE_SIZE = 50;
@@ -46,9 +49,9 @@ const InvoicesPanel = () => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
+  const [status, setStatus] = useState<InvoiceFilter>('all');
   const [search, setSearch] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; forDelete?: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
@@ -58,7 +61,8 @@ const InvoicesPanel = () => {
       const payload = await authedRequest((token) =>
         listInvoices({
           token,
-          status: status === 'all' ? null : status,
+          status: status === 'all' || status === 'archived' ? null : status,
+          ...(status === 'archived' ? { archived: true } : {}),
           limit: PAGE_SIZE,
         }),
       );
@@ -106,6 +110,7 @@ const InvoicesPanel = () => {
   );
 
   const searching = search.trim() !== '';
+  const showDeleteActions = canManage && visible.some((invoice) => !invoice.archivedAt);
 
   return (
     <div className="space-y-3">
@@ -137,7 +142,7 @@ const InvoicesPanel = () => {
 
         <Select
           value={status}
-          onChange={(event) => setStatus(event.target.value as InvoiceStatus | 'all')}
+          onChange={(event) => setStatus(event.target.value as InvoiceFilter)}
           aria-label="Filter by status"
           className="w-36 max-sm:[&_select]:h-10"
         >
@@ -156,7 +161,7 @@ const InvoicesPanel = () => {
         <div className="overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
           <div
             aria-hidden="true"
-            className={cx(ROW_GRID, 'hidden h-9 items-center border-b border-line bg-surface-sunken/60 px-4 text-meta font-medium text-fg-subtle md:grid')}
+            className={cx(ROW_GRID, 'hidden h-9 items-center border-b border-line bg-surface-sunken/60 px-4 text-meta font-medium text-fg-subtle md:grid', showDeleteActions && 'pr-16')}
           >
             <span>Number</span>
             <span>Client</span>
@@ -171,11 +176,11 @@ const InvoicesPanel = () => {
             <EmptyState
               compact
               icon={searching ? 'search' : 'receipt'}
-              title={searching ? 'Nothing matched' : 'No invoices yet'}
+              title={searching ? 'Nothing matched' : status === 'archived' ? 'No archived invoices' : 'No invoices yet'}
               body={
                 searching
                   ? 'Try a different number, client or amount.'
-                  : canManage
+                  : status === 'archived' ? undefined : canManage
                     ? 'Raise one for a client to get started.'
                     : 'Invoices raised in this workspace will appear here.'
               }
@@ -190,13 +195,14 @@ const InvoicesPanel = () => {
           {!loading && visible.length > 0 ? (
             <ul className="divide-y divide-line">
               {visible.map((invoice) => (
-                <li key={invoice.id}>
+                <li key={invoice.id} className="relative">
                   <button
                     type="button"
-                    onClick={() => setOpenId(invoice.id)}
+                    onClick={() => setOpen({ id: invoice.id })}
                     className={cx(
                       'focus-inset grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left transition-colors duration-100 hover:bg-surface-hover md:min-h-12 md:py-2',
                       ROW_GRID,
+                      showDeleteActions && 'pr-16',
                     )}
                   >
                     {/* Number and badges share a line on a phone; on a desktop they are two columns. */}
@@ -236,6 +242,11 @@ const InvoicesPanel = () => {
                       )}
                     </span>
                   </button>
+                  {showDeleteActions && !invoice.archivedAt ? (
+                    <IconButton icon="trash" label={`Delete ${invoice.invoiceNumber ?? 'draft invoice'}`}
+                      onClick={() => setOpen({ id: invoice.id, forDelete: true })}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-negative hover:bg-negative-soft" />
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -243,10 +254,11 @@ const InvoicesPanel = () => {
         </div>
       ) : null}
 
-      {openId ? (
+      {open ? (
         <InvoiceDetailDialog
-          invoiceId={openId}
-          onClose={() => setOpenId(null)}
+          invoiceId={open.id}
+          openForDelete={open.forDelete}
+          onClose={() => setOpen(null)}
           onChanged={load}
         />
       ) : null}
@@ -257,7 +269,7 @@ const InvoicesPanel = () => {
           onSaved={(invoice) => {
             setCreating(false);
             void load();
-            setOpenId(invoice.id);
+            setOpen({ id: invoice.id });
           }}
         />
       ) : null}

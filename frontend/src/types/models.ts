@@ -214,6 +214,7 @@ export interface Invoice {
   conversationId: string | null;
   invoiceNumber: string | null;
   status: InvoiceStatus;
+  archivedAt?: string | null;
   /** Derived server-side from the due date and the balance, never stored. */
   isOverdue: boolean;
   billTo: InvoiceBillTo;

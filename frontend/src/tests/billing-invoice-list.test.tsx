@@ -8,7 +8,7 @@
  * that were never loaded.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listInvoicePayments: vi.fn(),
   listPaymentLinks: vi.fn(),
   downloadInvoicePdf: vi.fn(),
+  deleteInvoice: vi.fn(),
 }));
 
 vi.mock('../api/billing', () => ({
@@ -26,6 +27,7 @@ vi.mock('../api/billing', () => ({
   listInvoicePayments: mocks.listInvoicePayments,
   listPaymentLinks: mocks.listPaymentLinks,
   downloadInvoicePdf: mocks.downloadInvoicePdf,
+  deleteInvoice: mocks.deleteInvoice,
   issueInvoice: vi.fn(),
   cancelInvoice: vi.fn(),
   recordInvoicePayment: vi.fn(),
@@ -112,6 +114,28 @@ beforeEach(() => {
   mocks.listInvoicePayments.mockResolvedValue({ data: [] });
   mocks.listPaymentLinks.mockResolvedValue({ data: [] });
   asUser(['invoices.read', 'invoices.manage']);
+});
+
+it('removes an issued invoice from All and shows it in Archived', async () => {
+  const active = row();
+  const archivedAt = '2026-12-09T12:00:00.000Z';
+  mocks.listInvoices.mockResolvedValueOnce({ data: [active] });
+  mocks.getInvoice.mockResolvedValue({ data: detail() });
+  mocks.deleteInvoice.mockResolvedValue(undefined);
+  render(<InvoicesPanel />);
+
+  const remove = await screen.findByRole('button', { name: 'Delete VIS-2026-0001' });
+  fireEvent.click(remove);
+  const confirmation = within(await screen.findByRole('dialog', { name: 'Delete this invoice?' }));
+  fireEvent.click(confirmation.getByRole('button', { name: 'Delete invoice' }));
+  await waitFor(() => expect(screen.queryByText('VIS-2026-0001')).not.toBeInTheDocument());
+  expect(mocks.deleteInvoice).toHaveBeenCalledWith({ token: 't', invoiceId: 'inv1' });
+
+  mocks.listInvoices.mockResolvedValueOnce({ data: [{ ...active, archivedAt }] });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filter by status' }), { target: { value: 'archived' } });
+  expect(await screen.findByText('VIS-2026-0001')).toBeInTheDocument();
+  expect(mocks.listInvoices).toHaveBeenLastCalledWith(expect.objectContaining({ archived: true }));
+  expect(screen.queryByRole('button', { name: 'Delete VIS-2026-0001' })).not.toBeInTheDocument();
 });
 
 describe('what is owed', () => {
@@ -228,7 +252,7 @@ describe('from the list into one invoice', () => {
 
     render(<InvoicesPanel />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /VIS-2026-0001/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^VIS-2026-0001/ }));
 
     await waitFor(() => expect(mocks.getInvoice.mock.calls[0]![0]).toMatchObject({ invoiceId: 'inv1' }));
 
@@ -254,7 +278,7 @@ describe('from the list into one invoice', () => {
 
     render(<InvoicesPanel />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /Draft/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Draft/ }));
 
     await screen.findByText(/Draft invoice/);
     fireEvent.click(screen.getByRole('button', { name: 'View PDF' }));

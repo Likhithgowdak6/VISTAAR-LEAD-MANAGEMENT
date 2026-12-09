@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   cancelInvoice,
-  deleteDraftInvoice,
+  deleteInvoice,
   downloadInvoicePdf,
   getInvoice,
   issueInvoice,
@@ -38,6 +38,7 @@ interface Props {
   invoiceId: string;
   onClose: () => void;
   onChanged: () => void;
+  openForDelete?: boolean;
 }
 
 /**
@@ -52,7 +53,7 @@ interface Props {
  * What this screen does instead is SHOW where the automated chase has got to, so somebody can
  * see that it is running without being able to push it.
  */
-const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
+const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged, openForDelete = false }: Props) => {
   useMobileBackLayer({ active: true, onBack: onClose });
   const { authedRequest, permissions } = useAuth();
 
@@ -64,9 +65,14 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(openForDelete);
   const modalRef = useBillingModalFocus(onClose, busy);
   const [notice, setNotice] = useState<string | null>(null);
+  const canDeleteDraft = invoice?.status === 'draft' && !invoice.invoiceNumber
+    && !invoice.issuedAt && invoice.amountPaidPaise === 0;
+  const canArchive = Boolean(invoice && !canDeleteDraft && !invoice.archivedAt);
+  const canDelete = canManage && (canDeleteDraft || canArchive);
+  const deleteLabel = canArchive ? 'Delete invoice' : 'Delete draft';
 
   const load = useCallback(async () => {
     try {
@@ -127,11 +133,11 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
     setBusy(true);
     setError(null);
     try {
-      await authedRequest((token) => deleteDraftInvoice({ token, invoiceId }));
+      await authedRequest((token) => deleteInvoice({ token, invoiceId }));
       onChanged();
       onClose();
     } catch (deleteError: unknown) {
-      setError(errorMessage(deleteError, 'Unable to delete this draft.'));
+      setError(errorMessage(deleteError, 'Unable to delete this invoice.'));
     } finally {
       setBusy(false);
     }
@@ -379,11 +385,10 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
                 </>
               ) : null}
 
-              {canManage && invoice.status === 'draft' && !invoice.invoiceNumber
-                && !invoice.issuedAt && invoice.amountPaidPaise === 0 ? (
+              {canDelete ? (
                 <Button variant="ghost" icon="trash" onClick={() => setConfirmDelete(true)} disabled={busy}
                   className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}>
-                  Delete draft
+                  {deleteLabel}
                 </Button>
               ) : null}
 
@@ -435,11 +440,13 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
           }}
         />
       ) : null}
-      {confirmDelete ? (
+      {confirmDelete && canDelete ? (
         <ConfirmDialog
-          title="Delete this draft?"
-          message="The draft will disappear from your invoices. You can create a new draft if needed."
-          confirmLabel="Delete draft"
+          title={canArchive ? 'Delete this invoice?' : 'Delete this draft?'}
+          message={canArchive
+            ? 'The invoice will move to Archived. Its balance, payment history and any active payment follow-ups will stay in place.'
+            : 'The draft will disappear from your invoices. You can create a new draft if needed.'}
+          confirmLabel={deleteLabel}
           tone="danger"
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => void handleDelete()}

@@ -58,6 +58,7 @@ export const listInvoices = ({
   contactId,
   status,
   recurringTemplateId,
+  archived,
   limit = 50,
   skip = 0,
 }: TokenParams & {
@@ -65,6 +66,7 @@ export const listInvoices = ({
   status?: InvoiceStatus | null;
   /** The billing history of one recurring schedule. */
   recurringTemplateId?: string | null;
+  archived?: boolean;
   limit?: number;
   skip?: number;
 }): Promise<ApiSuccessResponse<Invoice[]>> => {
@@ -73,6 +75,7 @@ export const listInvoices = ({
   if (contactId) query.set('contactId', contactId);
   if (status) query.set('status', status);
   if (recurringTemplateId) query.set('recurringTemplateId', recurringTemplateId);
+  if (archived !== undefined) query.set('archived', String(archived));
 
   return apiFetch(`/invoices?${query.toString()}`, { token });
 };
@@ -115,7 +118,7 @@ export const cancelInvoice = ({
 }: TokenParams & { invoiceId: string }): Promise<ApiSuccessResponse<Invoice>> =>
   apiFetch(`/invoices/${invoiceId}/cancel`, { method: 'POST', token });
 
-export const deleteDraftInvoice = ({
+export const deleteInvoice = ({
   token,
   invoiceId,
 }: TokenParams & { invoiceId: string }): Promise<void> =>

@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   getInvoice: vi.fn(),
   issueInvoice: vi.fn(),
   cancelInvoice: vi.fn(),
-  deleteDraftInvoice: vi.fn(),
+  deleteInvoice: vi.fn(),
   listInvoicePayments: vi.fn(),
   listPaymentLinks: vi.fn(),
 }));
@@ -30,7 +30,7 @@ vi.mock('../api/billing', () => ({
   getInvoice: mocks.getInvoice,
   issueInvoice: mocks.issueInvoice,
   cancelInvoice: mocks.cancelInvoice,
-  deleteDraftInvoice: mocks.deleteDraftInvoice,
+  deleteInvoice: mocks.deleteInvoice,
   listInvoicePayments: mocks.listInvoicePayments,
   listPaymentLinks: mocks.listPaymentLinks,
   downloadInvoicePdf: vi.fn(),
@@ -142,22 +142,36 @@ it('deletes an unissued draft only after confirmation and refreshes its list', a
   mocks.getInvoice.mockResolvedValue({
     data: invoice({ status: 'draft', invoiceNumber: null, issuedAt: null }),
   });
-  mocks.deleteDraftInvoice.mockResolvedValue(undefined);
+  mocks.deleteInvoice.mockResolvedValue(undefined);
   render(<InvoiceDetailDialog invoiceId="inv1" onClose={onClose} onChanged={onChanged} />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'Delete draft' }));
-  expect(mocks.deleteDraftInvoice).not.toHaveBeenCalled();
+  expect(mocks.deleteInvoice).not.toHaveBeenCalled();
   const dialog = within(screen.getByRole('dialog', { name: 'Delete this draft?' }));
   fireEvent.click(dialog.getByRole('button', { name: 'Delete draft' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  expect(mocks.deleteDraftInvoice).toHaveBeenCalledWith({ token: 't', invoiceId: 'inv1' });
+  expect(mocks.deleteInvoice).toHaveBeenCalledWith({ token: 't', invoiceId: 'inv1' });
   expect(onChanged).toHaveBeenCalledOnce();
 });
 
-it('keeps Delete unavailable for a numbered invoice', async () => {
-  open();
+it('keeps Delete unavailable for an archived invoice', async () => {
+  open({ archivedAt: '2026-12-09T12:00:00.000Z' });
   await screen.findByRole('button', { name: 'View PDF' });
   expect(screen.queryByRole('button', { name: 'Delete draft' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete invoice' })).not.toBeInTheDocument();
+});
+
+it.each(['issued', 'sent', 'paid', 'cancelled'])('opens the archive confirmation for a %s invoice', async (status) => {
+  const onClose = vi.fn();
+  mocks.getInvoice.mockResolvedValue({ data: invoice({ status }) });
+  mocks.deleteInvoice.mockResolvedValue(undefined);
+  render(<InvoiceDetailDialog invoiceId="inv1" onClose={onClose} onChanged={vi.fn()} openForDelete />);
+
+  const dialog = within(await screen.findByRole('dialog', { name: 'Delete this invoice?' }));
+  expect(dialog.getByText(/payment history.*will stay in place/)).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: 'Delete invoice' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(mocks.deleteInvoice).toHaveBeenCalledWith({ token: 't', invoiceId: 'inv1' });
 });
 
 describe('the figures', () => {

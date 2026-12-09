@@ -26,7 +26,13 @@ from app.invoice_validation import (
     UpdateInvoiceBody,
     VoidPaymentBody,
 )
-from app.invoices_repository import count_invoices, find_invoice_by_id, find_invoices, soft_delete_invoice
+from app.invoices_repository import (
+    archive_invoice,
+    count_invoices,
+    find_invoice_by_id,
+    find_invoices,
+    soft_delete_invoice,
+)
 from app.invoices_service import (
     cancel_invoice,
     create_invoice,
@@ -54,6 +60,7 @@ async def list_invoices(
     contactId: str | None = Query(default=None),
     status: str | None = Query(default=None),
     recurringTemplateId: str | None = Query(default=None),
+    archived: bool | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     skip: int = Query(default=0, ge=0),
     auth: AuthContext = Depends(_require_read),
@@ -65,12 +72,15 @@ async def list_invoices(
         limit=limit,
         skip=skip,
     )
+    if archived is None and query.recurringTemplateId is None:
+        archived = False
 
     invoices = await find_invoices(
         organization_id=auth.organization_id,
         contact_id=query.contactId,
         status=query.status,
         recurring_template_id=query.recurringTemplateId,
+        archived=archived,
         limit=query.limit,
         skip=query.skip,
     )
@@ -80,6 +90,7 @@ async def list_invoices(
         contact_id=query.contactId,
         status=query.status,
         recurring_template_id=query.recurringTemplateId,
+        archived=archived,
     )
 
     return {
@@ -131,11 +142,17 @@ async def delete_invoice(invoiceId: str, auth: AuthContext = Depends(_require_ma
     if await soft_delete_invoice(invoice_id=invoiceId, organization_id=auth.organization_id):
         return Response(status_code=204)
 
+    if await archive_invoice(invoice_id=invoiceId, organization_id=auth.organization_id):
+        return Response(status_code=204)
+
     invoice = await find_invoice_by_id(invoice_id=invoiceId, organization_id=auth.organization_id)
     if not invoice:
         raise error(404, "INVOICE_NOT_FOUND", "Invoice not found.")
 
-    raise error(409, "INVOICE_NOT_DELETABLE", "Only an unissued draft with no payments can be deleted.")
+    if invoice.get("archivedAt"):
+        return Response(status_code=204)
+
+    raise error(409, "INVOICE_NOT_DELETABLE", "The invoice changed. Refresh and try again.")
 
 
 @router.post("/{invoiceId}/issue", dependencies=[Depends(require_feature("billing"))])
