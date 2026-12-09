@@ -13,7 +13,7 @@
  * to the owner approval flow with its own gate.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   getInvoice: vi.fn(),
   issueInvoice: vi.fn(),
   cancelInvoice: vi.fn(),
+  deleteDraftInvoice: vi.fn(),
   listInvoicePayments: vi.fn(),
   listPaymentLinks: vi.fn(),
 }));
@@ -29,6 +30,7 @@ vi.mock('../api/billing', () => ({
   getInvoice: mocks.getInvoice,
   issueInvoice: mocks.issueInvoice,
   cancelInvoice: mocks.cancelInvoice,
+  deleteDraftInvoice: mocks.deleteDraftInvoice,
   listInvoicePayments: mocks.listInvoicePayments,
   listPaymentLinks: mocks.listPaymentLinks,
   downloadInvoicePdf: vi.fn(),
@@ -132,6 +134,30 @@ beforeEach(() => {
   mocks.listInvoicePayments.mockResolvedValue({ data: [] });
   mocks.listPaymentLinks.mockResolvedValue({ data: [] });
   asUser(['invoices.read', 'invoices.manage', 'payments.record']);
+});
+
+it('deletes an unissued draft only after confirmation and refreshes its list', async () => {
+  const onClose = vi.fn();
+  const onChanged = vi.fn();
+  mocks.getInvoice.mockResolvedValue({
+    data: invoice({ status: 'draft', invoiceNumber: null, issuedAt: null }),
+  });
+  mocks.deleteDraftInvoice.mockResolvedValue(undefined);
+  render(<InvoiceDetailDialog invoiceId="inv1" onClose={onClose} onChanged={onChanged} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete draft' }));
+  expect(mocks.deleteDraftInvoice).not.toHaveBeenCalled();
+  const dialog = within(screen.getByRole('dialog', { name: 'Delete this draft?' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Delete draft' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(mocks.deleteDraftInvoice).toHaveBeenCalledWith({ token: 't', invoiceId: 'inv1' });
+  expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it('keeps Delete unavailable for a numbered invoice', async () => {
+  open();
+  await screen.findByRole('button', { name: 'View PDF' });
+  expect(screen.queryByRole('button', { name: 'Delete draft' })).not.toBeInTheDocument();
 });
 
 describe('the figures', () => {

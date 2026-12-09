@@ -259,8 +259,34 @@ async def find_follow_up_task_by_id(
     *, task_id: Any, organization_id: Any
 ) -> dict[str, Any] | None:
     return await db.get_database()[COLLECTION].find_one(
-        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id)}
+        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id), "deletedAt": None}
     )
+
+
+async def soft_delete_task(*, task: dict[str, Any], organization_id: Any) -> bool:
+    now = _now()
+    status = task["status"]
+    changes: dict[str, Any] = {"deletedAt": now, "updatedAt": now}
+    if status == FOLLOWUP_STATUSES["PENDING"]:
+        changes.update(status=FOLLOWUP_STATUSES["CANCELLED"], cancelledAt=now)
+
+    # Sync still reads the row. The terminal status tells phones to clear the alarm.
+    match: dict[str, Any] = {
+        "_id": task["_id"],
+        "organizationId": _to_object_id(organization_id),
+        "status": status,
+        "deletedAt": None,
+    }
+    if status == FOLLOWUP_STATUSES["PENDING"]:
+        match["$or"] = [
+            {"deliveryClaimedAt": None},
+            {"deliveryClaimedAt": {"$lte": now - timedelta(seconds=DEFAULT_LEASE_SECONDS)}},
+        ]
+    result = await db.get_database()[COLLECTION].update_one(
+        match,
+        {"$set": changes, "$inc": {"version": 1}},
+    )
+    return result.modified_count == 1
 
 
 async def find_follow_up_task_by_idempotency_key(
@@ -289,6 +315,7 @@ async def find_follow_up_tasks_by_conversation(
     query: dict[str, Any] = {
         "organizationId": _to_object_id(organization_id),
         "conversationId": _to_object_id(conversation_id),
+        "deletedAt": None,
     }
 
     if status:
@@ -383,7 +410,7 @@ async def update_task_status(
         update["lastNotificationAt"] = last_notification_at
 
     return await db.get_database()[COLLECTION].find_one_and_update(
-        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id)},
+        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id), "deletedAt": None},
         {"$set": update},
         return_document=True,
         session=session,
@@ -617,7 +644,7 @@ async def reschedule_reminder(
         changes["timezone"] = timezone_name
 
     return await db.get_database()[COLLECTION].find_one_and_update(
-        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id)},
+        {"_id": _to_object_id(task_id), "organizationId": _to_object_id(organization_id), "deletedAt": None},
         {"$set": changes, "$inc": {"version": 1}},
         return_document=True,
     )
@@ -788,7 +815,7 @@ def build_organization_tasks_pipeline(
         else {"$or": [{"assignedTo": actor}, {"conversationId": {"$ne": None}}]}
     )
 
-    base_match: dict[str, Any] = {"organizationId": organization, **scope_filter}
+    base_match: dict[str, Any] = {"organizationId": organization, "deletedAt": None, **scope_filter}
 
     # A due-date window narrows the WHOLE set, counts included: it is the caller saying "I only
     # care about this period", so a count reaching outside it would answer a different question.

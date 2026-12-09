@@ -326,18 +326,25 @@ async def soft_delete_invoice(
     organization_id: Any,
     db_override: Any = None,
 ) -> dict[str, Any] | None:
-    """
-    Hides an invoice without destroying it.
+    """Hides an unissued draft and preserves the record for audit and recurring idempotency."""
+    database = db_override if db_override is not None else db.get_database()
+    object_id = _to_object_id(invoice_id)
+    if object_id is None:
+        return None
 
-    Soft, always. An invoice is a record of what a client was told they owe, and a hard delete
-    takes the evidence with it. Cancelling is the user-facing act; this is for a draft raised by
-    mistake.
-    """
-    return await update_invoice(
-        invoice_id=invoice_id,
-        organization_id=organization_id,
-        changes={"deletedAt": db.utc_now()},
-        db_override=db_override,
+    now = db.utc_now()
+    return await database[INVOICES].find_one_and_update(
+        {
+            "_id": object_id,
+            "organizationId": _to_object_id(organization_id),
+            **NOT_DELETED,
+            "status": "draft",
+            "invoiceNumber": None,
+            "issuedAt": None,
+            "amountPaidPaise": {"$in": [0, None]},
+        },
+        {"$set": {"deletedAt": now, "updatedAt": now}},
+        return_document=True,
     )
 
 

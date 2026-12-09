@@ -115,6 +115,12 @@ export const cancelInvoice = ({
 }: TokenParams & { invoiceId: string }): Promise<ApiSuccessResponse<Invoice>> =>
   apiFetch(`/invoices/${invoiceId}/cancel`, { method: 'POST', token });
 
+export const deleteDraftInvoice = ({
+  token,
+  invoiceId,
+}: TokenParams & { invoiceId: string }): Promise<void> =>
+  apiFetch(`/invoices/${invoiceId}`, { method: 'DELETE', token });
+
 /** The rendered PDF, through a permission-checked route rather than the media route. */
 export const downloadInvoicePdf = ({
   token,

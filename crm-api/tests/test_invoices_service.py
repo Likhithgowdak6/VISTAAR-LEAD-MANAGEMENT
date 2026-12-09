@@ -23,7 +23,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 from mongomock_motor import AsyncMongoMockClient
 
-from app.invoices_repository import ensure_invoice_indexes, find_invoice_by_id
+from app.invoices_repository import ensure_invoice_indexes, find_invoice_by_id, soft_delete_invoice
 from app.invoices_service import (
     balance_paise,
     cancel_invoice,
@@ -85,6 +85,28 @@ async def _create(mock_db, **overrides):
     return await create_invoice(
         organization_id=ORG, actor_id=ACTOR, payload=_payload(**overrides), db_override=mock_db
     )
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_preserves_history_and_respects_the_organization(mock_db):
+    draft = await _create(mock_db)
+    params = {"invoice_id": draft["_id"], "db_override": mock_db}
+    assert await soft_delete_invoice(organization_id=OTHER_ORG, **params) is None
+    deleted = await soft_delete_invoice(organization_id=ORG, **params)
+    assert deleted["deletedAt"] is not None
+    assert await find_invoice_by_id(organization_id=ORG, **params) is None
+    assert await mock_db["invoices"].count_documents({"_id": draft["_id"]}) == 1
+
+
+@pytest.mark.asyncio
+async def test_issued_and_cancelled_invoices_keep_their_numbers_when_delete_is_attempted(mock_db):
+    invoice = await _create(mock_db, issue=True)
+    params = {"organization_id": ORG, "invoice_id": invoice["_id"], "db_override": mock_db}
+    assert await soft_delete_invoice(**params) is None
+    await cancel_invoice(**params)
+    assert await soft_delete_invoice(**params) is None
+    stored = await find_invoice_by_id(**params)
+    assert stored["invoiceNumber"] == invoice["invoiceNumber"]
 
 
 class TestCompute:

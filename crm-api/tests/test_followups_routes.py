@@ -47,6 +47,37 @@ CONVERSATION = ObjectId()
 SOON = datetime.now(timezone.utc) + timedelta(hours=4)
 
 
+@pytest.mark.asyncio
+async def test_delete_task_hides_it_and_preserves_device_cancellation(client, database):
+    await seed(database)
+    task = await seed_task(database)
+    url = f"/api/v1/follow-ups/{task['_id']}"
+    assert client.delete(url, headers=headers()).status_code == 204
+    assert client.delete(url, headers=headers()).status_code == 404
+    assert await followup_tasks.find_follow_up_tasks_by_conversation(
+        organization_id=ORG, conversation_id=CONVERSATION
+    ) == []
+    result = client.post("/api/v1/follow-ups/sync", headers=headers(), json={})
+    reminder = result.json()["data"]["reminders"][0]
+    assert reminder["id"] == str(task["_id"])
+    assert reminder["status"] == FOLLOWUP_STATUSES["CANCELLED"]
+    assert reminder["schedulable"] is False
+
+
+@pytest.mark.asyncio
+async def test_delete_task_cannot_remove_a_colleagues_private_reminder(client, database):
+    await seed(database)
+    task = await seed_task(database, assignedTo=COLLEAGUE, conversationId=None, whatsappAccountId=None)
+    assert client.delete(f"/api/v1/follow-ups/{task['_id']}", headers=headers()).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_task_refuses_to_interrupt_an_active_delivery(client, database):
+    await seed(database)
+    task = await seed_task(database, deliveryClaimedAt=db.utc_now())
+    assert client.delete(f"/api/v1/follow-ups/{task['_id']}", headers=headers()).status_code == 409
+
+
 def build_app() -> FastAPI:
     application = FastAPI()
     application.add_middleware(RequestContextMiddleware)

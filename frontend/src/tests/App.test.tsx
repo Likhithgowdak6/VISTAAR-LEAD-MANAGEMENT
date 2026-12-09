@@ -1,11 +1,12 @@
 import { Capacitor } from '@capacitor/core';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../App';
 import * as endpointsApi from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { landingStore } from '../landing/store';
+import { resetMobileBackStack } from '../lib/mobile-back-stack';
 
 // Tests may use `any` for Vitest mocks of untyped endpoint modules.
 const endpoints = endpointsApi as any;
@@ -45,6 +46,63 @@ afterEach(() => {
 });
 
 describe('App', () => {
+  describe('mobile workspace navigation', () => {
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(max-width: 1023.98px)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      visit('/leads');
+      signedIn();
+    });
+
+    afterEach(() => {
+      resetMobileBackStack();
+      vi.unstubAllGlobals();
+    });
+
+    it.each(['Inbox', 'Analytics'])('stays on Leads after leaving %s', async (section) => {
+      render(<App />);
+      const tabs = within(await screen.findByRole('navigation', { name: 'Primary' }));
+      fireEvent.click(tabs.getByRole('button', { name: section }));
+      await waitFor(() => expect(window.history.state?.__vistaarBackDepth).toBe(1));
+
+      const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+      fireEvent.click(tabs.getByRole('button', { name: 'Leads' }));
+      await act(async () => { await popped; });
+
+      expect(window.location.pathname).toBe('/leads');
+      expect(tabs.getByRole('button', { name: 'Leads' })).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('opens a section from More and returns to Leads with Back', async () => {
+      render(<App />);
+      const tabs = within(await screen.findByRole('navigation', { name: 'Primary' }));
+      fireEvent.click(tabs.getByRole('button', { name: 'Inbox' }));
+      fireEvent.click(tabs.getByRole('button', { name: 'More' }));
+      const menu = within(screen.getByRole('dialog', { name: 'Sections' }));
+      await waitFor(() => expect(window.history.state?.__vistaarBackDepth).toBe(2));
+
+      const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+      fireEvent.click(menu.getByRole('button', { name: 'Analytics' }));
+      await act(async () => { await popped; });
+
+      expect(screen.queryByRole('dialog', { name: 'Sections' })).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe('/analytics');
+      expect(tabs.getByRole('button', { name: 'Analytics' })).toHaveAttribute('aria-current', 'true');
+
+      await act(async () => {
+        const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+        window.history.back();
+        await back;
+      });
+      expect(window.location.pathname).toBe('/leads');
+      expect(tabs.getByRole('button', { name: 'Leads' })).toHaveAttribute('aria-current', 'true');
+    });
+  });
+
   it('renders the sign-in screen at /login when no session can be restored', async () => {
     visit('/login');
     endpoints.refresh.mockRejectedValue(new ApiError({ status: 401, code: 'NO_SESSION' } as any));

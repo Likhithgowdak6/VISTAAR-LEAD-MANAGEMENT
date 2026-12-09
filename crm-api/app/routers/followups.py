@@ -40,7 +40,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app import db
@@ -69,6 +69,7 @@ from app.followup_tasks import (
     reschedule_reminder,
     serialize_follow_up_task,
     serialize_task_list_item,
+    soft_delete_task,
     update_task_status,
 )
 from app.next_follow_up import sync_quietly
@@ -484,6 +485,8 @@ async def _transition_task(
             status=status,
             session=session,
         )
+        if not updated:
+            raise _not_found()
 
         # Only for a task that belongs to a conversation. An activity entry IS a line on a
         # lead's timeline, and a personal reminder has no lead and no timeline to write it to —
@@ -541,6 +544,33 @@ async def cancel_follow_up(
     )
 
 
+@router.delete("/{taskId}", status_code=204)
+async def delete_follow_up(
+    taskId: str = Path(pattern=OBJECT_ID_REGEX),
+    auth: AuthContext = Depends(_require_manage),
+):
+    task = await find_follow_up_task_by_id(
+        task_id=ObjectId(taskId), organization_id=auth.organization_id
+    )
+    if not task:
+        raise _not_found()
+
+    conversation_id = task.get("conversationId")
+    if conversation_id:
+        await _gate(str(conversation_id), auth)
+    elif str(task.get("assignedTo")) != str(auth.user_id):
+        raise _not_found()
+
+    if not await soft_delete_task(task=task, organization_id=auth.organization_id):
+        raise HTTPException(409, detail={"error": {
+            "code": "TASK_DELETE_CONFLICT",
+            "message": "This task changed or its reminder is being delivered. Refresh and try again.",
+        }})
+
+    await sync_quietly(organization_id=auth.organization_id, conversation_id=conversation_id)
+    return Response(status_code=204)
+
+
 @router.patch("/{taskId}/reschedule")
 async def reschedule_follow_up(
     payload: RescheduleFollowUp,
@@ -571,6 +601,8 @@ async def reschedule_follow_up(
         due_at=payload.dueAt,
         timezone_name=payload.timezone,
     )
+    if not updated:
+        raise _not_found()
 
     # Moving a reminder can promote or demote it relative to the conversation's others.
     await sync_quietly(

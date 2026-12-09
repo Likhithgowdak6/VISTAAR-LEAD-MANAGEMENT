@@ -15,6 +15,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -169,6 +170,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "$or": [
               {
                 "assignedTo": "650000000000000000000002"
@@ -333,6 +335,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -498,6 +501,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -663,6 +667,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "$or": [
               {
                 "assignedTo": "650000000000000000000002"
@@ -836,6 +841,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002",
             "dueAt": {
               "$gte": "2026-06-01T00:00:00.000Z",
@@ -994,6 +1000,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002",
             "dueAt": {
               "$gte": "2026-06-01T00:00:00.000Z"
@@ -1151,6 +1158,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002",
             "dueAt": {
               "$lte": "2026-06-30T00:00:00.000Z"
@@ -1309,6 +1317,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -1488,6 +1497,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -1667,6 +1677,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -1823,6 +1834,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "assignedTo": "650000000000000000000002"
           }
         },
@@ -1981,6 +1993,7 @@
         {
           "$match": {
             "organizationId": "650000000000000000000001",
+            "deletedAt": null,
             "$or": [
               {
                 "assignedTo": "650000000000000000000002"

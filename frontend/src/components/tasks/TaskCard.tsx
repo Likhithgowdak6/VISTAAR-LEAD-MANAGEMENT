@@ -35,6 +35,7 @@ type Props = {
    */
   onReschedule: (task: TaskListItem) => void;
   onCancel: (task: TaskListItem) => void;
+  onDelete: (task: TaskListItem) => void;
 };
 
 /** The tappable middle of a card, or just its text when there is nothing to open. */
@@ -55,7 +56,7 @@ const Body = ({
     <div className="min-w-0 flex-1 py-1.5">{children}</div>
   );
 
-const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel }: Props) => {
+const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel, onDelete }: Props) => {
   const late = isTaskOverdue(task, now);
   const pending = task.status === 'pending';
   const title = task.title?.trim() || task.note?.trim() || `${task.type} task`;
@@ -203,6 +204,18 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel 
           </Button>
         </div>
       ) : null}
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="trash"
+        disabled={busy}
+        onClick={() => onDelete(task)}
+        aria-label={`Delete ${title}`}
+        title="Delete task"
+        className="shrink-0 hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
+      >
+        <span className="hidden lg:inline">Delete</span>
+      </Button>
     </li>
   );
 };

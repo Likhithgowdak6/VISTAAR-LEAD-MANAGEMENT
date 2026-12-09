@@ -83,6 +83,23 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('confirms deletion and refreshes the tasks list', async () => {
+  signedIn(FULL);
+  endpoints.listOrganizationTasks.mockResolvedValue(respond([task({ status: 'completed' })]));
+  endpoints.deleteFollowUp.mockResolvedValue(undefined);
+  const onTaskDeleted = vi.fn();
+  renderAuthed(<TasksPage onOpenTask={vi.fn()} onTaskDeleted={onTaskDeleted} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Call vaishu' }));
+  expect(endpoints.deleteFollowUp).not.toHaveBeenCalled();
+  endpoints.listOrganizationTasks.mockResolvedValue(respond([], { counts: counts({ total: 0 }) }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete this task?' }))
+    .getByRole('button', { name: 'Delete task' }));
+  await waitFor(() => expect(screen.queryByTestId('task-card')).not.toBeInTheDocument());
+  expect(endpoints.deleteFollowUp).toHaveBeenCalledWith({ token: expect.any(String), taskId: TASK_ID });
+  expect(onTaskDeleted).toHaveBeenCalledOnce();
+});
+
 describe('permissions', () => {
   it('OFFERS NO TEAM TAB without conversations.read_all', async () => {
     signedIn(OWN_ONLY);

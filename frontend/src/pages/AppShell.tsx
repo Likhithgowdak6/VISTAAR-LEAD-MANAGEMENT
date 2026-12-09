@@ -107,6 +107,7 @@ const SectionScreen = ({
 const AppShell = () => {
   const { user, organization, logout, permissions, authedRequest, isAuthenticated } =
     useAuth() as AuthValue;
+  const isMobileViewport = useIsMobileViewport();
   // Facebook's callback redirects the browser to `/`, which reloads the whole app at the inbox.
   // Landing there after signing in would strand the person two clicks from what they were doing,
   // so the return trip opens on Lead sources, where the wizard is waiting.
@@ -157,13 +158,9 @@ const AppShell = () => {
   });
 
   /**
-   * THE ADDRESS FOLLOWS THE SCREEN, so a reload stays put and Back steps between screens.
-   *
-   * Only the path is owned here. The first sync REPLACES the entry and keeps the query, because
-   * a notification link, the Meta return and the Google Calendar return all arrive as query
-   * parameters that their own readers clear once handled. Later changes PUSH a clean path. Paths
-   * outside the workspace (/login, /pricing, /admin) are never written: viewForPath only knows
-   * workspace destinations.
+   * Keep the current screen in the URL for reloads. The first sync preserves query parameters
+   * until their deep-link readers handle them. On mobile, the back layers own history entries.
+   * Adding route entries there would make dismissing a layer undo the navigation that closed it.
    */
   const syncedPath = useRef<string | null>(null);
   useEffect(() => {
@@ -175,23 +172,33 @@ const AppShell = () => {
     }
     if (syncedPath.current === null) {
       window.history.replaceState(window.history.state, '', path + window.location.search + window.location.hash);
+    } else if (isMobileViewport) {
+      window.history.replaceState(window.history.state, '', path);
     } else {
       window.history.pushState(null, '', path);
     }
     syncedPath.current = path;
-  }, [view]);
+  }, [view, isMobileViewport]);
 
   useEffect(() => {
     const onPop = () => {
       const next = viewForPath(window.location.pathname);
-      if (next) {
-        syncedPath.current = window.location.pathname;
-        setView(next);
+      if (!next) return;
+      if (isMobileViewport) {
+        // Closing a layer can reveal an entry with an older route. Restore the current address
+        // without adding an entry. A hardware Back can still update the view via its layer.
+        const path = syncedPath.current;
+        if (path && window.location.pathname !== path) {
+          window.history.replaceState(window.history.state, '', path);
+        }
+        return;
       }
+      syncedPath.current = window.location.pathname;
+      setView(next);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [isMobileViewport]);
 
   /**
    * The lead whose profile is open, if any. Separate from `selectedId`, which is the open
@@ -237,7 +244,6 @@ const AppShell = () => {
   // Decides which chrome renders - the desktop masthead, or the phone's app bar plus bottom
   // navigation. Reports desktop wherever `matchMedia` is unavailable, so the server, a
   // snapshot and every existing test keep the layout they already had.
-  const isMobileViewport = useIsMobileViewport();
   /**
    * Which section a thread was opened FROM, when it was not the inbox.
    *
@@ -684,7 +690,7 @@ const AppShell = () => {
         </SectionScreen>
       ) : view === 'tasks' && canManageTasks ? (
         <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Tasks" isTab>
-          <TasksPage onOpenTask={openTaskTarget} />
+          <TasksPage onOpenTask={openTaskTarget} onTaskDeleted={syncAlarms} />
         </SectionScreen>
       ) : (view === 'team-and-accounts' || view === 'team' || view === 'accounts') &&
         (canReadUsers || canReadAccounts) ? (

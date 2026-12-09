@@ -682,6 +682,9 @@ export const cancelFollowUp = ({
 }: FollowUpIdParams): Promise<ApiSuccessResponse<FollowUpTask>> =>
   apiFetch(`/follow-ups/${taskId}/cancel`, { method: 'PATCH', token });
 
+export const deleteFollowUp = ({ token, taskId }: FollowUpIdParams): Promise<void> =>
+  apiFetch(`/follow-ups/${taskId}`, { method: 'DELETE', token });
+
 // --- Calls (native cellular, tracked against a lead) ---
 
 export interface StartCallParams extends ConversationIdParams {

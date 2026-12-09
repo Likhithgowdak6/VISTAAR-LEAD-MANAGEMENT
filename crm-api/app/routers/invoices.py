@@ -26,7 +26,7 @@ from app.invoice_validation import (
     UpdateInvoiceBody,
     VoidPaymentBody,
 )
-from app.invoices_repository import count_invoices, find_invoice_by_id, find_invoices
+from app.invoices_repository import count_invoices, find_invoice_by_id, find_invoices, soft_delete_invoice
 from app.invoices_service import (
     cancel_invoice,
     create_invoice,
@@ -124,6 +124,18 @@ async def update(
     )
 
     return {"data": serialize_invoice(invoice)}
+
+
+@router.delete("/{invoiceId}", status_code=204, dependencies=[Depends(require_feature("billing"))])
+async def delete_invoice(invoiceId: str, auth: AuthContext = Depends(_require_manage)):
+    if await soft_delete_invoice(invoice_id=invoiceId, organization_id=auth.organization_id):
+        return Response(status_code=204)
+
+    invoice = await find_invoice_by_id(invoice_id=invoiceId, organization_id=auth.organization_id)
+    if not invoice:
+        raise error(404, "INVOICE_NOT_FOUND", "Invoice not found.")
+
+    raise error(409, "INVOICE_NOT_DELETABLE", "Only an unissued draft with no payments can be deleted.")
 
 
 @router.post("/{invoiceId}/issue", dependencies=[Depends(require_feature("billing"))])

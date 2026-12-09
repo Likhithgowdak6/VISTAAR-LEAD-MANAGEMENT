@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   cancelInvoice,
+  deleteDraftInvoice,
   downloadInvoicePdf,
   getInvoice,
   issueInvoice,
@@ -63,6 +64,7 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const modalRef = useBillingModalFocus(onClose, busy);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -114,6 +116,22 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (pdfError: unknown) {
       setError(errorMessage(pdfError, 'Unable to produce the PDF.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (busy) return;
+    setConfirmDelete(false);
+    setBusy(true);
+    setError(null);
+    try {
+      await authedRequest((token) => deleteDraftInvoice({ token, invoiceId }));
+      onChanged();
+      onClose();
+    } catch (deleteError: unknown) {
+      setError(errorMessage(deleteError, 'Unable to delete this draft.'));
     } finally {
       setBusy(false);
     }
@@ -361,6 +379,14 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
                 </>
               ) : null}
 
+              {canManage && invoice.status === 'draft' && !invoice.invoiceNumber
+                && !invoice.issuedAt && invoice.amountPaidPaise === 0 ? (
+                <Button variant="ghost" icon="trash" onClick={() => setConfirmDelete(true)} disabled={busy}
+                  className={cx('text-negative hover:bg-negative-soft hover:text-negative', TOUCH)}>
+                  Delete draft
+                </Button>
+              ) : null}
+
               {canManage && invoice.status !== 'cancelled' && invoice.status !== 'paid' ? (
                 <Button
                   variant="ghost"
@@ -407,6 +433,16 @@ const InvoiceDetailDialog = ({ invoiceId, onClose, onChanged }: Props) => {
               'Invoice cancelled.',
             );
           }}
+        />
+      ) : null}
+      {confirmDelete ? (
+        <ConfirmDialog
+          title="Delete this draft?"
+          message="The draft will disappear from your invoices. You can create a new draft if needed."
+          confirmLabel="Delete draft"
+          tone="danger"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => void handleDelete()}
         />
       ) : null}
     </div>,

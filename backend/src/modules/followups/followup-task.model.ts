@@ -47,6 +47,7 @@ export interface FollowUpTaskDocument {
   queueJobId: string | null;
   completedAt: Date | null;
   cancelledAt: Date | null;
+  deletedAt?: Date | null;
   missedAt: Date | null;
   lastNotificationAt: Date | null;
   /**
@@ -163,6 +164,11 @@ const followUpTaskSchema = new mongoose.Schema<FollowUpTaskDocument>(
     },
 
     cancelledAt: {
+      type: Date,
+      default: null,
+    },
+
+    deletedAt: {
       type: Date,
       default: null,
     },

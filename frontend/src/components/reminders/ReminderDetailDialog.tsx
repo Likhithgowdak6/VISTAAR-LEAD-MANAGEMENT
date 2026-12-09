@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import {
   cancelFollowUp,
   completeFollowUp,
+  deleteFollowUp,
   getConversation,
   listConversationFollowUps,
   rescheduleFollowUp,
@@ -13,6 +14,7 @@ import { Button, Dialog, ErrorState, Pill, Skeleton, type Tone } from '../../crm
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 import RelativeTime from '../RelativeTime';
+import ConfirmDialog from '../ConfirmDialog';
 import {
   type AuthValue,
   type AuthedRequest,
@@ -91,6 +93,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   /**
    * The outcome sheet, opened from a CALL reminder.
    *
@@ -191,7 +194,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
    * reminder away from under it.
    */
   const dismiss = () => {
-    if (!rescheduling) {
+    if (!rescheduling && !confirmDelete) {
       onClose();
     }
   };
@@ -208,37 +211,35 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
         title="Reminder"
         width={480}
         footer={
-          task && pending ? (
-            <>
+          task ? (
+            <div className="flex w-full flex-wrap items-center justify-end gap-2">
               <Button
                 variant="ghost"
+                icon="trash"
                 disabled={busy}
-                onClick={handleCancel}
+                onClick={() => setConfirmDelete(true)}
                 className="mr-auto hover:bg-negative-soft hover:text-negative max-sm:h-10"
               >
-                Cancel
+                Delete
               </Button>
-              <Button
-                variant="secondary"
-                icon="clock"
-                disabled={busy}
-                onClick={() => setRescheduling(true)}
-                className="max-sm:h-10"
-              >
-                Reschedule
-              </Button>
-              <Button
-                variant="primary"
-                icon="check"
-                disabled={busy}
-                onClick={() =>
-                  void transition((token) => completeFollowUp({ token, taskId: reminderId }))
-                }
-                className="max-sm:h-10"
-              >
-                Complete
-              </Button>
-            </>
+              {pending ? (
+                <>
+                  <Button variant="ghost" disabled={busy} onClick={handleCancel}
+                    className="hover:bg-negative-soft hover:text-negative max-sm:h-10">
+                    Cancel
+                  </Button>
+                  <Button variant="secondary" icon="clock" disabled={busy}
+                    onClick={() => setRescheduling(true)} className="max-sm:h-10">
+                    Reschedule
+                  </Button>
+                  <Button variant="primary" icon="check" disabled={busy}
+                    onClick={() => void transition((token) => completeFollowUp({ token, taskId: reminderId }))}
+                    className="max-sm:h-10">
+                    Complete
+                  </Button>
+                </>
+              ) : null}
+            </div>
           ) : undefined
         }
       >
@@ -333,6 +334,20 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
           ) : null}
         </div>
       </Dialog>
+
+      {confirmDelete ? (
+        <ConfirmDialog
+          title="Delete this reminder?"
+          message="The reminder will disappear from the lead and the task list. A pending alarm will be cancelled."
+          confirmLabel="Delete reminder"
+          tone="danger"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            void transition((token) => deleteFollowUp({ token, taskId: reminderId }));
+          }}
+        />
+      ) : null}
 
       {/* The same dialog the lead panel opens, so rescheduling behaves identically wherever it
           is reached from - including its past-time validation. */}

@@ -3,10 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cancelFollowUp,
   completeFollowUp,
+  deleteFollowUp,
   listOrganizationTasks,
   rescheduleFollowUp,
 } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import ConfirmDialog from '../components/ConfirmDialog';
 import RescheduleReminderDialog from '../components/reminders/RescheduleReminderDialog';
 import CreateTaskDialog from '../components/tasks/CreateTaskDialog';
 import TaskCard from '../components/tasks/TaskCard';
@@ -67,9 +69,10 @@ type Props = {
    * conversation, so it passes null and the shell leaves the inbox where it is.
    */
   onOpenTask: (target: { conversationId: string | null; reminderId: string }) => void;
+  onTaskDeleted?: () => void;
 };
 
-const TasksPage = ({ onOpenTask }: Props) => {
+const TasksPage = ({ onOpenTask, onTaskDeleted }: Props) => {
   const { authedRequest, permissions } = useAuth() as AuthValue;
   const canManage = hasPermission(permissions, PERMISSIONS.CRM_TASKS_MANAGE);
   /**
@@ -96,6 +99,7 @@ const TasksPage = ({ onOpenTask }: Props) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [rescheduling, setRescheduling] = useState<TaskListItem | null>(null);
+  const [deleting, setDeleting] = useState<TaskListItem | null>(null);
   /** Bumped after a mutation, to refetch from the first page rather than patch rows in place. */
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -263,6 +267,7 @@ const TasksPage = ({ onOpenTask }: Props) => {
               onComplete={handleComplete}
               onReschedule={setRescheduling}
               onCancel={handleCancel}
+              onDelete={setDeleting}
             />
           ))}
         </ul>
@@ -433,6 +438,23 @@ const TasksPage = ({ onOpenTask }: Props) => {
 
       {/* The same dialog the lead panel and the reminder detail use, so rescheduling behaves
           identically wherever it is reached from - including its past-time validation. */}
+      {deleting ? (
+        <ConfirmDialog
+          title="Delete this task?"
+          message="The task will disappear from the list. Any pending reminder will be cancelled."
+          confirmLabel="Delete task"
+          tone="danger"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const { id } = deleting;
+            setDeleting(null);
+            void transition(deleting, async (token) => {
+              await deleteFollowUp({ token, taskId: id });
+              onTaskDeleted?.();
+            });
+          }}
+        />
+      ) : null}
       {rescheduling ? (
         <RescheduleReminderDialog
           title={rescheduling.title?.trim() || `${rescheduling.type} task`}

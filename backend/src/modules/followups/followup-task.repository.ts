@@ -89,6 +89,7 @@ export const findFollowUpTaskById = ({ taskId, organizationId }: FindFollowUpTas
   FollowUpTask.findOne({
     _id: taskId,
     organizationId,
+    deletedAt: null,
   }).exec();
 
 export interface FindFollowUpTaskByIdempotencyKeyParams {
@@ -125,6 +126,7 @@ export const findFollowUpTasksByConversation = ({
   const filter: QueryFilter<FollowUpTaskDocument> = {
     organizationId,
     conversationId,
+    deletedAt: null,
   };
 
   if (status) {
@@ -245,6 +247,7 @@ export const updateTaskStatus = ({
     {
       _id: taskId,
       organizationId,
+      deletedAt: null,
     },
     {
       $set: updateData,
@@ -498,7 +501,7 @@ export const rescheduleReminder = ({
   timezone = null,
 }: RescheduleReminderParams) =>
   FollowUpTask.findOneAndUpdate(
-    { _id: taskId, organizationId },
+    { _id: taskId, organizationId, deletedAt: null },
     {
       $set: {
         dueAt,
@@ -734,6 +737,7 @@ export const findOrganizationTasks = async ({
 
   const baseMatch: QueryFilter<FollowUpTaskDocument> = {
     organizationId: organization,
+    deletedAt: null,
     ...scopeFilter,
   };
 
