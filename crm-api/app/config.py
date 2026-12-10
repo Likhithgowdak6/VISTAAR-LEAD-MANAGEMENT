@@ -222,7 +222,7 @@ class Settings(BaseSettings):
     voicelink_api_token: str = ""
     voicelink_payment_did: str = ""
     voicelink_payment_media_url: str = ""
-    payment_recovery_openai_api_key: str = ""
+    payment_recovery_test_calls_enabled: bool = False
 
     # Google Calendar Two-Way Integration
     google_calendar_enabled: bool = False

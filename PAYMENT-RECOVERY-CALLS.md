@@ -1,24 +1,19 @@
 # Direct VoiceLink payment recovery calls
 
-VoiceLink dials the customer using an outbound WebSocket bot. The CRM API connects the call audio to OpenAI Realtime and records spoken opt-outs on the contact. OpenAI Realtime and VoiceLink each bill their own usage.
+VoiceLink routes the call to the Vistaar CRM API. The API recognizes English speech with Vosk and speaks with eSpeak NG. Vistaar uses the existing Anthropic API key to classify what the caller wants. Conversation is turn-based. Phone audio is processed on the server, and Vistaar does not store the call audio or transcripts. The authentication ticket is temporary and single use.
 
-Calls apply to the configured workspace and to approved, eligible invoices with an outstanding balance. The first attempt is eligible after six full days overdue. Further attempts are spaced by at least two hours per contact. The worker checks the ledger before submitting a call. The API checks again before opening a voice session because VoiceLink may have already queued the dial. If a payment arrives during that interval, the phone may still ring and the agent will stay silent.
+## One controlled call
 
-## Configure a controlled test
+1. In VoiceLink, route the DID on the outbound side to the Vistaar bot. Use G.711 A-law or µ-law at 8 kHz. Set the bot URL to `wss://<crm-host>/api/v1/payment-recovery-calls/media`. The existing Caddy API route forwards WebSocket upgrades.
+2. Set `VOICELINK_API_TOKEN`, `VOICELINK_PAYMENT_DID` and `VOICELINK_PAYMENT_MEDIA_URL` on the server. The API also receives the existing `ANTHROPIC_API_KEY`. Keep `PAYMENT_RECOVERY_CALLS_ENABLED=false` and set `PAYMENT_RECOVERY_TEST_CALLS_ENABLED=true` for the API test window.
+3. Build and recreate the API, then verify its readiness. Activate the VoiceLink bot and its WebSocket API after verifying the number and endpoint.
+4. Run `docker compose --env-file .env --env-file backend/.env exec crm-api python -m app.payment_call_test --to +91XXXXXXXXXX` once for a number you control. The command prints the queue ID and whether the media reached the CRM. Answer and wait for the greeting to finish before speaking. Check the VoiceLink call log before retrying.
+5. Set `PAYMENT_RECOVERY_TEST_CALLS_ENABLED=false` and recreate the API after the test.
 
-1. In VoiceLink, confirm the DID is approved for automated payment reminders. Use a WebSocket bot with an 8 kHz G.711 A-law or µ-law audio format. Set the bot URL to `wss://<crm-host>/api/v1/payment-recovery-calls/media`. The existing `/api/*` Caddy route forwards WebSocket upgrades to `crm-api`. For the live test, assign an available test DID to the bot's outbound route, turn on its WebSocket API, and set the bot to Active once the backend is deployed.
-2. Set the following server environment values. Use a test workspace that contains only your own test contact. Keep credentials in the server environment. The OpenAI project key needs access to the `gpt-realtime` model.
+The test uses a three-minute Redis ticket and does not query invoices or start a worker.
 
-   ```dotenv
-   PAYMENT_RECOVERY_CALLS_ENABLED=false
-   PAYMENT_RECOVERY_WORKSPACE_ID=<test_workspace_id>
-   VOICELINK_API_TOKEN=<server_token>
-   VOICELINK_PAYMENT_DID=<outbound_did_as_shown_in_voicelink>
-   VOICELINK_PAYMENT_MEDIA_URL=wss://<crm-host>/api/v1/payment-recovery-calls/media
-   PAYMENT_RECOVERY_OPENAI_API_KEY=<realtime_project_key>
-   ```
+## Invoice recovery pilot
 
-3. Build both `crm-api` and `crm-worker` and verify API readiness. In the test workspace, use an owner-approved, unpaid invoice for a completed booking with an Indian test number you control. Set the due date at least six days in the past. Set `PAYMENT_RECOVERY_CALLS_ENABLED=true` and recreate both services to load the settings.
-4. Answer the test call. Verify audio in both directions, then say “stop calling me.” The call should acknowledge the request and the worker should stop future calls to that contact. Verify VoiceLink’s call log for the actual dial outcome. A CRM submission reference means VoiceLink queued the request.
+Set `PAYMENT_RECOVERY_WORKSPACE_ID` to the controlled workspace and keep its eligible invoices limited to approved test contacts. Build and recreate both services after you set `PAYMENT_RECOVERY_CALLS_ENABLED=true` for the controlled pilot. The first attempt is eligible after six full days overdue, and further attempts are spaced by at least two hours per contact. The worker checks approval and balance before submission, and the API checks again before speaking. If the invoice is paid after VoiceLink queues the call, the phone may still ring without an announcement.
 
-To pause new calls, set `PAYMENT_RECOVERY_CALLS_ENABLED=false` and recreate both services. Check the VoiceLink outbound queue if calls were already submitted. Keep the pilot isolated from real customer invoices until the call and opt-out have passed on your number.
+Verify an actual opt-out from a test call and confirm the contact is excluded on subsequent sweeps before enabling recovery for real invoices. To pause new calls, set `PAYMENT_RECOVERY_CALLS_ENABLED=false`, recreate both services, and check the VoiceLink outbound queue.

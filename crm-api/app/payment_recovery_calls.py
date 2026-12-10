@@ -159,7 +159,7 @@ def create_payment_recovery_calls_runner():
     except ValueError:
         logger.warning("Payment recovery calls disabled because the VoiceLink media URL is invalid")
         return None
-    if not (settings.payment_recovery_openai_api_key and settings.voicelink_api_token
+    if not (settings.anthropic_api_key and settings.voicelink_api_token
             and settings.voicelink_payment_did and ObjectId.is_valid(settings.payment_recovery_workspace_id)
             and media_url.scheme == "wss" and media_url.hostname
             and media_url.path == "/api/v1/payment-recovery-calls/media"

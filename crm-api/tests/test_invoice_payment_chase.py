@@ -153,7 +153,7 @@ async def test_recovery_call_requires_active_approval(ctx, voice):
 
 def test_recovery_runner_requires_enablement_and_workspace(monkeypatch):
     config = SimpleNamespace(payment_recovery_calls_enabled=False, voicelink_api_token="test",
-                             payment_recovery_openai_api_key="",
+                             anthropic_api_key="",
                              voicelink_payment_did="number", payment_recovery_workspace_id="",
                              voicelink_payment_media_url="wss://test.example/api/v1/payment-recovery-calls/media")
     monkeypatch.setattr(payment_recovery_calls, "settings", config)
@@ -162,7 +162,7 @@ def test_recovery_runner_requires_enablement_and_workspace(monkeypatch):
     assert payment_recovery_calls.create_payment_recovery_calls_runner() is None
     config.payment_recovery_workspace_id = str(ObjectId())
     assert payment_recovery_calls.create_payment_recovery_calls_runner() is None
-    config.payment_recovery_openai_api_key = "test"
+    config.anthropic_api_key = "test"
     assert payment_recovery_calls.create_payment_recovery_calls_runner().name == "payment_recovery_calls"
 
 
@@ -193,7 +193,7 @@ async def test_voicelink_callbacks_only_use_current_eligible_attempt(ctx, voice,
     assert (await sweep())["requested"] == 1
     ticket = client.place_call.call_args.kwargs["media_ticket"]
     monkeypatch.setattr(payment_media.settings, "payment_recovery_calls_enabled", True)
-    monkeypatch.setattr(payment_media.settings, "payment_recovery_openai_api_key", "not-a-real-key")
+    monkeypatch.setattr(payment_media, "voice_ready", lambda: True)
     monkeypatch.setattr(payment_media.settings, "payment_recovery_workspace_id", str(org))
     monkeypatch.setattr(db, "utc_now", lambda: now[0])
     if change == "paid":
@@ -205,8 +205,7 @@ async def test_voicelink_callbacks_only_use_current_eligible_attempt(ctx, voice,
         assert await opt_out()
 
     mock_bridge = AsyncMock(side_effect=bridge)
-    monkeypatch.setattr(payment_media, "connect", lambda *_args, **_kw: AsyncMock())
-    monkeypatch.setattr(payment_media, "_bridge", mock_bridge)
+    monkeypatch.setattr(payment_media, "run_call", mock_bridge)
     phone = AsyncMock()
     start = {"event": "start", "start": {
         "stream_sid": "stream", "custom_parameters": {"vistaar_ticket": ticket},
@@ -227,47 +226,43 @@ async def test_voicelink_callbacks_only_use_current_eligible_attempt(ctx, voice,
 
 
 @pytest.mark.asyncio
-async def test_voice_bridge_relays_audio_and_persists_spoken_opt_out():
-    forwarded = asyncio.Event()
-    confirmed = asyncio.Event()
-    sent = []
+@pytest.mark.parametrize("utterance,use_claude", [("please stop calling me", False), ("take me off your list", True)])
+async def test_voice_opt_out_remains_operative(utterance, use_claude, monkeypatch):
+    from app import payment_call_voice
 
-    async def send_to_ai(raw):
-        event = json.loads(raw)
-        sent.append(event)
-        if event["type"] == "input_audio_buffer.append":
-            forwarded.set()
-        if event["type"] == "conversation.item.create":
-            confirmed.set()
-
-    async def from_ai():
-        await forwarded.wait()
-        yield json.dumps({"type": "response.output_audio.delta", "delta": "AQID"})
-        yield json.dumps({"type": "input_audio_buffer.speech_started"})
-        yield json.dumps({"type": "response.done", "response": {"status": "completed", "output": [
-            {"type": "function_call", "name": "stop_payment_calls", "call_id": "tool-call"},
-        ]}})
-
-    async def from_phone():
-        if not forwarded.is_set():
-            return {"event": "media", "media": {"payload": "BAUG"}}
-        await confirmed.wait()
-        return {"event": "stop"}
-
-    ai = AsyncMock()
-    ai.send.side_effect = send_to_ai
-    ai.recv.return_value = json.dumps({"type": "session.updated"})
-    ai.__aiter__.side_effect = from_ai
-    phone = AsyncMock()
-    phone.receive_json.side_effect = from_phone
+    monkeypatch.setattr(payment_call_voice, "speech_model", lambda: None)
+    play = AsyncMock(return_value=True)
+    claude = AsyncMock(return_value="stop")
+    monkeypatch.setattr(payment_call_voice, "play", play)
+    monkeypatch.setattr(payment_call_voice, "listen", AsyncMock(return_value=utterance))
+    monkeypatch.setattr(payment_call_voice, "claude_reply", claude)
     opt_out = AsyncMock(return_value=True)
-    async with asyncio.timeout(3):
-        await payment_media._bridge(phone, ai, stream_id="stream", audio_format="audio/pcma",
-                                    business="Demo", opt_out=opt_out)
+    await payment_call_voice.run_call(AsyncMock(), stream_id="stream", audio_format="audio/pcma",
+                                      business="Demo", opt_out=opt_out)
     opt_out.assert_awaited_once()
-    assert {"type": "input_audio_buffer.append", "audio": "BAUG"} in sent
-    phone.send_json.assert_any_await({"event": "media", "stream_sid": "stream", "media": {"payload": "AQID"}})
-    phone.send_json.assert_any_await({"event": "clear", "stream_sid": "stream"})
+    assert claude.await_count == int(use_claude)
+    assert "recorded your request" in play.await_args.kwargs["text"]
+
+
+@pytest.mark.asyncio
+async def test_voice_test_can_use_a_single_ticket_with_automatic_calls_disabled(monkeypatch):
+    monkeypatch.setattr(payment_media.settings, "payment_recovery_calls_enabled", False)
+    monkeypatch.setattr(payment_media.settings, "payment_recovery_test_calls_enabled", True)
+    monkeypatch.setattr(payment_media, "voice_ready", lambda: True)
+    monkeypatch.setattr(payment_media, "run_call", AsyncMock())
+    redis = AsyncMock()
+    redis.getdel.side_effect = [b"authorized", None]
+    monkeypatch.setattr(payment_media.cache, "get_client", lambda: redis)
+    phone = AsyncMock()
+    phone.receive_json.return_value = {"event": "start", "start": {
+        "stream_sid": "stream", "custom_parameters": {"vistaar_ticket": "test." + "a" * 43},
+        "media_format": {"encoding": "audio/alaw", "sample_rate": "8000"},
+    }}
+    await payment_media.payment_recovery_media(phone)
+    await payment_media.payment_recovery_media(phone)
+    payment_media.run_call.assert_awaited_once()
+    assert payment_media.run_call.await_args.kwargs["test"] is True
+    phone.close.assert_awaited_with(code=1008)
 
 
 @pytest.mark.asyncio
@@ -526,3 +521,30 @@ async def test_invoice_api_exposes_promise_and_sequence_status_without_leases(ct
     assert data["paymentFollowUp"]["state"] == "active"
     assert data["paymentFollowUp"]["remindersSent"] == 0
     assert "leaseToken" not in str(data) and "generation" not in str(data)
+
+@pytest.mark.asyncio
+async def test_cli_submits_only_one_test_call(monkeypatch):
+    from app import payment_call_test
+
+    config = SimpleNamespace(
+        payment_recovery_test_calls_enabled=True,
+        payment_recovery_calls_enabled=False,
+        voicelink_api_token="test",
+        voicelink_payment_did="919123456789",
+        voicelink_payment_media_url="wss://test.example/api/v1/payment-recovery-calls/media",
+    )
+    monkeypatch.setattr(payment_call_test, "settings", config)
+    monkeypatch.setattr(payment_call_test, "voice_ready", lambda: True)
+    redis = AsyncMock()
+    redis.get.return_value = b"media_connected"
+    monkeypatch.setattr(payment_call_test.cache, "get_client", lambda: redis)
+    client = SimpleNamespace(place_call=AsyncMock(return_value="321"))
+    monkeypatch.setattr(payment_call_test, "VoiceLinkClient", lambda **_: client)
+
+    await payment_call_test.run_test("+919123456789")
+    client.place_call.assert_awaited_once()
+    sent = client.place_call.await_args.kwargs
+    assert sent["to_number"] == "+919123456789"
+    claim, status = payment_call_test.test_ticket_keys(sent["media_ticket"])
+    redis.set.assert_awaited_once_with(claim, "authorized", ex=180, nx=True)
+    redis.get.assert_awaited_once_with(status)
