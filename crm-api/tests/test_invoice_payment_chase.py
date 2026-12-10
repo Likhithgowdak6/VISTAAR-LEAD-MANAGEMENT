@@ -548,3 +548,17 @@ async def test_cli_submits_only_one_test_call(monkeypatch):
     claim, status = payment_call_test.test_ticket_keys(sent["media_ticket"])
     redis.set.assert_awaited_once_with(claim, "authorized", ex=180, nx=True)
     redis.get.assert_awaited_once_with(status)
+
+
+@pytest.mark.asyncio
+async def test_voicelink_refusal_includes_the_providers_reason():
+    import httpx
+    from app.voicelink_client import VoiceLinkClient, VoiceLinkError
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(
+        402, json={"status": False, "message": "Insufficient wallet balance <b>"}))
+    client = VoiceLinkClient(token="test", did="919000000000", media_url="wss://test.example/media",
+                             transport=transport)
+    with pytest.raises(VoiceLinkError) as caught:
+        await client.place_call(to_number="+919123456789", media_ticket="ticket")
+    assert str(caught.value) == "VoiceLink returned HTTP 402. VoiceLink says: Insufficient wallet balance b"

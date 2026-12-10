@@ -10,6 +10,19 @@ def supports_number(number: str) -> bool:
     return re.fullmatch(r"\+91[1-9][0-9]{9}", number) is not None
 
 
+def _reason(response) -> str:
+    """VoiceLink's own explanation, e.g. a balance or DID problem. Never echoes request data."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    message = body.get("message") or body.get("error") if isinstance(body, dict) else None
+    if not isinstance(message, str):
+        return ""
+    message = re.sub(r"[^\w .,:;'()/%-]", "", message).strip()[:160]
+    return f" VoiceLink says: {message}" if message else ""
+
+
 class VoiceLinkError(RuntimeError):
     """Provider error with a message safe to log."""
 
@@ -38,7 +51,7 @@ class VoiceLinkClient:
                     },
                 )
             if not response.is_success:
-                raise VoiceLinkError(f"VoiceLink returned HTTP {response.status_code}.")
+                raise VoiceLinkError(f"VoiceLink returned HTTP {response.status_code}.{_reason(response)}")
             body = response.json()
         except (httpx.RequestError, ValueError):
             raise VoiceLinkError("VoiceLink submission could not be confirmed.") from None
