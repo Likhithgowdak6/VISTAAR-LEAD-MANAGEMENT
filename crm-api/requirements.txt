@@ -18,6 +18,7 @@ redis==5.2.1
 PyJWT==2.10.1
 
 httpx==0.28.1
+websockets==17.4
 
 # Decrypts the AES-256-GCM field envelopes the Node backend wrote. `hazmat`'s AESGCM is the
 # direct counterpart of node:crypto's createDecipheriv with authTagLength 16 - see

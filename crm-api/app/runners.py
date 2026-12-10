@@ -240,6 +240,7 @@ def create_all_runners() -> RunnerRegistry:
     from app.nurture_runner import create_nurture_runner
     from app.owner_call_escalation_runner import create_owner_call_escalation_runner
     from app.payment_followup_runner import create_payment_follow_up_runner
+    from app.payment_recovery_calls import create_payment_recovery_calls_runner
     from app.promise_follow_up import create_promise_follow_up_runner
     from app.realtime_outbox import create_realtime_outbox_runner
     from app.reminder_runner import create_reminder_runner
@@ -262,6 +263,9 @@ def create_all_runners() -> RunnerRegistry:
     registry.register(create_booking_countdown_runner())
     registry.register(create_auto_greet_runner())
     registry.register(create_payment_follow_up_runner())
+    payment_calls = create_payment_recovery_calls_runner()
+    if payment_calls is not None:
+        registry.register(payment_calls)
     registry.register(create_event_reminder_runner())
     registry.register(create_owner_call_escalation_runner())
     registry.register(create_google_calendar_runner())

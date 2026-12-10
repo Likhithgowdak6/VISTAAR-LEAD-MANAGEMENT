@@ -217,6 +217,12 @@ class Settings(BaseSettings):
     vapi_api_key: str = ""
     vapi_assistant_id: str = ""
     vapi_phone_number_id: str = ""
+    payment_recovery_calls_enabled: bool = False
+    payment_recovery_workspace_id: str = ""
+    voicelink_api_token: str = ""
+    voicelink_payment_did: str = ""
+    voicelink_payment_media_url: str = ""
+    payment_recovery_openai_api_key: str = ""
 
     # Google Calendar Two-Way Integration
     google_calendar_enabled: bool = False

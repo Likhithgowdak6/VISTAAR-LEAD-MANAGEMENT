@@ -1,7 +1,10 @@
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 import pytest_asyncio
 from bson import ObjectId
@@ -14,6 +17,9 @@ from app.payment_followup import PaymentFollowUpService
 from app.payments_repository import ensure_payment_indexes
 from app.main import app
 from app.config import settings
+from app import payment_recovery_calls
+from app.routers import payment_recovery_calls as payment_media
+from app.voicelink_client import VoiceLinkClient, VoiceLinkError
 
 @pytest_asyncio.fixture
 async def ctx(monkeypatch):
@@ -62,6 +68,217 @@ async def mark_sent(ctx):
     msg = await pending(ctx)
     await ctx[0].messages.update_one({"_id":msg["_id"]},{"$set":{"status":"sent","sentAt":ctx[5][0]}})
     await ctx[6].process(ctx[3],ctx[1])
+
+
+@pytest_asyncio.fixture
+async def voice(ctx, monkeypatch):
+    database, org, _, invoice, conversation, now, *_ = ctx
+    await approve(ctx)
+    await database.invoices.update_one({"_id": invoice}, {"$set": {"dueDate": now[0] - timedelta(days=6)}})
+    await database.contacts.insert_one({"_id": conversation["contactId"], "organizationId": org})
+    monkeypatch.setattr(payment_recovery_calls.encryption, "decrypt_string", lambda *_: "+91 91234-56789")
+    client = SimpleNamespace(place_call=AsyncMock(return_value="123"))
+
+    async def sweep():
+        return await payment_recovery_calls.sweep_payment_recovery_calls(
+            client=client, workspace_id=org, database=database, clock=lambda: now[0],
+        )
+
+    return client, sweep
+
+
+@pytest.mark.asyncio
+async def test_recovery_calls_begin_at_six_days_and_repeat_every_two_hours(ctx, voice):
+    client, sweep = voice
+    now = ctx[5]
+    now[0] -= timedelta(seconds=1)
+    assert (await sweep())["requested"] == 0
+    now[0] += timedelta(seconds=1)
+    assert sum(result["requested"] for result in await asyncio.gather(sweep(), sweep())) == 1
+    assert client.place_call.call_args.kwargs["to_number"] == "+919123456789"
+    assert client.place_call.call_args.kwargs["media_ticket"].startswith(f"{ctx[3]}.")
+    for _ in range(2):
+        now[0] += timedelta(hours=2, seconds=-1)
+        assert (await sweep())["requested"] == 0
+        now[0] += timedelta(seconds=1)
+        assert (await sweep())["requested"] == 1
+    assert client.place_call.await_count == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stop", ["paid", "opted_out", "billing_locked", "revoked", "promise", "paused", "handed_off"])
+async def test_recovery_calls_stop_before_the_next_attempt(ctx, voice, stop):
+    database, org, cid, invoice, _, now, *_ = ctx
+    client, sweep = voice
+    assert (await sweep())["requested"] == 1
+    now[0] += timedelta(hours=2)
+    if stop == "paid":
+        await database.payments.insert_one({"organizationId": org, "invoiceId": invoice, "amountPaise": 10000})
+    elif stop == "billing_locked":
+        await database.organizations.update_one({"_id": org}, {"$set": {"featureOverrides.billing": "lock"}})
+    elif stop == "paused":
+        await database.invoices.update_one({"_id": invoice}, {"$set": {"remindersPausedUntil": now[0] + timedelta(days=1)}})
+    elif stop == "handed_off":
+        await database.invoices.update_one({"_id": invoice}, {"$set": {"paymentChase.state": "handed_off"}})
+    else:
+        changes = {
+            "opted_out": {"optedOutAt": now[0]},
+            "revoked": {"paymentInvoiceApproval": None},
+            "promise": {"lastLeadCommitment": {"direction": "await_lead", "key": "test-promise",
+                       "quote": "I will pay tomorrow", "dueAt": now[0] + timedelta(days=1)}},
+        }
+        await database.conversations.update_one({"_id": cid}, {"$set": changes[stop]})
+    assert (await sweep())["requested"] == 0
+    client.place_call.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_recovery_call_cannot_be_replayed_before_two_hours(ctx, voice):
+    client, sweep = voice
+    client.place_call.side_effect = TimeoutError
+    assert (await sweep())["unconfirmed"] == 1
+    assert (await sweep())["unconfirmed"] == 0
+    client.place_call.assert_awaited_once()
+    ctx[5][0] += timedelta(hours=2)
+    assert (await sweep())["unconfirmed"] == 1
+
+
+@pytest.mark.asyncio
+async def test_recovery_call_requires_active_approval(ctx, voice):
+    client, sweep = voice
+    await ctx[0].invoices.update_one({"_id": ctx[3]}, {"$unset": {"paymentChase": ""}})
+    assert (await sweep())["requested"] == 0
+    client.place_call.assert_not_awaited()
+
+
+def test_recovery_runner_requires_enablement_and_workspace(monkeypatch):
+    config = SimpleNamespace(payment_recovery_calls_enabled=False, voicelink_api_token="test",
+                             payment_recovery_openai_api_key="",
+                             voicelink_payment_did="number", payment_recovery_workspace_id="",
+                             voicelink_payment_media_url="wss://test.example/api/v1/payment-recovery-calls/media")
+    monkeypatch.setattr(payment_recovery_calls, "settings", config)
+    assert payment_recovery_calls.create_payment_recovery_calls_runner() is None
+    config.payment_recovery_calls_enabled = True
+    assert payment_recovery_calls.create_payment_recovery_calls_runner() is None
+    config.payment_recovery_workspace_id = str(ObjectId())
+    assert payment_recovery_calls.create_payment_recovery_calls_runner() is None
+    config.payment_recovery_openai_api_key = "test"
+    assert payment_recovery_calls.create_payment_recovery_calls_runner().name == "payment_recovery_calls"
+
+
+@pytest.mark.asyncio
+async def test_recovery_call_dials_voicelink_directly():
+    def respond(request):
+        assert request.method == "POST"
+        assert str(request.url) == "https://app.voicelink.co.in/api/v1/add_lead"
+        assert request.headers["Authorization"] == "Bearer test"
+        data = json.loads(request.content)
+        assert data == {"did_number": "voice-link-number", "customer_number": "9123456789",
+                        "country_code": "91", "websocket_url": "wss://test.example/media",
+                        "custom_parameters": json.dumps({"vistaar_ticket": "synthetic"})}
+        return httpx.Response(201, json={"status": True, "data": {"outbound_queue_id": 321}})
+
+    client = VoiceLinkClient(token="test", did="voice-link-number", media_url="wss://test.example/media",
+                             transport=httpx.MockTransport(respond))
+    assert await client.place_call(to_number="+919123456789", media_ticket="synthetic") == "321"
+    with pytest.raises(VoiceLinkError):
+        await client.place_call(to_number="+12025550101", media_ticket="synthetic")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["none", "paid", "changed_number"])
+async def test_voicelink_callbacks_only_use_current_eligible_attempt(ctx, voice, monkeypatch, change):
+    database, org, _, invoice, _, now, *_ = ctx
+    client, sweep = voice
+    assert (await sweep())["requested"] == 1
+    ticket = client.place_call.call_args.kwargs["media_ticket"]
+    monkeypatch.setattr(payment_media.settings, "payment_recovery_calls_enabled", True)
+    monkeypatch.setattr(payment_media.settings, "payment_recovery_openai_api_key", "not-a-real-key")
+    monkeypatch.setattr(payment_media.settings, "payment_recovery_workspace_id", str(org))
+    monkeypatch.setattr(db, "utc_now", lambda: now[0])
+    if change == "paid":
+        await database.payments.insert_one({"organizationId": org, "invoiceId": invoice, "amountPaise": 10000})
+    elif change == "changed_number":
+        monkeypatch.setattr(payment_recovery_calls.encryption, "decrypt_string", lambda *_: "+919123456780")
+
+    async def bridge(*args, opt_out, **kwargs):
+        assert await opt_out()
+
+    mock_bridge = AsyncMock(side_effect=bridge)
+    monkeypatch.setattr(payment_media, "connect", lambda *_args, **_kw: AsyncMock())
+    monkeypatch.setattr(payment_media, "_bridge", mock_bridge)
+    phone = AsyncMock()
+    start = {"event": "start", "start": {
+        "stream_sid": "stream", "custom_parameters": {"vistaar_ticket": ticket},
+        "media_format": {"encoding": "audio/alaw", "sample_rate": "8000"},
+    }}
+    phone.receive_json.side_effect = [{"event": "connected"}, start, start]
+    await payment_media.payment_recovery_media(phone)
+    if change == "none":
+        mock_bridge.assert_awaited_once()
+        now[0] += timedelta(hours=2)
+        assert (await sweep())["requested"] == 0
+    else:
+        mock_bridge.assert_not_awaited()
+        phone.close.assert_awaited_with(code=1008)
+    await payment_media.payment_recovery_media(phone)
+    phone.close.assert_awaited_with(code=1008)
+    assert mock_bridge.await_count == int(change == "none")
+
+
+@pytest.mark.asyncio
+async def test_voice_bridge_relays_audio_and_persists_spoken_opt_out():
+    forwarded = asyncio.Event()
+    confirmed = asyncio.Event()
+    sent = []
+
+    async def send_to_ai(raw):
+        event = json.loads(raw)
+        sent.append(event)
+        if event["type"] == "input_audio_buffer.append":
+            forwarded.set()
+        if event["type"] == "conversation.item.create":
+            confirmed.set()
+
+    async def from_ai():
+        await forwarded.wait()
+        yield json.dumps({"type": "response.output_audio.delta", "delta": "AQID"})
+        yield json.dumps({"type": "input_audio_buffer.speech_started"})
+        yield json.dumps({"type": "response.done", "response": {"status": "completed", "output": [
+            {"type": "function_call", "name": "stop_payment_calls", "call_id": "tool-call"},
+        ]}})
+
+    async def from_phone():
+        if not forwarded.is_set():
+            return {"event": "media", "media": {"payload": "BAUG"}}
+        await confirmed.wait()
+        return {"event": "stop"}
+
+    ai = AsyncMock()
+    ai.send.side_effect = send_to_ai
+    ai.recv.return_value = json.dumps({"type": "session.updated"})
+    ai.__aiter__.side_effect = from_ai
+    phone = AsyncMock()
+    phone.receive_json.side_effect = from_phone
+    opt_out = AsyncMock(return_value=True)
+    async with asyncio.timeout(3):
+        await payment_media._bridge(phone, ai, stream_id="stream", audio_format="audio/pcma",
+                                    business="Demo", opt_out=opt_out)
+    opt_out.assert_awaited_once()
+    assert {"type": "input_audio_buffer.append", "audio": "BAUG"} in sent
+    phone.send_json.assert_any_await({"event": "media", "stream_sid": "stream", "media": {"payload": "AQID"}})
+    phone.send_json.assert_any_await({"event": "clear", "stream_sid": "stream"})
+
+
+@pytest.mark.asyncio
+async def test_voice_ticket_rejects_wrong_workspace_and_expires(ctx, voice):
+    database, org, _, _, _, now, *_ = ctx
+    client, sweep = voice
+    await sweep()
+    ticket = client.place_call.call_args.kwargs["media_ticket"]
+    assert await payment_media._consume_ticket(ticket, database=database, workspace_id=ObjectId(), now=now[0]) is None
+    assert await payment_media._consume_ticket(ticket, database=database, workspace_id=org,
+                                               now=now[0] + timedelta(minutes=5)) is None
 
 @pytest.mark.asyncio
 async def test_no_approval_means_no_reminders_even_when_invoice_is_overdue(ctx):

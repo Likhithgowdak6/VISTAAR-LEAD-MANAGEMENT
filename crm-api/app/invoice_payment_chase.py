@@ -47,6 +47,7 @@ def build_invoice_chase_message(name, invoice, balance, step, url=None):
 async def ensure_payment_chase_indexes(database=None):
     database = database if database is not None else db.get_database()
     await database.invoices.create_index([("organizationId", 1), ("paymentChase.state", 1), ("paymentChase.nextAt", 1)])
+    await database.invoices.create_index([("organizationId", 1), ("paymentChase.state", 1), ("status", 1), ("dueDate", 1)])
     await database.conversations.create_index([("organizationId", 1), ("paymentInvoiceApproval.invoiceId", 1)])
 
 async def balance_due(database, invoice):
