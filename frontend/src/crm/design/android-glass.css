@@ -1,0 +1,133 @@
+/* Keep the APK's appearance independent of the public site and desktop CRM. */
+:root[data-app-shell='android'] .crm {
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --canvas: #edf2fb;
+  --surface: #fbfcff;
+  --surface-raised: #fff;
+  --surface-sunken: #eef2f9;
+  --surface-hover: #e8effc;
+  --surface-active: #dce8fc;
+  --sidebar: #edf2fb;
+  --line: #dce4f3;
+  --line-strong: #bbcbe1;
+  --glass: rgb(251 253 255 / 88%);
+  --glass-edge: rgb(255 255 255 / 92%);
+  --glass-shadow: 0 12px 30px rgb(29 53 104 / 13%), 0 2px 6px rgb(29 53 104 / 7%);
+  --glass-wallpaper: radial-gradient(ellipse at 0 0, #c8ddff 0, transparent 53%),
+    radial-gradient(ellipse at 100% 17%, #ded8ff 0, transparent 58%),
+    radial-gradient(ellipse at 85% 100%, #d1f0ef 0, transparent 49%);
+}
+
+:root[data-app-shell='android'][data-crm-theme='dark'] .crm {
+  --canvas: #101625;
+  --surface: #192132;
+  --surface-raised: #202a40;
+  --surface-sunken: #131b2a;
+  --surface-hover: #243049;
+  --surface-active: #2c3a58;
+  --sidebar: #111827;
+  --line: #303d55;
+  --line-strong: #4a5c7a;
+  --glass: rgb(28 38 59 / 92%);
+  --glass-edge: rgb(184 204 255 / 23%);
+  --glass-shadow: 0 12px 32px rgb(0 0 0 / 35%), 0 2px 9px rgb(0 0 0 / 18%);
+  --glass-wallpaper: radial-gradient(ellipse at 0 0, #243e6d 0, transparent 56%),
+    radial-gradient(ellipse at 100% 17%, #3a2a59 0, transparent 58%),
+    radial-gradient(ellipse at 85% 100%, #173d49 0, transparent 49%);
+}
+
+[data-app-shell='android'] .app-shell,
+[data-app-shell='android'] .crm-login {
+  background: var(--glass-wallpaper), var(--canvas);
+}
+
+[data-app-shell='android'] .crm-login-body {
+  padding-top: max(1.5rem, env(safe-area-inset-top));
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+[data-app-shell='android'] .crm-login-card {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--glass-shadow);
+  padding: clamp(16px, 5vw, 26px);
+}
+
+[data-app-shell='android'] .crm-login-card input {
+  min-height: 46px;
+}
+
+@media (max-width: 1023px) {
+  [data-app-shell='android'] .crm-login-body {
+    background: transparent;
+  }
+
+  [data-app-shell='android'] .m-appbar {
+    border-color: var(--glass-edge);
+    background: var(--surface);
+  }
+
+  [data-app-shell='android'] .m-appbar-root .m-appbar-title {
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+
+  [data-app-shell='android'] .m-bottomnav {
+    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    bottom: calc(6px + var(--m-safe-bottom));
+    padding: 3px 4px;
+    gap: 2px;
+    border: 1px solid var(--glass-edge);
+    border-radius: 25px;
+    background: var(--surface);
+    box-shadow: var(--glass-shadow);
+  }
+
+  [data-app-shell='android'] .m-bottomnav-icon {
+    width: min(100%, 3rem);
+  }
+
+  [data-app-shell='android'] .m-bottomnav-item[aria-current='page'],
+  [data-app-shell='android'] .m-bottomnav-item[aria-current='true'] {
+    background: var(--brand-soft);
+  }
+
+  [data-app-shell='android'] .m-bottomnav-item[aria-current='page'] .m-bottomnav-icon,
+  [data-app-shell='android'] .m-bottomnav-item[aria-current='true'] .m-bottomnav-icon {
+    background: transparent;
+  }
+
+  [data-app-shell='android'] .m-nav-clearance {
+    padding-bottom: calc(68px + var(--m-safe-bottom) + var(--m-gap));
+  }
+
+  [data-app-shell='android'] [data-mobile-sheet] {
+    border-top: 1px solid var(--glass-edge);
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    box-shadow: var(--glass-shadow);
+  }
+}
+
+/* Blur only small, persistent surfaces to keep scrolling responsive. */
+@supports (backdrop-filter: blur(14px)) {
+  [data-app-shell='android'] .crm-login-card,
+  [data-app-shell='android'] .m-appbar,
+  [data-app-shell='android'] .m-bottomnav {
+    background: var(--glass);
+    backdrop-filter: blur(14px) saturate(145%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-app-shell='android'] .crm-login-card,
+  [data-app-shell='android'] .m-appbar,
+  [data-app-shell='android'] .m-bottomnav {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
+}

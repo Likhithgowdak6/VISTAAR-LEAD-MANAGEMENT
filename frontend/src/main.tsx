@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
@@ -5,6 +6,10 @@ import App from './App';
 import SelectSheetHost from './components/mobile/SelectSheet';
 import { startCapacitorBackButton } from './lib/capacitor-back';
 import { startCapacitorDeepLinks } from './lib/capacitor-deep-link';
+
+if (Capacitor.getPlatform() === 'android') {
+  document.documentElement.dataset.appShell = 'android';
+}
 
 const rootElement = document.getElementById('root');
 

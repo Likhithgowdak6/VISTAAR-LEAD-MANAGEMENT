@@ -69,12 +69,12 @@ const LoginPage = () => {
   );
 
   return (
-    <main className="crm grid min-h-dvh bg-canvas text-fg lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <section className="flex min-w-0 flex-col bg-surface px-5 py-6 sm:px-10 lg:border-r lg:border-line">
+    <main className="crm crm-login grid min-h-dvh bg-canvas text-fg lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <section className="crm-login-body flex min-w-0 flex-col bg-surface px-5 py-6 sm:px-10 lg:border-r lg:border-line">
         <BrandMark />
 
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="anim-rise w-full max-w-90">
+          <div className="crm-login-card anim-rise w-full max-w-90">
             <h1 className="text-display font-semibold tracking-[-0.025em] text-fg [text-wrap:balance]">
               {creating ? 'Create workspace' : 'Sign in'}
             </h1>

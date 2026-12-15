@@ -5,6 +5,7 @@
 @import './crm/design/base.css';
 @import './crm/design/workspace.css';
 @import './crm/design/classic-bridge.css';
+@import './crm/design/android-glass.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
