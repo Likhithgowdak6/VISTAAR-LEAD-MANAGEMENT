@@ -51,6 +51,7 @@ from app.routers import (
     media,
     meta,
     notes,
+    payment_recovery_calls,
     auth as auth_router,
     push,
     recurring_invoices,
@@ -337,6 +338,8 @@ app.include_router(
     tags=["calls"],
 )
 app.include_router(calls.router, prefix=f"{API_PREFIX}/calls", tags=["calls"])
+
+app.include_router(payment_recovery_calls.router, prefix=f"{API_PREFIX}/payment-recovery-calls")
 
 # Phase 8's leftover, landed in Phase 9 because it needed the visibility gate and the activity
 # log. Two mounts, like calls:

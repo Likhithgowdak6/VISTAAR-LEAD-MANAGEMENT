@@ -5,6 +5,12 @@
 # No libreoffice here - that image needs it for docx->pdf rendering and this one does not.
 FROM python:3.11-slim
 
+# Local audio processing for optional VoiceLink calls.
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ADD --checksum=sha256:20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7 https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip /tmp/vistaar-voice.zip
+RUN python -m zipfile -e /tmp/vistaar-voice.zip /opt/vistaar-voice && rm /tmp/vistaar-voice.zip
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
