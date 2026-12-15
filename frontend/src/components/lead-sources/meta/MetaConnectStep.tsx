@@ -55,9 +55,7 @@ const MetaConnectStep = ({
 
       {!configured ? (
         <Notice tone="caution">
-          Facebook sign-in isn&apos;t set up on this server yet. Ask whoever runs it to add the
-          Meta app credentials — until then, use the Meta Lead Ads tab and paste a Page access
-          token instead.
+          Facebook sign-in is awaiting platform setup. Contact Vistaar support.
         </Notice>
       ) : null}
 
@@ -82,13 +80,6 @@ const MetaConnectStep = ({
                   ? 'This connection needs attention — reconnect to continue.'
                   : 'Connected. Vistaar can read this account’s pages and lead forms.'}
               </p>
-              {/* Four characters, so two authorisations can be told apart. The credential
-                  itself never reaches the browser. */}
-              {connection.accessTokenLast4 ? (
-                <p className="mt-1 font-code text-meta text-fg-subtle">
-                  credential ····{connection.accessTokenLast4}
-                </p>
-              ) : null}
             </div>
           </div>
 

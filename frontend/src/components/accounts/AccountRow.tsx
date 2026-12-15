@@ -147,7 +147,7 @@ const AccountRow = ({ account, onConnect, onChanged, onRemoved }: Props) => {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="truncate text-dense font-medium text-fg">{account.name}</span>
             <AccountStatusBadge status={status} />
-            {isCloud ? <Pill icon="shield">Official API</Pill> : null}
+            {isCloud ? <Pill icon="shield">Official API</Pill> : <Pill>Legacy WhatsApp</Pill>}
             {qualityWarning ? (
               <Pill
                 tone={qualityWarning === 'RED' ? 'negative' : 'caution'}
@@ -169,7 +169,7 @@ const AccountRow = ({ account, onConnect, onChanged, onRemoved }: Props) => {
 
       {canManage ? (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-11 sm:justify-end sm:pl-0">
-          {canConnect ? (
+          {canConnect && isCloud ? (
             <Button size="sm" variant="primary" icon="link" onClick={() => onConnect(account)} disabled={busy} className={TOUCH}>
               Connect
             </Button>

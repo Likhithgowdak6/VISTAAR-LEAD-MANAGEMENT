@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '../../api/client';
 import {
   getEmbeddedSignupConfig, startEmbeddedSignup, exchangeEmbeddedSignup, completeEmbeddedSignup,
   type EmbeddedSignupConfig,
@@ -99,7 +100,13 @@ const ConnectMetaButton = ({ accountId, onConnected, onWaitingForMeta }: Props) 
         // Do not wait for the independent FINISH event: Meta's code lives for just 30 seconds.
         void authedRequest((token) => exchangeEmbeddedSignup({ token, accountId, state: ready.state, code }))
           .then(() => { exchanged = true; void complete(); })
-          .catch((err: unknown) => fail(errorMessage(err, 'Unable to authorize this connection.')));
+          .catch((err: unknown) => {
+            if (err instanceof ApiError && err.code === 'META_SIGNUP_REDIRECT_MISMATCH') {
+              fail('Meta rejected the WhatsApp sign-in redirect. Contact Vistaar support to finish setup.');
+              return;
+            }
+            fail(errorMessage(err, 'Unable to authorize this connection.'));
+          });
       }, { config_id: ready.config.configId!, response_type: 'code', override_default_response_type: true, extras: { setup: {} } });
     } catch { fail('Meta login could not open. Allow popups and try again.'); }
   };

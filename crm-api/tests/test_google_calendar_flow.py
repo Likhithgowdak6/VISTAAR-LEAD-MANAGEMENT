@@ -6,6 +6,7 @@ concurrency control, multi-owner isolation, and webhook processing.
 from __future__ import annotations
 
 import base64
+import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -535,6 +536,8 @@ async def test_webhook_triggers_incremental_sync(mock_database, monkeypatch):
         "connectionId": conn["_id"],
         "calendarId": "cal_push_target",
         "webhookChannelId": channel_id,
+        "webhookResourceId": "res_push_target",
+        "webhookTokenHash": hashlib.sha256(b"test-channel-token").hexdigest(),
         "syncEnabled": True,
     })
 
@@ -542,16 +545,65 @@ async def test_webhook_triggers_incremental_sync(mock_database, monkeypatch):
     monkeypatch.setattr("app.routers.google_calendar.sync_calendar_events_from_google", mock_sync)
 
     dummy_req = AsyncMock(spec=Request)
+    for resource, token in [
+        ("wrong-resource", "test-channel-token"), ("res_push_target", "wrong-token"),
+    ]:
+        rejected = await google_calendar_push_webhook(
+            request=dummy_req,
+            x_goog_channel_id=channel_id,
+            x_goog_resource_id=resource,
+            x_goog_resource_state="exists",
+            x_goog_channel_token=token,
+        )
+        assert rejected == {"status": "ignored"}
+    mock_sync.assert_not_awaited()
+
     res = await google_calendar_push_webhook(
         request=dummy_req,
         x_goog_channel_id=channel_id,
         x_goog_resource_id="res_push_target",
         x_goog_resource_state="exists",
+        x_goog_channel_token="test-channel-token",
     )
 
     assert res["status"] == "synced"
     assert res["stats"]["created"] == 1
     mock_sync.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_sweep_registers_a_new_calendar_watch_and_keeps_it(mock_database, monkeypatch):
+    from app import google_calendar_runner, google_calendar_sync
+
+    connection_id = ObjectId()
+    calendar_id = ObjectId()
+    await mock_database[CONNECTIONS_COLLECTION].insert_one({
+        "_id": connection_id, "status": SYNC_STATUS_CONNECTED,
+    })
+    await mock_database[CALENDARS_COLLECTION].insert_one({
+        "_id": calendar_id, "connectionId": connection_id,
+        "calendarId": "owner@example.test", "syncEnabled": True,
+    })
+    monkeypatch.setattr(settings, "google_calendar_webhook_url", "https://example.test/calendar/webhook")
+    monkeypatch.setattr(google_calendar_runner, "sync_calendar_events_from_google", AsyncMock())
+    monkeypatch.setattr(google_calendar_sync, "get_valid_access_token", AsyncMock(return_value="test"))
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    client.watch_calendar.return_value = {"resourceId": "provider-resource"}
+    monkeypatch.setattr(google_calendar_sync, "GoogleCalendarClient", lambda _: client)
+
+    first = await google_calendar_runner.tick_google_calendar_sync()
+    second = await google_calendar_runner.tick_google_calendar_sync()
+
+    assert first["registered_channels"] == 1
+    assert second["registered_channels"] == second["renewed_channels"] == 0
+    client.watch_calendar.assert_awaited_once()
+    doc = await mock_database[CALENDARS_COLLECTION].find_one({"_id": calendar_id})
+    issued_token = client.watch_calendar.await_args.kwargs["token"]
+    assert doc["webhookResourceId"] == "provider-resource"
+    assert doc["webhookTokenHash"] == hashlib.sha256(issued_token.encode()).hexdigest()
+    assert "webhookToken" not in doc
+    client.stop_watch.assert_not_awaited()
 
 
 @pytest.mark.asyncio

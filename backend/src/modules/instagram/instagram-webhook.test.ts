@@ -16,8 +16,9 @@
 
 import { createHmac } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { ensureInstagramPageSubscription } from './instagram.client.js';
 import { parseInstagramWebhookBody } from './instagram-webhook.service.js';
 import { verifyInstagramWebhookSignature } from './instagram-webhook.signature.js';
 
@@ -315,5 +316,32 @@ describe('parsing a delivery', () => {
     // filing it a second late.
     expect(message.sentAt).toBeInstanceOf(Date);
     expect(Number.isNaN(message.sentAt.getTime())).toBe(false);
+  });
+});
+
+describe('Instagram Page webhook setup', () => {
+  const page = { pageId: '123', pageName: 'Studio', pageAccessToken: 'test-page-token', instagram: { id: '456', username: 'studio' } };
+
+  it('keeps an existing Page subscription intact', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      data: [{ id: '99', subscribed_fields: ['leadgen'] }],
+    }));
+    await ensureInstagramPageSubscription({ page, appId: '99', fetchImpl });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[0]).not.toContain('test-page-token');
+  });
+
+  it('requires Meta to confirm a new subscription', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ data: [] }))
+      .mockResolvedValueOnce(Response.json({ success: false }));
+
+    await expect(ensureInstagramPageSubscription({ page, appId: '99', fetchImpl }))
+      .rejects.toThrow('Meta did not confirm webhook subscription');
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      expect.stringContaining('/123/subscribed_apps?subscribed_fields=feed'),
+      expect.objectContaining({ method: 'POST', headers: { authorization: 'Bearer test-page-token' } }),
+    );
   });
 });

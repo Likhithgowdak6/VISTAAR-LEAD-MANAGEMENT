@@ -80,114 +80,26 @@ beforeEach(() => {
   asUser(['invoices.read', 'invoices.manage', 'settings.manage']);
 });
 
-describe('connecting a provider', () => {
-  it('leaves both secret fields empty on a connected workspace', async () => {
-    mocks.getRazorpayConnection.mockResolvedValue({
-      data: {
-        connected: true,
-        keyId: 'rzp_test_ABC',
-        isLive: false,
-        webhookUrl: null,
-        webhookPath: null,
-        connectedAt: '2026-10-01T00:00:00.000Z',
-      },
-    });
-
+describe('payment provider settings', () => {
+  it('shows platform setup status without accepting keys or webhook secrets', async () => {
     render(<BillingSettingsPanel />);
 
-    await screen.findByText(/rzp_test_ABC/);
-
-    expect((screen.getByLabelText('Key secret') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('Webhook secret') as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText(/Razorpay account authorization is awaiting platform setup/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Key secret')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Webhook secret')).not.toBeInTheDocument();
   });
 
-  it('says the secrets are never shown again, so nobody waits for them to appear', async () => {
+  it('keeps a connected workspace visible without offering manual webhook setup', async () => {
+    mocks.getRazorpayConnection.mockResolvedValue({ data: {
+      connected: true, keyId: 'rzp_test_ABC', isLive: false,
+      webhookUrl: 'https://crm.example/api/v1/payments/razorpay/webhook/tok',
+    } });
     render(<BillingSettingsPanel />);
 
-    expect(await screen.findByText(/never shown again/i)).toBeInTheDocument();
-  });
-
-  it('masks both secrets as they are typed', async () => {
-    render(<BillingSettingsPanel />);
-
-    await screen.findByLabelText('Key secret');
-
-    expect(screen.getByLabelText('Key secret')).toHaveAttribute('type', 'password');
-    expect(screen.getByLabelText('Webhook secret')).toHaveAttribute('type', 'password');
-  });
-
-  it('refuses to submit until all three values are present', async () => {
-    render(<BillingSettingsPanel />);
-
-    const button = await screen.findByRole('button', { name: 'Connect' });
-
-    expect(button).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Key ID'), { target: { value: 'rzp_test_ABC' } });
-    fireEvent.change(screen.getByLabelText('Key secret'), { target: { value: 's' } });
-
-    // Without the webhook secret, payments would never be recorded automatically - so it is
-    // required rather than optional.
-    expect(button).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Webhook secret'), { target: { value: 'w' } });
-
-    expect(button).toBeEnabled();
-  });
-
-  it('clears what was typed once the pair is accepted', async () => {
-    mocks.connectRazorpay.mockResolvedValue({
-      data: { connected: true, keyId: 'rzp_test_ABC', isLive: false, webhookUrl: null, webhookPath: null, connectedAt: null },
-    });
-
-    render(<BillingSettingsPanel />);
-
-    await screen.findByLabelText('Key ID');
-
-    fireEvent.change(screen.getByLabelText('Key ID'), { target: { value: 'rzp_test_ABC' } });
-    fireEvent.change(screen.getByLabelText('Key secret'), { target: { value: 'secret-value' } });
-    fireEvent.change(screen.getByLabelText('Webhook secret'), { target: { value: 'hook-value' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    // No reason for a key secret to sit in component state while a success panel is on screen.
-    await waitFor(() =>
-      expect((screen.getByLabelText('Key secret') as HTMLInputElement).value).toBe(''),
-    );
-  });
-
-  it("shows the provider's own rejection rather than a generic failure", async () => {
-    mocks.connectRazorpay.mockRejectedValue(
-      new Error('Razorpay rejected those credentials. Check the key id and secret.'),
-    );
-
-    render(<BillingSettingsPanel />);
-
-    await screen.findByLabelText('Key ID');
-
-    fireEvent.change(screen.getByLabelText('Key ID'), { target: { value: 'rzp_test_ABC' } });
-    fireEvent.change(screen.getByLabelText('Key secret'), { target: { value: 'wrong' } });
-    fireEvent.change(screen.getByLabelText('Webhook secret'), { target: { value: 'w' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/rejected those credentials/i);
-  });
-
-  it('shows the webhook URL to paste, and warns what happens until it is set', async () => {
-    mocks.getRazorpayConnection.mockResolvedValue({
-      data: {
-        connected: true,
-        keyId: 'rzp_test_ABC',
-        isLive: false,
-        webhookUrl: 'https://crm.example/api/v1/payments/razorpay/webhook/tok',
-        webhookPath: null,
-        connectedAt: null,
-      },
-    });
-
-    render(<BillingSettingsPanel />);
-
-    expect(await screen.findByText(/webhook\/tok/)).toBeInTheDocument();
-    expect(screen.getByText(/will not be recorded automatically/i)).toBeInTheDocument();
+    expect(await screen.findByText('rzp_test_ABC')).toBeInTheDocument();
+    expect(screen.getByText('Test mode')).toBeInTheDocument();
+    expect(screen.queryByText(/webhook\/tok/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace credentials' })).not.toBeInTheDocument();
   });
 });
 

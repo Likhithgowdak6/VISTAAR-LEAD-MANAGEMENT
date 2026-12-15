@@ -17,7 +17,8 @@ const ACCOUNTS = [
 ];
 
 beforeEach(() => {
-  endpoints.listAccounts.mockResolvedValue({ data: ACCOUNTS });
+  endpoints.listAccounts.mockResolvedValue({ data: ACCOUNTS, meta: { cloudAvailable: true } });
+  endpoints.getEmbeddedSignupConfig.mockResolvedValue({ data: { available: false } });
 });
 
 afterEach(() => {
@@ -44,38 +45,27 @@ describe('AccountsPage', () => {
 
   it('creates a new account', async () => {
     asManager();
-    endpoints.createAccount.mockResolvedValue({ data: { id: 'a3' } });
+    endpoints.createAccount.mockResolvedValue({ data: { id: 'a3', provider: 'cloud', name: 'New Line' } });
     renderAuthed(<AccountsPage />);
 
     await screen.findByText('Sales Line');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New Line' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add number' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Meta' }));
 
     await waitFor(() =>
       expect(endpoints.createAccount).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'New Line', brandKey: 'new-line' }),
+        expect.objectContaining({ name: 'New Line', brandKey: 'new-line', provider: 'cloud' }),
       ),
     );
   });
 
-  it('starts a connect and shows the QR modal', async () => {
+  it('keeps legacy numbers visible without offering QR pairing', async () => {
     asManager();
-    endpoints.connectAccount.mockResolvedValue({ data: { status: 'connecting' } });
-    endpoints.getAccount.mockResolvedValue({ data: { status: 'connecting' } });
-    endpoints.getAccountQr.mockResolvedValue({ data: { qrDataUrl: 'data:image/png;base64,QQ==' } });
-
     renderAuthed(<AccountsPage />);
 
     await screen.findByText('Sales Line');
-    // "Sales Line" is disconnected → has a Connect button.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Connect' })[0]);
-
-    await waitFor(() =>
-      expect(endpoints.connectAccount).toHaveBeenCalledWith(
-        expect.objectContaining({ accountId: 'a1' }),
-      ),
-    );
-    expect(await screen.findByAltText('WhatsApp QR code')).toBeInTheDocument();
+    expect(screen.getAllByText('Legacy WhatsApp')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });
 
   it('leaves a soft-removed number out of the list entirely', async () => {
@@ -173,7 +163,7 @@ describe('AccountsPage', () => {
     renderAuthed(<AccountsPage />);
 
     await screen.findByText('Sales Line');
-    expect(screen.queryByRole('button', { name: 'Add number' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continue to Meta' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });
 });

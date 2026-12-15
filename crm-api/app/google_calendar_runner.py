@@ -28,7 +28,7 @@ logger = logging.getLogger("crm-api.google-calendar-runner")
 
 async def tick_google_calendar_sync() -> dict[str, int]:
     """Single tick of the Google Calendar sync runner."""
-    stats = {"synced_calendars": 0, "renewed_channels": 0}
+    stats = {"synced_calendars": 0, "registered_channels": 0, "renewed_channels": 0}
     database = db.get_database()
     now = datetime.now(timezone.utc)
 
@@ -46,24 +46,25 @@ async def tick_google_calendar_sync() -> dict[str, int]:
             except Exception as exc:
                 logger.warning("Error during periodic sync for calendar %s: %s", cal.get("calendarId"), exc)
 
-            # B. Webhook Channel Renewal
-            renew_window_hours = getattr(settings, "google_calendar_channel_renew_window_hours", 24)
-            webhook_url = getattr(settings, "google_calendar_webhook_url", "")
+            webhook_url = settings.google_calendar_webhook_url
             expires_at = cal.get("webhookExpiresAt")
-
-            if webhook_url and expires_at:
-                if expires_at.tzinfo is None:
-                    expires_at = expires_at.replace(tzinfo=timezone.utc)
-                if (expires_at - now) < timedelta(hours=renew_window_hours):
-                    try:
-                        await register_calendar_webhook_channel(
-                            connection=conn,
-                            calendar_id=cal["calendarId"],
-                            webhook_url=webhook_url,
-                        )
-                        stats["renewed_channels"] += 1
-                    except Exception as exc:
-                        logger.warning("Failed to renew webhook channel for calendar %s: %s", cal.get("calendarId"), exc)
+            if expires_at and expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            renew_by = now + timedelta(hours=settings.google_calendar_channel_renew_window_hours)
+            needs_watch = (
+                not cal.get("webhookChannelId") or not cal.get("webhookTokenHash")
+                or not expires_at or expires_at <= renew_by
+            )
+            if webhook_url and needs_watch:
+                try:
+                    saved = await register_calendar_webhook_channel(
+                        connection=conn, calendar_doc=cal, webhook_url=webhook_url,
+                    )
+                    if saved:
+                        key = "renewed_channels" if cal.get("webhookChannelId") else "registered_channels"
+                        stats[key] += 1
+                except Exception:
+                    logger.warning("Unable to register Google Calendar webhook for calendar %s", cal["_id"])
 
     return stats
 

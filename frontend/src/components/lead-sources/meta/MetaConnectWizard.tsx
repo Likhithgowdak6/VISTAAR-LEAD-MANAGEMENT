@@ -138,7 +138,6 @@ const MetaConnectWizard = ({
   const [users, setUsers] = useState<User[]>([]);
   const [settings, setSettings] = useState<MetaWizardSettings>(DEFAULT_SETTINGS);
 
-  const [subscribeWebhook, setSubscribeWebhook] = useState(true);
   const [activating, setActivating] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
   const [result, setResult] = useState<MetaActivationResult | null>(null);
@@ -406,7 +405,7 @@ const MetaConnectWizard = ({
           defaultStage: settings.defaultStage,
           defaultTagIds: settings.defaultTagIds,
           defaultAssigneeId: settings.defaultAssigneeId,
-          subscribeWebhook,
+          subscribeWebhook: true,
         }),
       );
 
@@ -632,8 +631,6 @@ const MetaConnectWizard = ({
               stages={stages}
               tags={tags}
               users={users}
-              subscribeWebhook={subscribeWebhook}
-              onSubscribeWebhookChange={setSubscribeWebhook}
               result={result}
               error={activationError}
               retrying={retrying}

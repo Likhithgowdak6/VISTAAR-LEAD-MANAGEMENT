@@ -84,20 +84,12 @@ describe('LeadSourcesPage', () => {
     expect(screen.getByRole('switch', { name: /Pause importing from/ })).toBeInTheDocument();
   });
 
-  it('makes Facebook the one prominent way in, with the token form tucked away', async () => {
+  it('offers Facebook sign-in without a manual token fallback', async () => {
     renderAuthed(<LeadSourcesPage />);
 
-    const fallback = await screen.findByRole('button', {
-      name: 'Use a Page access token instead',
-    });
-
-    // Collapsed by default: open, it would read as a peer option rather than a fallback.
-    expect(fallback).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByRole('button', { name: 'Connect Facebook' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /access token/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Page access token')).not.toBeInTheDocument();
-
-    fireEvent.click(fallback);
-
-    expect(screen.getByLabelText('Page access token')).toBeInTheDocument();
   });
 
   it('surfaces the sheet error so an admin can fix the sharing setting', async () => {
@@ -120,11 +112,9 @@ describe('LeadSourcesPage', () => {
   it('does not offer a removed number as a destination', async () => {
     renderAuthed(<LeadSourcesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Use a Page access token instead' }));
-    await screen.findByLabelText('WhatsApp number for new leads');
+    await screen.findByText('Meta wedding leads');
+    expect(screen.getByText(/New leads open on/)).toHaveTextContent('Studio Main');
 
-    expect(screen.getByRole('option', { name: 'Studio Main' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Old Number' })).not.toBeInTheDocument();
   });
 
   it('runs an immediate sync on request', async () => {

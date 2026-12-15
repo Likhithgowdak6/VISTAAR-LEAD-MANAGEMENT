@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as endpointsApi from '../api/endpoints';
+import AddMetaLeadSourceForm from '../components/lead-sources/AddMetaLeadSourceForm';
+import { type WhatsAppAccount } from '../components/types';
 import { PERMISSIONS } from '../lib/permissions';
 import LeadSourcesPage from '../pages/LeadSourcesPage';
 import { AUTH_PAYLOAD, renderAuthed } from './lead-helpers';
@@ -43,13 +45,9 @@ const META_SOURCE = {
   totalImported: 21,
 };
 
-/**
- * The pasted-token form is no longer a tab — it is the fallback behind a disclosure, now that
- * Facebook Login is the offered route. Everything below still applies to it unchanged; only how
- * it is reached has moved.
- */
-const openMetaTab = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Use a Page access token instead' }));
+const renderLegacyForm = async () => {
+  renderAuthed(<AddMetaLeadSourceForm accounts={ACCOUNTS as WhatsAppAccount[]} />);
+  await screen.findByLabelText('Page access token');
 };
 
 beforeEach(() => {
@@ -81,23 +79,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('Connecting a Meta Lead Ads source', () => {
-  it('is reached through the fallback disclosure, not offered up front', async () => {
+describe('Legacy Meta Lead Ads form', () => {
+  it('is no longer reachable from Lead Sources', async () => {
     renderAuthed(<LeadSourcesPage />);
 
-    // Facebook Login is the offered route; pasting a token is the way out when it cannot be
-    // used, so it starts hidden.
     expect(await screen.findByRole('button', { name: 'Connect Facebook' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Page access token')).not.toBeInTheDocument();
 
-    await openMetaTab();
-
-    expect(screen.getByLabelText('Page access token')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /access token/i })).not.toBeInTheDocument();
   });
 
   it('will not save until the pasted token has actually been tested', async () => {
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Meta wedding leads' } });
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
@@ -106,8 +99,7 @@ describe('Connecting a Meta Lead Ads source', () => {
   });
 
   it('tests the token, then offers the page’s forms to pick from', async () => {
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -124,8 +116,7 @@ describe('Connecting a Meta Lead Ads source', () => {
   });
 
   it('saves the page, the form and the token, with backfill and AI context off by default', async () => {
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Meta wedding leads' } });
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
@@ -151,8 +142,7 @@ describe('Connecting a Meta Lead Ads source', () => {
   });
 
   it('sends a null form id for "every form on this page"', async () => {
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Whole page' } });
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
@@ -173,8 +163,7 @@ describe('Connecting a Meta Lead Ads source', () => {
       new Error('The Meta access token has expired or was revoked.'),
     );
 
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -185,8 +174,7 @@ describe('Connecting a Meta Lead Ads source', () => {
   });
 
   it('never puts the token into a URL - both Meta calls are POSTs with a body', async () => {
-    renderAuthed(<LeadSourcesPage />);
-    await openMetaTab();
+    await renderLegacyForm();
 
     fireEvent.change(screen.getByLabelText('Page access token'), { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -202,7 +190,7 @@ describe('Connecting a Meta Lead Ads source', () => {
 });
 
 describe('A configured Meta source in the list', () => {
-  it('shows the page, the form and four characters of the token - never the token', async () => {
+  it('shows the Page and form without credential details', async () => {
     endpoints.listLeadSources.mockResolvedValue({ data: [META_SOURCE] });
 
     renderAuthed(<LeadSourcesPage />);
@@ -212,7 +200,7 @@ describe('A configured Meta source in the list', () => {
     expect(row).toHaveTextContent('Meta Lead Ads');
     expect(row).toHaveTextContent('Vistaar Studio');
     expect(row).toHaveTextContent('Wedding enquiry');
-    expect(row).toHaveTextContent('token ····wxyz');
+    expect(row).not.toHaveTextContent('wxyz');
     // No sheet to open, and no attempt to render one.
     expect(screen.queryByRole('link', { name: 'Open sheet' })).not.toBeInTheDocument();
   });
@@ -232,7 +220,7 @@ describe('A configured Meta source in the list', () => {
     renderAuthed(<LeadSourcesPage />);
 
     expect(await screen.findByText('Needs attention')).toBeInTheDocument();
-    expect(screen.getByText(/Paste a new Page access token/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vistaar support can help move/i)).toBeInTheDocument();
   });
 
   it('still offers sync, pause and remove, exactly as a sheet source does', async () => {

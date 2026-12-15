@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
-  connectRazorpay,
   getBillingProfile,
   getRazorpayConnection,
   updateBillingProfile,
@@ -36,9 +35,6 @@ const EMPTY: BillingProfile = {
  * impossible to express, and an invoice would keep printing one the admin believed they had
  * deleted.
  *
- * NEITHER RAZORPAY SECRET IS EVER READ BACK. The connection panel can say whether it is
- * connected and which key id, and nothing else - rotating means pasting a new pair. There is no
- * endpoint that returns a secret, so there is nothing here to accidentally render.
  */
 const BillingSettingsPanel = () => {
   const { authedRequest } = useAuth();
@@ -49,13 +45,6 @@ const BillingSettingsPanel = () => {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [keyId, setKeyId] = useState('');
-  const [keySecret, setKeySecret] = useState('');
-  const [webhookSecret, setWebhookSecret] = useState('');
-  const [connecting, setConnecting] = useState(false);
-  const [connectError, setConnectError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -102,33 +91,6 @@ const BillingSettingsPanel = () => {
     }
   };
 
-  const connect = async () => {
-    setConnecting(true);
-    setConnectError(null);
-
-    try {
-      const payload = await authedRequest((token) =>
-        connectRazorpay({
-          token,
-          keyId: keyId.trim(),
-          keySecret: keySecret.trim(),
-          webhookSecret: webhookSecret.trim(),
-        }),
-      );
-
-      setConnection(payload.data);
-      // Cleared the moment the request resolves - there is no reason for a key secret to sit in
-      // component state while a success panel is on screen.
-      setKeyId('');
-      setKeySecret('');
-      setWebhookSecret('');
-    } catch (connectFailure: unknown) {
-      setConnectError(errorMessage(connectFailure, 'Unable to connect Razorpay.'));
-    } finally {
-      setConnecting(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="max-w-192 overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]">
@@ -136,8 +98,6 @@ const BillingSettingsPanel = () => {
       </div>
     );
   }
-
-  const webhookUrl = connection?.webhookUrl ?? null;
 
   return (
     <div className="max-w-192 space-y-4">
@@ -284,7 +244,7 @@ const BillingSettingsPanel = () => {
               {connection.connectedAt ? <span> · since {formatDate(connection.connectedAt)}</span> : null}
             </span>
           ) : (
-            'Connect Razorpay to give clients a link they can pay through. Without it, invoices and payments still work; you record what arrives by hand.'
+            'Razorpay account authorization is awaiting platform setup. You can still issue invoices and record payments.'
           )
         }
         actions={
@@ -300,97 +260,9 @@ const BillingSettingsPanel = () => {
           ) : null
         }
       >
-        {webhookUrl ? (
-          <div className="border-b border-line p-4">
-            <p className="text-meta font-medium text-fg-muted">Webhook URL</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-ctl border border-line bg-surface-sunken px-2.5 py-1.5">
-              <code className="min-w-0 flex-1 break-all font-code text-meta text-fg">
-                {webhookUrl}
-              </code>
-              <Button
-                size="xs"
-                variant="ghost"
-                icon={copied ? 'check' : 'copy'}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(webhookUrl);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                }}
-                className="max-sm:h-10"
-              >
-                {copied ? 'Copied' : 'Copy'}
-              </Button>
-            </div>
-            <p className="mt-1.5 text-meta text-fg-subtle">
-              Paste this into Razorpay&rsquo;s webhook settings and subscribe to payment events.
-              Until you do, payments will not be recorded automatically.
-            </p>
-          </div>
+        {connection?.connected ? (
+          <p className="px-4 py-3 text-meta text-fg-muted">Contact Vistaar support if this connection needs attention.</p>
         ) : null}
-
-        <div className="grid gap-4 p-4 sm:grid-cols-3">
-          <Field label="Key ID" htmlFor="rz-key">
-            <Input
-              id="rz-key"
-              value={keyId}
-              onChange={(e) => setKeyId(e.target.value)}
-              placeholder="rzp_live_XXXXXXXX"
-              autoComplete="off"
-              className={cx('font-code', TOUCH)}
-            />
-          </Field>
-
-          <Field label="Key secret" htmlFor="rz-secret">
-            <Input
-              id="rz-secret"
-              type="password"
-              value={keySecret}
-              onChange={(e) => setKeySecret(e.target.value)}
-              autoComplete="off"
-              className={cx('font-code', TOUCH)}
-            />
-          </Field>
-
-          <Field label="Webhook secret" htmlFor="rz-webhook">
-            <Input
-              id="rz-webhook"
-              type="password"
-              value={webhookSecret}
-              onChange={(e) => setWebhookSecret(e.target.value)}
-              autoComplete="off"
-              className={cx('font-code', TOUCH)}
-            />
-          </Field>
-
-          <p className="flex items-start gap-1.5 text-meta text-fg-subtle sm:col-span-3">
-            <Icon name="lock" size={13} className="mt-px shrink-0" />
-            Both secrets are encrypted before they are stored and are never shown again. To change
-            them, paste a new pair.
-          </p>
-        </div>
-
-        <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface-sunken/50 px-4 py-3">
-          {connectError ? (
-            <p role="alert" className="mr-auto flex min-w-0 items-start gap-1.5 text-dense text-negative">
-              <Icon name="alertCircle" size={15} className="mt-0.5 shrink-0" />
-              {connectError}
-            </p>
-          ) : null}
-
-          <Button
-            variant="primary"
-            onClick={connect}
-            disabled={
-              connecting ||
-              keyId.trim() === '' ||
-              keySecret.trim() === '' ||
-              webhookSecret.trim() === ''
-            }
-            className={TOUCH}
-          >
-            {connecting ? 'Checking…' : connection?.connected ? 'Replace credentials' : 'Connect'}
-          </Button>
-        </footer>
       </Section>
     </div>
   );

@@ -170,14 +170,6 @@ const LeadSourceRow = ({ leadSource, accounts, onChanged, onReconnectMeta }: Pro
                   {leadSource.meta.pageName ?? leadSource.meta.pageId ?? 'Unknown page'}
                 </span>{' '}
                 · {leadSource.meta.formName ?? (leadSource.meta.formId ? 'One form' : 'Every form')}
-                {/* Four characters, so an admin rotating a token can tell which one is stored.
-                    The token itself is never sent to the browser. */}
-                {leadSource.meta.accessTokenLast4 ? (
-                  <span className="text-fg-subtle">
-                    {' '}
-                    · token ····{leadSource.meta.accessTokenLast4}
-                  </span>
-                ) : null}
                 {isFacebookLogin ? (
                   <span
                     className={leadSource.meta.webhookSubscribedAt ? 'text-positive' : 'text-caution'}
@@ -337,7 +329,9 @@ const LeadSourceRow = ({ leadSource, accounts, onChanged, onReconnectMeta }: Pro
           tone={leadSource.lastSyncStatus === 'needs_attention' ? 'caution' : 'negative'}
           className={cx('mt-2', INDENT)}
         >
-          {leadSource.lastError}
+          {isMeta && !isFacebookLogin && leadSource.lastSyncStatus === 'needs_attention'
+            ? 'This legacy Facebook connection needs attention. Vistaar support can help move it to Facebook sign-in.'
+            : leadSource.lastError}
         </Notice>
       ) : null}
 

@@ -5,6 +5,7 @@ import ConnectCloudModal from '../components/accounts/ConnectCloudModal';
 import type { WhatsAppAccount } from '../components/types';
 import type * as MetaSignup from '../lib/meta-embedded-signup';
 import * as api from '../api/endpoints';
+import { ApiError } from '../api/client';
 import { loadFacebookSdk, parseSignupEvent, type FacebookSdk } from '../lib/meta-embedded-signup';
 
 vi.mock('../api/endpoints');
@@ -93,6 +94,16 @@ describe('Connect with Meta', () => {
     await act(async () => resolve({ data: { exchanged: true } }));
     await waitFor(() => expect(api.completeEmbeddedSignup).toHaveBeenCalledTimes(1));
   });
+  it('shows useful setup guidance when Meta rejects the redirect', async () => {
+    vi.mocked(api.exchangeEmbeddedSignup).mockRejectedValueOnce(new ApiError({
+      status: 502, code: 'META_SIGNUP_REDIRECT_MISMATCH', message: 'Internal server error.',
+    }));
+    const { connected } = await launch();
+    act(() => callback({ authResponse: { code: 'short-lived-code' } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Meta rejected the WhatsApp sign-in redirect');
+    expect(connected).not.toHaveBeenCalled();
+  });
+
   it('ignores spoofed origins even with valid-looking assets', async () => {
     await launch();
     act(() => callback({ authResponse: { code: 'code' } }));

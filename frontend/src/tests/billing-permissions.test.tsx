@@ -193,13 +193,7 @@ describe('secrets never reach the browser', () => {
 
     await screen.findByText('rzp_test_ABCDEFGH');
 
-    // The key id identifies an account and is safe. A secret would be a credential that can
-    // move money, and there is no endpoint that returns one - so nothing here can render it.
-    const secretInputs = screen
-      .getAllByLabelText(/secret/i)
-      .map((input) => (input as HTMLInputElement).value);
-
-    expect(secretInputs.every((value) => value === '')).toBe(true);
+    expect(screen.queryByLabelText(/secret/i)).not.toBeInTheDocument();
   });
 
   it('marks a test-mode connection so nobody thinks real money moved', async () => {

@@ -387,7 +387,7 @@ export const createMetaOauthLeadSource = asyncHandler(async (req, res) => {
     defaultStage: body.defaultStage ?? null,
     defaultTagIds: body.defaultTagIds,
     defaultAssigneeId: body.defaultAssigneeId ?? null,
-    subscribeWebhook: body.subscribeWebhook,
+    subscribeWebhook: true,
   });
 
   res.status(201).json({ data: result });

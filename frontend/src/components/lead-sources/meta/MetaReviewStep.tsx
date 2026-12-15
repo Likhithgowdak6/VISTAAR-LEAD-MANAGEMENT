@@ -1,4 +1,4 @@
-import { CheckOption, Notice, SummaryList, SummaryRow, TOUCH } from '../../../crm/lead-sources/ui';
+import { Notice, SummaryList, SummaryRow, TOUCH } from '../../../crm/lead-sources/ui';
 import { cx } from '../../../crm/ui/cx';
 import { Icon } from '../../../crm/ui/icons';
 import { Button } from '../../../crm/ui/primitives';
@@ -28,8 +28,6 @@ type Props = {
   stages: readonly Stage[];
   tags: readonly Tag[];
   users: readonly User[];
-  subscribeWebhook: boolean;
-  onSubscribeWebhookChange: (next: boolean) => void;
   /** Set once activation has returned, success or partial. */
   result: MetaActivationResult | null;
   error: string | null;
@@ -55,8 +53,6 @@ const MetaReviewStep = ({
   stages,
   tags,
   users,
-  subscribeWebhook,
-  onSubscribeWebhookChange,
   result,
   error,
   retrying,
@@ -209,15 +205,6 @@ const MetaReviewStep = ({
           </ul>
         ) : null}
       </section>
-
-      <div className="border-t border-line pt-4">
-        <CheckOption
-          checked={subscribeWebhook}
-          onChange={onSubscribeWebhookChange}
-          label="Deliver leads instantly."
-          hint="On by default. Turned off, leads still arrive — on the ten-minute check instead of in seconds."
-        />
-      </div>
 
       {error ? (
         <Notice role="alert" tone="negative">

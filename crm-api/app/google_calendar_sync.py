@@ -10,7 +10,9 @@ Handles:
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -471,35 +473,54 @@ async def sync_vistaar_event_to_google(
 
 async def register_calendar_webhook_channel(
     connection: dict[str, Any],
-    calendar_id: str,
+    calendar_doc: dict[str, Any],
     webhook_url: str,
-) -> dict[str, Any]:
-    """Registers a push notification watch channel for a calendar."""
+) -> bool:
+    """Create a watch and replace the old channel only if it is still current."""
     access_token = await get_valid_access_token(connection)
     channel_id = str(uuid.uuid4())
-    token = f"org_{connection['organizationId']}"
+    token = secrets.token_urlsafe(32)
+    previous_channel = calendar_doc.get("webhookChannelId")
+    previous_resource = calendar_doc.get("webhookResourceId")
 
     async with GoogleCalendarClient(access_token) as client:
-        watch_res = await client.watch_calendar(
-            calendar_id=calendar_id,
+        watch = await client.watch_calendar(
+            calendar_id=calendar_doc["calendarId"],
             channel_id=channel_id,
             webhook_url=webhook_url,
             token=token,
         )
-        resource_id = watch_res.get("resourceId")
-        exp_timestamp_ms = int(watch_res.get("expiration", 0))
-        expires_at = datetime.fromtimestamp(exp_timestamp_ms / 1000, tz=timezone.utc) if exp_timestamp_ms else datetime.now(timezone.utc) + timedelta(days=7)
-
-        await db.get_database()[CALENDARS_COLLECTION].update_one(
-            {"connectionId": connection["_id"], "calendarId": calendar_id},
-            {
-                "$set": {
-                    "webhookChannelId": channel_id,
-                    "webhookResourceId": resource_id,
-                    "webhookExpiresAt": expires_at,
-                    "updatedAt": datetime.now(timezone.utc),
-                }
-            },
+        resource_id = watch.get("resourceId")
+        if not isinstance(resource_id, str) or not resource_id:
+            raise ValueError("Google Calendar watch is missing its resource ID.")
+        now = db.utc_now()
+        expiration = int(watch.get("expiration") or 0)
+        expires_at = (
+            datetime.fromtimestamp(expiration / 1000, tz=timezone.utc)
+            if expiration else now + timedelta(days=7)
         )
-        return watch_res
-
+        result = await db.get_database()[CALENDARS_COLLECTION].update_one(
+            {
+                "_id": calendar_doc["_id"],
+                "connectionId": connection["_id"],
+                "syncEnabled": True,
+                "webhookChannelId": previous_channel,
+            },
+            {"$set": {
+                "webhookChannelId": channel_id,
+                "webhookResourceId": resource_id,
+                "webhookTokenHash": hashlib.sha256(token.encode()).hexdigest(),
+                "webhookExpiresAt": expires_at,
+                "updatedAt": now,
+            }},
+        )
+        if result.modified_count:
+            stop_channel, stop_resource = previous_channel, previous_resource
+        else:
+            stop_channel, stop_resource = channel_id, resource_id
+        if stop_channel and stop_resource:
+            try:
+                await client.stop_watch(channel_id=stop_channel, resource_id=stop_resource)
+            except Exception:
+                logger.warning("Unable to stop a superseded Google Calendar watch.")
+        return bool(result.modified_count)

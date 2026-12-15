@@ -5,6 +5,8 @@ Mounted at /api/v1/integrations/google-calendar.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import logging
 from typing import Any
@@ -41,7 +43,6 @@ from app.google_calendar_oauth import (
 from app.google_calendar_reminders import schedule_event_reminders
 from app.google_calendar_sync import (
     get_valid_access_token,
-    register_calendar_webhook_channel,
     sync_calendar_events_from_google,
 )
 from app.permissions import SETTINGS_MANAGE
@@ -408,24 +409,36 @@ async def google_calendar_push_webhook(
     x_goog_channel_id: str | None = Header(default=None, alias="X-Goog-Channel-ID"),
     x_goog_resource_id: str | None = Header(default=None, alias="X-Goog-Resource-ID"),
     x_goog_resource_state: str | None = Header(default=None, alias="X-Goog-Resource-State"),
+    x_goog_channel_token: str | None = Header(default=None, alias="X-Goog-Channel-Token"),
 ) -> dict[str, Any]:
     """
     Public webhook receiver for Google Calendar push notifications.
     Triggered whenever a subscribed calendar changes.
     """
-    if not x_goog_channel_id:
+    if not x_goog_channel_id or x_goog_resource_state not in ("sync", "exists", "not_exists"):
         return {"status": "ignored"}
 
-    # 'sync' state is the initial handshake signal sent upon watch subscription
+    # Google can send this handshake before the watch response reaches us.
     if x_goog_resource_state == "sync":
-        logger.info("Google Calendar webhook handshake received for channel: %s", x_goog_channel_id)
         return {"status": "handshake_ok"}
 
     database = db.get_database()
-    cal_doc = await database[CALENDARS_COLLECTION].find_one({"webhookChannelId": x_goog_channel_id})
+    cal_doc = await database[CALENDARS_COLLECTION].find_one({
+        "webhookChannelId": x_goog_channel_id,
+        "syncEnabled": True,
+    })
     if not cal_doc:
-        logger.warning("No calendar found for webhook channel: %s", x_goog_channel_id)
         return {"status": "unknown_channel"}
+
+    if not x_goog_resource_id or cal_doc.get("webhookResourceId") != x_goog_resource_id:
+        return {"status": "ignored"}
+    expected_hash = cal_doc.get("webhookTokenHash")
+    if expected_hash and (
+        not isinstance(x_goog_channel_token, str) or not hmac.compare_digest(
+            expected_hash, hashlib.sha256(x_goog_channel_token.encode()).hexdigest()
+        )
+    ):
+        return {"status": "ignored"}
 
     conn = await database[CONNECTIONS_COLLECTION].find_one({"_id": cal_doc["connectionId"]})
     if not conn or conn.get("status") != "connected":

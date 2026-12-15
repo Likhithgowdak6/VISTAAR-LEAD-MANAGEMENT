@@ -478,7 +478,7 @@ async def create_meta_oauth_lead_source_route(
             default_stage=body.defaultStage,
             default_tag_ids=body.defaultTagIds,
             default_assignee_id=body.defaultAssigneeId,
-            subscribe_webhook=body.subscribeWebhook,
+            subscribe_webhook=True,
         )
         return {
             "data": {

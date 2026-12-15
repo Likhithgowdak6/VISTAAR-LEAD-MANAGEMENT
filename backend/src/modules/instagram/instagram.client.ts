@@ -286,3 +286,26 @@ export const listInstagramCapablePages = async ({
         : null,
     }));
 };
+
+/** A Page subscription can already exist for Lead Ads. Leave its subscribed fields intact. */
+export const ensureInstagramPageSubscription = async ({
+  page, appId, fetchImpl = fetch,
+}: {
+  page: InstagramCapablePage;
+  appId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<void> => {
+  const url = new URL(`${META_GRAPH_BASE_URL}/${INSTAGRAM_GRAPH_API_VERSION}/${encodeURIComponent(page.pageId)}/subscribed_apps`);
+  const headers = { authorization: `Bearer ${page.pageAccessToken}` };
+  const current = await fetchImpl(url.toString(), { headers, signal: AbortSignal.timeout(10_000) });
+  const subscriptions = await current.json() as { data?: { id?: string }[] };
+  if (!current.ok || !Array.isArray(subscriptions.data)) throw new Error('Unable to check Meta webhook subscription.');
+  if (subscriptions.data.some((entry) => entry.id === appId)) return;
+
+  // Meta requires at least one Page field. Instagram message fields are configured on the
+  // Instagram webhook object at the app level.
+  url.searchParams.set('subscribed_fields', 'feed');
+  const result = await fetchImpl(url.toString(), { method: 'POST', headers, signal: AbortSignal.timeout(10_000) });
+  const subscription = await result.json() as { success?: boolean };
+  if (!result.ok || subscription.success !== true) throw new Error('Meta did not confirm webhook subscription.');
+};

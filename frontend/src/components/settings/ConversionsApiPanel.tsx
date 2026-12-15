@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 
 import {
-  connectCapi,
   getCapiConnection,
   getCapiStatus,
   setCapiEnabled,
@@ -57,9 +56,7 @@ const STATE_LABELS: Record<string, string> = {
  * conversions as a separate integration: the lead id travels with the event, nothing is
  * collected from a browser, and there is no script to paste anywhere.
  *
- * DISABLED UNTIL SOMEBODY SWITCHES IT ON. Pasting a token stores a credential; the toggle is a
- * separate, deliberate act, because the moment it is on, real conversions start changing how an
- * ad account spends money.
+ * Delivery starts only when a workspace manager explicitly enables it.
  *
  * THE TEST EVENT CODE IS THE SAFE WAY TO PROVE IT. With one set, everything lands in Meta's Test
  * Events tab and nothing touches the advertiser's reporting — so the real milestones flow through
@@ -76,8 +73,6 @@ const ConversionsApiPanel = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [datasetId, setDatasetId] = useState('');
-  const [accessToken, setAccessToken] = useState('');
   const [testEventCode, setTestEventCode] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -127,26 +122,6 @@ const ConversionsApiPanel = () => {
       setBusy(false);
     }
   };
-
-  const connect = () =>
-    run(
-      () =>
-        authedRequest((token) =>
-          connectCapi({
-            token,
-            datasetId: datasetId.trim(),
-            accessToken: accessToken.trim(),
-            testEventCode: testEventCode.trim() || null,
-            selectedEvents: selected,
-          }),
-        ).then(() => {
-          // Cleared the moment it is stored: no reason for an access token to sit in component
-          // state while a success message is on screen.
-          setAccessToken('');
-          setDatasetId('');
-        }),
-      'Dataset connected. Nothing is being sent until you switch delivery on.',
-    );
 
   const eventsLabelId = useId();
   const title = 'Meta Conversions API';
@@ -206,39 +181,23 @@ const ConversionsApiPanel = () => {
               <Icon name="link" size={14} className="shrink-0 text-fg-subtle" />
               <span className="font-code">
                 Dataset {connection.datasetId}
-                {connection.accessTokenLast4 ? ` · token ····${connection.accessTokenLast4}` : ''}
               </span>
             </p>
           ) : null}
         </div>
       ) : null}
 
-      <div className="divide-y divide-line">
-        <SettingRow label="Dataset credentials"
-          hint="The token is encrypted before it is stored and is never shown again. To change it, paste a new one.">
+      {!loadFailed && !connection?.connected ? (
+        <div className={cx('py-4', PAD)}>
+          <Callout tone="neutral" title="Dataset authorization is awaiting platform setup">
+            <p>Contact Vistaar support for access to Meta conversion reporting.</p>
+          </Callout>
+        </div>
+      ) : null}
+
+      {connection?.connected ? <div className="divide-y divide-line">
+        <SettingRow label="Test delivery">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Dataset ID" htmlFor="capi-dataset">
-              <Input
-                id="capi-dataset"
-                value={datasetId}
-                onChange={(e) => setDatasetId(e.target.value)}
-                placeholder={connection?.datasetId ?? '1234567890123'}
-                autoComplete="off"
-                className={cx('font-code', TOUCH)}
-              />
-            </Field>
-
-            <Field label="Access token" htmlFor="capi-token">
-              <Input
-                id="capi-token"
-                type="password"
-                value={accessToken}
-                onChange={(e) => setAccessToken(e.target.value)}
-                autoComplete="off"
-                className={cx('font-code', TOUCH)}
-              />
-            </Field>
-
             <Field label="Test event code" htmlFor="capi-test-code"
               hint="While this is set, nothing reaches your real reporting.">
               <Input
@@ -285,7 +244,7 @@ const ConversionsApiPanel = () => {
             })}
           </fieldset>
         </SettingRow>
-      </div>
+      </div> : null}
 
       <PanelFooter status={messages}>
         {connection?.connected ? (
@@ -333,15 +292,6 @@ const ConversionsApiPanel = () => {
           </>
         ) : null}
 
-        <Button
-          variant={connection?.connected ? 'secondary' : 'primary'}
-          icon={connection?.connected ? 'key' : 'plug'}
-          onClick={connect}
-          disabled={busy || datasetId.trim() === '' || accessToken.trim() === ''}
-          className={TOUCH}
-        >
-          {connection?.connected ? 'Replace credentials' : 'Connect dataset'}
-        </Button>
       </PanelFooter>
 
       {status ? (

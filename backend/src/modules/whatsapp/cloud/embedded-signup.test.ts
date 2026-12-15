@@ -118,14 +118,14 @@ describe('Meta server-to-server onboarding', () => {
   });
   it('records Graph error codes, an allowlisted reason and the Meta trace header for support', async () => {
     const fetchFn = vi.fn(async () => Response.json({ error: {
-      code: 100, error_subcode: 36008, message: `redirect_uri is invalid: ${token}`, fbtrace_id: 'BodyTrace987',
+      code: 100, error_subcode: 36008, message: `diagnostic containing ${token}`, fbtrace_id: 'BodyTrace987',
     } }, { status: 400, headers: { 'x-fb-trace-id': 'HeaderTrace123' } }));
     await expect(exchangeSignupCode('short-lived-code', fetchFn)).rejects.toMatchObject({
-      code: 'META_SIGNUP_REQUEST_FAILED',
+      code: 'META_SIGNUP_REDIRECT_MISMATCH',
     });
     expect(logger.warn).toHaveBeenCalledWith({
       stage: 'exchange', graphStatus: 400, graphCode: 100, graphSubcode: 36008, graphFailure: 'redirect_uri',
-      graphTraceId: 'HeaderTrace123',
+      graphTraceId: 'HeaderTrace123', explicitRedirect: false,
     }, 'WhatsApp Embedded Signup Graph request failed.');
   });
   it('uses a valid body trace ID when the trace header is invalid', async () => {

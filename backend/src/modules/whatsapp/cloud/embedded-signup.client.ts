@@ -52,15 +52,22 @@ const signupGraphRequest = async (
     }
     return body as Record<string, unknown>;
   } catch {
+    const redirectMismatch = stage === 'exchange' && graphError?.code === 100 && graphError.error_subcode === 36008;
     logger.warn({
       stage, graphStatus,
       graphCode: Number.isInteger(graphError?.code) ? graphError?.code : undefined,
       graphSubcode: Number.isInteger(graphError?.error_subcode) ? graphError?.error_subcode : undefined,
-      graphFailure: graphFailureReason(graphError?.message),
+      graphFailure: redirectMismatch ? 'redirect_uri' : graphFailureReason(graphError?.message),
+      ...(stage === 'exchange' ? { explicitRedirect: Boolean(env.WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI) } : {}),
       graphTraceId: graphTraceId(traceHeader) ?? graphTraceId(graphError?.fbtrace_id),
     }, 'WhatsApp Embedded Signup Graph request failed.');
-    throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_REQUEST_FAILED',
-      message: 'Meta could not finish the connection. Check your Meta setup and try Connect with Meta again.' });
+    throw createHttpError({
+      statusCode: 502,
+      code: redirectMismatch ? 'META_SIGNUP_REDIRECT_MISMATCH' : 'META_SIGNUP_REQUEST_FAILED',
+      message: redirectMismatch
+        ? 'Meta rejected the WhatsApp sign-in redirect. Contact Vistaar support.'
+        : 'Meta could not finish the connection. Check your Meta setup and try Connect with Meta again.',
+    });
   }
 };
 

@@ -81,67 +81,12 @@ describe('an unconnected workspace', () => {
     expect(await screen.findByText(/no pixel and no script/i)).toBeInTheDocument();
   });
 
-  it('cannot connect without both a dataset and a token', async () => {
+  it('shows platform setup status without requesting a dataset token', async () => {
     render(<ConversionsApiPanel />);
 
-    const button = await screen.findByRole('button', { name: 'Connect dataset' });
-
-    expect(button).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Dataset ID'), { target: { value: '1234567890123' } });
-    expect(button).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Access token'), { target: { value: 'a-token-value' } });
-    expect(button).toBeEnabled();
-  });
-
-  it('offers no delivery toggle at all', async () => {
-    // There is nothing to switch on, and a toggle that cannot work is worse than no toggle.
-    render(<ConversionsApiPanel />);
-
-    await screen.findByRole('button', { name: 'Connect dataset' });
-
+    expect(await screen.findByText(/Dataset authorization is awaiting platform setup/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Access token')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Start sending/i })).not.toBeInTheDocument();
-  });
-});
-
-describe('storing a credential does not start delivery', () => {
-  it('says so when the dataset is connected', async () => {
-    mocks.connectCapi.mockResolvedValue({ data: connection({ connected: true }) });
-
-    render(<ConversionsApiPanel />);
-
-    fireEvent.change(await screen.findByLabelText('Dataset ID'), {
-      target: { value: '1234567890123' },
-    });
-    fireEvent.change(screen.getByLabelText('Access token'), { target: { value: 'a-token-value' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect dataset' }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      /until you switch delivery on/i,
-    );
-  });
-
-  it('clears the token out of the form once it is stored', async () => {
-    mocks.connectCapi.mockResolvedValue({ data: connection({ connected: true }) });
-
-    render(<ConversionsApiPanel />);
-
-    fireEvent.change(await screen.findByLabelText('Dataset ID'), {
-      target: { value: '1234567890123' },
-    });
-    fireEvent.change(screen.getByLabelText('Access token'), { target: { value: 'a-token-value' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect dataset' }));
-
-    await waitFor(() =>
-      expect((screen.getByLabelText('Access token') as HTMLInputElement).value).toBe(''),
-    );
-  });
-
-  it('masks the token as it is typed', async () => {
-    render(<ConversionsApiPanel />);
-
-    expect(await screen.findByLabelText('Access token')).toHaveAttribute('type', 'password');
   });
 });
 
@@ -164,9 +109,8 @@ describe('a connected workspace', () => {
 
     await screen.findByText(/Dataset 1234567890123/);
 
-    // Four characters of a token hundreds of characters long identify nothing on their own.
-    expect(screen.getByText(/····bcd1/)).toBeInTheDocument();
-    expect((screen.getByLabelText('Access token') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByText(/bcd1/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Access token')).not.toBeInTheDocument();
   });
 
   it('reads as paused until delivery is switched on', async () => {
@@ -223,6 +167,10 @@ describe('a connected workspace', () => {
 });
 
 describe('what the milestones mean', () => {
+  beforeEach(() => {
+    mocks.getCapiConnection.mockResolvedValue({ data: connection({ connected: true }) });
+  });
+
   it('says a purchase is money arriving, not an invoice being raised', async () => {
     // The single most important distinction on this screen: reporting invoices as sales would
     // optimise the ad account toward people who get billed rather than people who pay.

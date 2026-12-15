@@ -189,7 +189,7 @@ describe('Step 1 — connecting Facebook', () => {
     renderAuthed(<LeadSourcesPage />);
     const dialog = await openWizard();
 
-    expect(await within(dialog).findByText(/isn.t set up on this server/i)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/awaiting platform setup/i)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Connect Facebook' })).toBeDisabled();
   });
 
@@ -201,7 +201,7 @@ describe('Step 1 — connecting Facebook', () => {
     await waitFor(() => expect(endpoints.listConnectedMetaPages).toHaveBeenCalledTimes(1));
   });
 
-  it('shows only the last four characters of the stored credential', async () => {
+  it('shows reconnect status without displaying credential details', async () => {
     endpoints.getMetaConnection.mockResolvedValue({
       data: { connection: { ...CONNECTION, status: 'needs_attention' }, configured: true },
     });
@@ -209,8 +209,8 @@ describe('Step 1 — connecting Facebook', () => {
     renderAuthed(<LeadSourcesPage />);
     const dialog = await openWizard();
 
-    expect(await within(dialog).findByText(/····wxyz/)).toBeInTheDocument();
-    expect(within(dialog).getByText('Needs attention')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Needs attention')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/wxyz/)).not.toBeInTheDocument();
   });
 });
 
@@ -594,14 +594,12 @@ describe('Step 7 — an existing connection', () => {
   });
 });
 
-describe('The manual Page-token form still works', () => {
-  it('is still reachable, now behind the fallback disclosure', async () => {
+describe('Lead source connection options', () => {
+  it('only offers Facebook authorization for new sources', async () => {
     renderAuthed(<LeadSourcesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Use a Page access token instead' }));
-
-    expect(screen.getByLabelText('Page access token')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Test connection' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Connect Facebook' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Page access token')).not.toBeInTheDocument();
   });
 
   it('does not offer Google Sheet creation any more', async () => {

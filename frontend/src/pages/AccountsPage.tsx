@@ -5,7 +5,6 @@ import { useAuth } from '../auth/AuthContext';
 import AccountRow from '../components/accounts/AccountRow';
 import AddAccountForm from '../components/accounts/AddAccountForm';
 import ConnectCloudModal from '../components/accounts/ConnectCloudModal';
-import ConnectQrModal from '../components/accounts/ConnectQrModal';
 import { type AccountRemoval, type RealtimeValue, type WhatsAppAccount } from '../components/types';
 import { EmptyState, ErrorState, Section } from '../crm/ui/primitives';
 import { AdminPage, InlineNotice, ListSkeleton } from '../crm/workspace-admin/layout';
@@ -77,7 +76,7 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
 
       <Section
         title="Numbers"
-        description="Disposable numbers only — never a personal or client number."
+        description="Connect a WhatsApp Business number through Meta."
         actions={!loading && !error ? <span className="tnum text-meta text-fg-subtle">{accounts.length}</span> : null}
       >
         {loading ? <ListSkeleton rows={2} avatar label="Loading accounts…" /> : null}
@@ -91,7 +90,7 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
             compact
             icon="whatsapp"
             title="No numbers yet"
-            body={canManage ? 'Add a WhatsApp number below to get started.' : 'An admin can add a WhatsApp number.'}
+            body={canManage && cloudAvailable ? 'Add a WhatsApp number below to get started.' : 'An admin can add a WhatsApp number.'}
           />
         ) : null}
         {accounts.length > 0 ? (
@@ -109,31 +108,25 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
         ) : null}
       </Section>
 
-      {canManage ? <AddAccountForm onCreated={load} cloudAvailable={cloudAvailable} /> : null}
+      {canManage && cloudAvailable ? (
+        <AddAccountForm onCreated={(account) => {
+          setConnecting(account);
+          void load();
+        }} />
+      ) : null}
+      {canManage && !loading && !error && !cloudAvailable ? (
+        <InlineNotice>Official WhatsApp signup is awaiting platform setup.</InlineNotice>
+      ) : null}
 
-      {/* The two connect flows have nothing in common: one polls for a QR scan, the other is a
-          credentials form. Chosen by the account's own provider rather than by a toggle, so a
-          number can never be offered the flow it cannot complete. */}
       {connecting ? (
-        connecting.provider === 'cloud' ? (
-          <ConnectCloudModal
-            account={connecting}
-            onClose={() => {
-              setConnecting(null);
-              void load();
-            }}
-            onConnected={load}
-          />
-        ) : (
-          <ConnectQrModal
-            account={connecting}
-            onClose={() => {
-              setConnecting(null);
-              void load();
-            }}
-            onConnected={load}
-          />
-        )
+        <ConnectCloudModal
+          account={connecting}
+          onClose={() => {
+            setConnecting(null);
+            void load();
+          }}
+          onConnected={load}
+        />
       ) : null}
     </div>
   );

@@ -8,12 +8,14 @@
  *
  * NOTHING HERE RETURNS A TOKEN. The dashboard sees a handle, a Page name, a last-4 and a status.
  */
+import { env } from '../../config/env.js';
+import { instagramAppSecret } from './instagram-webhook.signature.js';
 import { logger } from '../../config/logger.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 import { decryptMetaAccessTokenFromStorage } from '../lead-sources/meta-credentials.service.js';
 import { MetaConnection } from '../lead-sources/meta-connection.model.js';
 import { InstagramAccount } from './instagram-account.model.js';
-import { listInstagramCapablePages } from './instagram.client.js';
+import { ensureInstagramPageSubscription, listInstagramCapablePages, type InstagramCapablePage } from './instagram.client.js';
 import { setInstagramThreadAutomation } from './instagram-automation.service.js';
 import {
   encryptInstagramPageTokenForStorage,
@@ -123,13 +125,20 @@ export const listAvailableInstagramAccounts = asyncHandler(async (req, res) => {
  * credential for an admin to handle or mislay.
  */
 export const connectInstagramAccount = asyncHandler(async (req, res) => {
-  const { pageId, instagramAccountId, username, pageName } = req.body ?? {};
+  const { pageId, instagramAccountId } = req.body ?? {};
+  const organizationId = req.auth?.organization?._id;
 
   if (!pageId || !instagramAccountId) {
     res.status(400).json({
       error: { code: 'INSTAGRAM_SELECTION_REQUIRED', message: 'Choose an Instagram account.' },
     });
+    return;
+  }
 
+  if (!env.META_APP_ID || !env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN || !instagramAppSecret()) {
+    res.status(503).json({
+      error: { code: 'INSTAGRAM_WEBHOOK_UNAVAILABLE', message: 'Instagram webhook delivery is awaiting platform setup.' },
+    });
     return;
   }
 
@@ -147,40 +156,54 @@ export const connectInstagramAccount = asyncHandler(async (req, res) => {
     return;
   }
 
-  let pageToken: string | null;
-
+  let selected: InstagramCapablePage | undefined;
   try {
     const pages = await listInstagramCapablePages({ userAccessToken: userToken });
-    pageToken = pages.find((page) => page.pageId === String(pageId))?.pageAccessToken ?? null;
+    selected = pages.find((page) =>
+      page.pageId === String(pageId) && page.instagram?.id === String(instagramAccountId));
   } catch {
-    pageToken = null;
+    res.status(502).json({
+      error: { code: 'INSTAGRAM_PAGES_UNAVAILABLE', message: 'Meta could not verify this Page. Reconnect Facebook and try again.' },
+    });
+    return;
   }
 
-  if (!pageToken) {
-    res.status(502).json({
-      error: {
-        code: 'INSTAGRAM_PAGE_TOKEN_UNAVAILABLE',
-        message:
-          'Meta would not issue a token for that Page. You need the Messages task on it, and "Allow Access to Messages" must be on in the Instagram app settings.',
-      },
+  if (!selected?.instagram) {
+    res.status(403).json({
+      error: { code: 'INSTAGRAM_SELECTION_UNAVAILABLE', message: 'That Instagram account is unavailable through your selected Page.' },
     });
+    return;
+  }
 
+  const identity = { instagramAccountId: selected.instagram.id, organizationId };
+  const existing = await InstagramAccount.exists({ instagramAccountId: selected.instagram.id, organizationId: { $ne: organizationId } });
+  if (existing) {
+    res.status(409).json({
+      error: { code: 'INSTAGRAM_ACCOUNT_TAKEN', message: 'That Instagram account is already connected to another workspace.' },
+    });
+    return;
+  }
+
+  try {
+    await ensureInstagramPageSubscription({ page: selected, appId: env.META_APP_ID });
+  } catch {
+    res.status(502).json({
+      error: { code: 'INSTAGRAM_WEBHOOK_SUBSCRIPTION_FAILED', message: 'Meta did not confirm webhook delivery. Check your Page permissions and try again.' },
+    });
     return;
   }
 
   try {
     const account = await InstagramAccount.findOneAndUpdate(
-      // Keyed on the Instagram account id alone, matching the unique index - so reconnecting
-      // overwrites rather than accumulating, and another workspace's account is refused below.
-      { instagramAccountId: String(instagramAccountId) },
+      // The unique index prevents another workspace from claiming the same Instagram account.
+      identity,
       {
         $set: {
-          organizationId: req.auth?.organization?._id,
-          pageId: String(pageId),
-          pageName: pageName ?? null,
-          username: username ?? null,
-          encryptedPageAccessToken: encryptInstagramPageTokenForStorage(pageToken),
-          accessTokenLast4: instagramPageTokenLast4(pageToken),
+          pageId: selected.pageId,
+          pageName: selected.pageName,
+          username: selected.instagram.username,
+          encryptedPageAccessToken: encryptInstagramPageTokenForStorage(selected.pageAccessToken),
+          accessTokenLast4: instagramPageTokenLast4(selected.pageAccessToken),
           accessTokenSetAt: new Date(),
           status: 'active',
           lastError: null,

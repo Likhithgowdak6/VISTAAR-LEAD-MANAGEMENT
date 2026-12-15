@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { listAccounts, listLeadSources } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import AddMetaLeadSourceForm from '../components/lead-sources/AddMetaLeadSourceForm';
 import LeadSourceRow from '../components/lead-sources/LeadSourceRow';
 import MetaConnectWizard from '../components/lead-sources/meta/MetaConnectWizard';
 import { cx } from '../crm/ui/cx';
@@ -15,29 +14,10 @@ import {
 } from '../lib/meta-connect';
 import { type LeadSource, type WhatsAppAccount } from '../components/types';
 
-/*
- * ONE WAY IN, plus a fallback.
- *
- * The Google Sheet CREATION form is deliberately no longer offered here. Routing lead ads through
- * a spreadsheet was a workaround for not having Meta's API; now that Facebook Login does the job
- * directly, offering the sheet as a peer choice invites people into the slower, lossier path for
- * no reason.
- *
- * Nothing about sheets has been deleted. AddLeadSourceForm still exists, the API still accepts
- * `kind: 'google_sheet'`, the importer still polls, and every sheet source already configured
- * keeps rendering and syncing in the list below - see LeadSourceRow, which still links out to the
- * spreadsheet. This is a change to what is OFFERED, not to what is SUPPORTED.
- *
- * The pasted Page-access-token form stays too, but behind a disclosure: it is the way out when
- * Facebook Login cannot be used (an unpublished app, a Page the signed-in account has no role
- * on), not a second front door.
- */
 const LeadSourcesPage = () => {
   const { authedRequest } = useAuth();
   const [leadSources, setLeadSources] = useState<LeadSource[]>([]);
   const [accounts, setAccounts] = useState<WhatsAppAccount[]>([]);
-  // Collapsed by default. Open, it would read as "two equal options".
-  const [tokenFallbackOpen, setTokenFallbackOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Read once, on the first render, and wiped from the address bar immediately - otherwise a
@@ -119,29 +99,6 @@ const LeadSourcesPage = () => {
               </Button>
             </div>
 
-            <div className="border-t border-line px-4 py-2.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={tokenFallbackOpen}
-                iconRight={tokenFallbackOpen ? 'chevronUp' : 'chevronDown'}
-                onClick={() => setTokenFallbackOpen((open) => !open)}
-                className={cx('-ml-2', TOUCH)}
-              >
-                {tokenFallbackOpen ? 'Hide' : 'Use a Page access token instead'}
-              </Button>
-              {/* Named for when you need it, not for what it is: nobody goes looking for "the
-                  manual path", they go looking for why Facebook sign-in did not work. */}
-              {tokenFallbackOpen ? (
-                <div className="anim-fade pb-2 pt-1">
-                  <p className="mb-4 max-w-xl text-meta text-fg-muted">
-                    For a Page the signed-in Facebook account has no role on, or while the Meta app
-                    is still unpublished.
-                  </p>
-                  <AddMetaLeadSourceForm accounts={accounts} onCreated={load} />
-                </div>
-              ) : null}
-            </div>
           </section>
         )}
 
