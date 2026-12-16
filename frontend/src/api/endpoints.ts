@@ -845,22 +845,33 @@ export interface ConnectCloudAccountParams extends AccountIdParams {
   accessToken: string;
 }
 
-export interface EmbeddedSignupConfig {
-  available: boolean;
-  appId?: string;
-  configId?: string;
-  graphVersion?: string;
+export interface EmbeddedSignupCandidate {
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
 }
-export const getEmbeddedSignupConfig = ({ token, accountId }: AccountIdParams): Promise<ApiSuccessResponse<EmbeddedSignupConfig>> =>
+export type EmbeddedSignupStatus = 'waiting' | 'connecting' | 'choose' | 'connected' | 'cancelled' | 'failed';
+export interface EmbeddedSignupAttempt {
+  status: EmbeddedSignupStatus;
+  code?: string;
+  message?: string;
+  candidates?: EmbeddedSignupCandidate[];
+}
+type AttemptParams = AccountIdParams & { attemptId: string };
+export const getEmbeddedSignupConfig = ({ token, accountId }: AccountIdParams): Promise<ApiSuccessResponse<{ available: boolean }>> =>
   apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup`, { token });
-export const startEmbeddedSignup = ({ token, accountId }: AccountIdParams): Promise<ApiSuccessResponse<{ state: string }>> =>
-  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/start`, { method: 'POST', token });
-export const exchangeEmbeddedSignup = ({ token, accountId, state, code }: AccountIdParams & { state: string; code: string }): Promise<ApiSuccessResponse<{ exchanged: boolean }>> =>
-  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/exchange`, { method: 'POST', token, body: { state, code } });
-export const completeEmbeddedSignup = ({ token, accountId, ...body }: AccountIdParams & {
-  state: string; phoneNumberId: string; wabaId: string; pin: string;
-}): Promise<ApiSuccessResponse<WhatsAppAccount>> =>
-  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/complete`, { method: 'POST', token, body });
+/** The PIN travels once, in the body, and is held encrypted only until the number registers. */
+export const startEmbeddedSignup = ({ token, accountId, pin, platform }: AccountIdParams & { pin: string; platform: 'web' | 'android' }):
+  Promise<ApiSuccessResponse<{ attemptId: string; authorizeUrl: string }>> =>
+  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/start`, { method: 'POST', token, body: { pin, platform } });
+export const getEmbeddedSignupAttempt = ({ token, accountId, attemptId }: AttemptParams): Promise<ApiSuccessResponse<EmbeddedSignupAttempt>> =>
+  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/${encodeURIComponent(attemptId)}`, { token });
+export const completeEmbeddedSignup = ({ token, accountId, attemptId, phoneNumberId, wabaId }: AttemptParams & { phoneNumberId: string; wabaId: string }):
+  Promise<ApiSuccessResponse<EmbeddedSignupAttempt>> =>
+  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/${encodeURIComponent(attemptId)}/complete`, { method: 'POST', token, body: { phoneNumberId, wabaId } });
+export const cancelEmbeddedSignup = ({ token, accountId, attemptId }: AttemptParams): Promise<ApiSuccessResponse<EmbeddedSignupAttempt>> =>
+  apiFetch(`/whatsapp-accounts/${accountId}/cloud/signup/${encodeURIComponent(attemptId)}/cancel`, { method: 'POST', token });
 
 /**
  * Connects a number through Meta's official Cloud API.

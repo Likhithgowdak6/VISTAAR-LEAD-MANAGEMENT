@@ -131,14 +131,20 @@
                 intent and src/lib/capacitor-deep-link.ts reads the ids off it. The host below
                 exists to route the intent, not to be loaded.
 
-                No `pathPrefix`: both link shapes are the site root with a query string, and
-                `android:path*` attributes do not match against a query anyway.
+                PATHS, NOT THE WHOLE HOST. Lead and reminder links are the site root with a query
+                string (`android:path*` never matches the query), so `path="/"` keeps them. `/app/`
+                is the return from Connect WhatsApp. Everything else on the host must stay in the
+                browser - above all /api/v1/whatsapp-accounts/signup/callback, where Meta sends
+                its one-time code: an app that claimed it would swallow the code and the server
+                would never finish the connection.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="vistaarcrm.duckdns.org" />
+                <data android:path="/" />
+                <data android:pathPrefix="/app/" />
             </intent-filter>
 
         </activity>

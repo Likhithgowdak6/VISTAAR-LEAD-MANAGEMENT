@@ -30,6 +30,7 @@ import stageRouter from './modules/stages/stage.routes.js';
 import tagRouter from './modules/tags/tag.routes.js';
 import userRouter from './modules/users/user.routes.js';
 import whatsappAccountRouter from './modules/whatsapp-accounts/whatsapp-account.routes.js';
+import { embeddedSignupCallback } from './modules/whatsapp-accounts/embedded-signup.controller.js';
 
 import { createGatewayRouter } from './modules/whatsapp/gateway.routes.js';
 import { createInstagramGatewayRouter } from './modules/instagram/instagram-gateway.routes.js';
@@ -128,6 +129,9 @@ app.use('/api/v1/instagram', instagramPublicRouter);
 // never end up behind authenticateRequest. Express matches in order, and the public router
 // only claims /webhook.
 app.use('/api/v1/instagram', instagramRouter);
+// Meta's fixed Embedded Signup redirect. Mounted ahead of the authenticated router: the browser
+// arrives from facebook.com with no CRM session, and the single-use state is its credential.
+app.get('/api/v1/whatsapp-accounts/signup/callback', embeddedSignupCallback);
 app.use('/api/v1/whatsapp-accounts', whatsappAccountRouter);
 app.use('/api/v1/realtime', realtimeRouter);
 app.use('/api/v1/settings', organizationSettingsRouter);

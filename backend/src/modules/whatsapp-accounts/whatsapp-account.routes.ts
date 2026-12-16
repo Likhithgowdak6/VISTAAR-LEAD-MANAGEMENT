@@ -2,7 +2,7 @@ import { Router } from 'express';
 
 import { requireFeature } from '../organizations/feature-access.service.js';
 import {
-  getEmbeddedSignupConfig, startEmbeddedSignup, exchangeEmbeddedSignup, completeEmbeddedSignup,
+  cancelEmbeddedSignup, completeEmbeddedSignup, getEmbeddedSignupAttempt, getEmbeddedSignupConfig, startEmbeddedSignup,
 } from './embedded-signup.controller.js';
 
 import {
@@ -62,8 +62,9 @@ whatsappAccountRouter.post('/:accountId/connect', requireAccountsManage, connect
 whatsappAccountRouter.post('/:accountId/cloud', requireAccountsManage, connectCloudAccount);
 whatsappAccountRouter.get('/:accountId/cloud/signup', requireAccountsManage, getEmbeddedSignupConfig);
 whatsappAccountRouter.post('/:accountId/cloud/signup/start', requireAccountsManage, startEmbeddedSignup);
-whatsappAccountRouter.post('/:accountId/cloud/signup/exchange', requireAccountsManage, exchangeEmbeddedSignup);
-whatsappAccountRouter.post('/:accountId/cloud/signup/complete', requireAccountsManage, completeEmbeddedSignup);
+whatsappAccountRouter.get('/:accountId/cloud/signup/:attemptId', requireAccountsManage, getEmbeddedSignupAttempt);
+whatsappAccountRouter.post('/:accountId/cloud/signup/:attemptId/complete', requireAccountsManage, completeEmbeddedSignup);
+whatsappAccountRouter.post('/:accountId/cloud/signup/:attemptId/cancel', requireAccountsManage, cancelEmbeddedSignup);
 whatsappAccountRouter.post('/:accountId/cloud/test', requireAccountsManage, testCloudAccount);
 whatsappAccountRouter.delete('/:accountId/cloud', requireAccountsManage, disconnectCloudAccount);
 // Reading templates is gated on messages.send, not accounts.manage: staff hold no accounts

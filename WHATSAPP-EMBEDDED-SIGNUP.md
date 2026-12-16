@@ -1,89 +1,112 @@
 # Connect with Meta — WhatsApp SaaS onboarding
 
-Customers can open **Team & Accounts → WhatsApp Numbers**, create an **Official WhatsApp API**
-account, then choose **Connect → Connect with Meta**. They authorize their own WhatsApp assets in
-Meta's popup instead of copying tokens and IDs. They choose a six-digit WhatsApp two-step verification
-PIN before opening Meta (or supply the existing PIN). This is not the SMS verification code.
+Customers open **Team & Accounts → WhatsApp Numbers**, create an **Official WhatsApp API** account,
+then choose **Connect → Connect with Meta**. They enter a six-digit WhatsApp two-step verification
+PIN (a new one, or the number's existing PIN; not the SMS code), sign in with Meta, select their
+business and number, and Vistaar finishes the connection and webhook setup. Nobody pastes a token
+or a webhook URL.
 
-## Platform setup (once per SaaS installation)
+## How it works (since 2026-12)
 
-This integration uses Embedded Signup **v4**. It is intended for
-Tech Providers, with customers paying Meta directly. It does not implement a Solution Partner credit
-line, WABA-only onboarding, multi-WABA onboarding, or WhatsApp Business App coexistence/history sync.
-Unsupported completion types fail with an explanation rather than marking a number connected.
+The earlier version opened Meta with the JavaScript SDK's `FB.login()`. The SDK sends Meta its own
+per-session `xd_arbiter` redirect URI, which a server can never repeat, so every code exchange
+failed with Graph `100` / subcode `36008` (redirect_uri mismatch). Omitting the redirect, trimming
+the SDK URL and using the CRM page URL were all tried live and all failed.
 
-1. Complete Meta's Tech Provider onboarding, business verification, and required App Review / Advanced
-   Access for the WhatsApp permissions used by the app. Development mode is for app-role testing;
-   building this button does not grant access to arbitrary customer assets.
-2. Under **Facebook Login for Business → Settings**, enable the OAuth / JavaScript SDK settings in
-   Meta's implementation guide. Add the actual HTTPS workspace domain and exact allowed redirect URI.
-3. Create a **WhatsApp Embedded Signup** configuration for Cloud API phone-number onboarding. Select
-   only required products/assets/permissions. Save the Configuration ID.
-4. Configure the platform variables in `backend/.env` (never in Vite variables):
+The dashboard now opens Meta's **Facebook Login for Business** dialog itself
+(`https://www.facebook.com/v27.0/dialog/oauth` with `config_id`, `response_type=code`,
+`override_default_response_type=true`, `extras={"setup":{}}`) with ONE fixed redirect URI, and the
+server uses exactly that URI for the code exchange. Meta's manual-login docs require the exchange's
+`redirect_uri` to be identical to the dialog's; this makes them identical by construction.
+
+```
+dashboard ── POST …/cloud/signup/start {pin, platform} ──▶ Node: single-use state bound to
+          ◀─ {attemptId, authorizeUrl} ─────────────────    (workspace, admin, account, attempt)
+browser ──▶ Meta dialog (sign in, pick business + number)
+Meta ────▶ GET /api/v1/whatsapp-accounts/signup/callback?code&state      (server only)
+           state consumed (GETDEL) → admin re-authorised → code exchanged (same redirect_uri)
+           → debug_token: WABAs THIS authorisation granted → their numbers
+           → 1 number: verify ownership, subscribe app to WABA, register with PIN, save
+           → several: wait for the admin's choice (only granted numbers accepted)
+browser ◀─ web: 303 to /?whatsappSignup=<attempt>&whatsappAccount=<account>
+           android: page with an "Open the Vistaar app" button (intent:// to this package only)
+dashboard ── GET …/cloud/signup/<attempt> (polls) ──▶ waiting | connecting | choose | connected | cancelled | failed
+```
+
+- The code, business token, app secret and PIN never appear in a URL returned to the app, in
+  browser storage, or in logs. The browser only ever sees the attempt id, which is useless without
+  the same signed-in workspace, admin and account.
+- Graph failures are logged with stage (`exchange`, `debug_token`, `phone_numbers`, `register`),
+  HTTP status, Graph code, subcode and trace id only.
+- Each state works once. A replayed or duplicate callback changes nothing. Attempts expire after
+  15 minutes and states after 10.
+- If subscription or registration fails, the account stays exactly as it was. The admin sees
+  the reason and a **Try again** button that reuses the same authorisation for up to 10 minutes,
+  without going back through Meta.
+- Existing numbers and QR accounts are untouched.
+
+**Remaining uncertainty:** Meta documents Embedded Signup as running through the JavaScript SDK. The
+manual dialog with `config_id` is documented for Login for Business; whether the WhatsApp setup
+screens appear in that dialog for this configuration is only confirmed by a live attempt. If they do
+not, the fallback is Meta's hosted Embedded Signup link plus the `PARTNER_ADDED` webhook, which
+cannot be bound to a workspace without extra matching.
+
+### Android
+
+The APK opens the dialog in the phone's browser (the WebView navigating to an external host hands
+the URL to the system browser). After Meta, the callback page offers **Open the Vistaar app**.
+Either way, the app re-checks the attempt whenever it returns to the foreground, and on a cold
+start it resumes the attempt it saved before leaving. The App Link filter claims only `/` and `/app/`, never the
+callback path, so the browser, not the app, delivers Meta's code to the server.
+
+## Platform setup (once per installation)
+
+Embedded Signup **v4**, Tech Provider model (customers pay Meta directly). No Solution Partner
+credit line, no coexistence/history sync.
+
+1. Tech Provider onboarding, business verification and App Review / Advanced Access for
+   `whatsapp_business_management` and `whatsapp_business_messaging`.
+2. **Facebook Login for Business → Settings:** Client OAuth login and Web OAuth login on;
+   **Use Strict Mode for redirect URIs** on; add this exact URI to **Valid OAuth Redirect URIs**:
+
+   `https://<your-domain>/api/v1/whatsapp-accounts/signup/callback`
+
+   (production: `https://vistaarcrm.duckdns.org/api/v1/whatsapp-accounts/signup/callback`).
+   It lives under `/api/v1/whatsapp-accounts`, which Caddy already sends to Node, so the code is
+   consumed by the server and never reaches the single-page app.
+3. A **WhatsApp Embedded Signup** configuration for Cloud API phone-number onboarding; note its
+   Configuration ID.
+4. `backend/.env` (never Vite variables):
 
    ```dotenv
    WHATSAPP_CLOUD_ENABLED=true
    WHATSAPP_EMBEDDED_SIGNUP_APP_ID=<platform-meta-app-id>
-   WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID=<facebook-login-for-business-configuration-id>
+   WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID=<configuration-id>
    WHATSAPP_CLOUD_APP_SECRET=<platform-meta-app-secret>
    WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN=<platform-generated-verification-token>
+   # Optional. Empty: derived from the first public HTTPS FRONTEND_ORIGIN + the path above.
+   WHATSAPP_EMBEDDED_SIGNUP_CALLBACK_URL=
    ```
 
-   App ID falls back to `META_APP_ID`; app secret falls back to `META_APP_SECRET`. If a separate
-   WhatsApp app is used, set both WhatsApp-specific values consistently. These are **platform**
-   settings; customers never enter the platform app secret. Existing encryption key settings are
-   required for both temporary and permanent business-token storage.
+   `WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI` is no longer read. It is still accepted, so an existing
+   `.env` keeps booting.
+5. Webhook `/api/v1/whatsapp/cloud/webhook` verified with the platform token; subscribe `messages`
+   (and `account_update`). Signature verification stays on.
+6. Deploy Node and the rebuilt frontend. For Android App Links, `/.well-known/assetlinks.json` must
+   be served as `application/json` (see `deploy/Caddyfile`) and must list the release certificate.
 
-   If Meta Support requires a redirect URI for your app's code exchange, set
-   `WHATSAPP_EMBEDDED_SIGNUP_REDIRECT_URI` to the exact HTTPS page where the SDK initializes and
-   signup launches, such as `https://crm.example.com/team`. Allow the same URL in Facebook Login
-   for Business and use that page for a fresh signup attempt.
-5. In the WhatsApp product, verify the existing HTTPS webhook callback
-   `/api/v1/whatsapp/cloud/webhook` using the platform verify token. Subscribe to `messages` and
-   `account_update` as required by Meta. Keep signature verification enabled.
-6. Deploy the Node backend and rebuilt frontend, restart `vistaar`. The new routes are under
-   `/api/v1/whatsapp-accounts/:accountId/cloud/signup/*`, already routed to Node by `deploy/Caddyfile`.
-   Python images and existing QR connections require no changes for this feature.
-7. Use the HTTPS website in a browser for onboarding, with Meta popups allowed. Embedded webviews
-   and the Android app are not an independently verified Embedded Signup entry point.
-
-If setup is incomplete, the connection modal explains that platform setup is pending. Manual
-credential connection remains available as an alternative. Cloud choices are still hidden when
-`WHATSAPP_CLOUD_ENABLED` is false, preserving existing installations.
-
-## What happens on connection
-
-- Only an authenticated account manager with a changed password may use the four signup endpoints.
-- The configuration response contains public App/Configuration IDs only, never the app secret.
-- A random ten-minute attempt is bound to organization, admin user, and existing Cloud account.
-- The Facebook JS SDK opens directly from the user's click. Only exact approved Facebook origins
-  are accepted for session events; the server independently checks phone-to-WABA membership.
-- The short-lived code is exchanged immediately on the server, independently of session-event
-  arrival order. The business token is encrypted using the existing Cloud token encryption before
-  it is temporarily stored in Redis, with a ten-minute expiry. No tokens/codes/PINs are written
-  to browser storage or emitted to the console.
-- Redis atomic GETDEL makes each code exchange and completion single-use across Node instances.
-  Redis is required; failures do not fall back to memory. Failed/expired attempts require starting
-  again; a consumed code is never retried automatically.
-- The existing account service verifies the number with Meta, verifies WABA membership and
-  subscribes the app to the WABA, then registers the phone with the supplied PIN. Only after success
-  does it save the encrypted token and mark the account active. Existing active-account credentials
-  remain unchanged if validation/subscription/registration fails.
-- A preflight collision check rejects a phone already connected elsewhere; the existing global
-  unique phone-number index remains the final guarantee against ambiguous inbound tenant routing.
-- The customer sees the verified name and number. Meta may also require them to add their own
-  payment method in WhatsApp Manager. The popup finishing alone does not prove real message delivery.
-
-Cancellation, SDK load errors, denied login, unsupported flows, timeouts, and server errors display
-actionable feedback. Listeners are removed when the modal closes, and late callbacks are ignored.
+If setup is incomplete the dialog says so; Cloud choices stay hidden while `WHATSAPP_CLOUD_ENABLED`
+is false.
 
 ## Release acceptance
 
 Use a role-enabled Meta test customer first, then a separate customer business after app approval.
 Confirm actual number ownership, subscription, registration, encrypted storage, inbound messages,
 delivery receipts, sending within the service window, and approved-template sending outside it.
-Verify cancellation, denied access, cross-tenant/account attempts, expired/replayed attempts, and
-popup blockers. No automated local test contacts Meta, sends a message, or onboards a real number.
+Verify cancellation, denied access, cross-tenant/account attempts, expired/replayed attempts, a
+second callback, and returning to the Android app after both success and cancellation. If a live
+attempt fails, record the stage, Graph code, subcode and trace id from the Node log. No automated
+local test contacts Meta, sends a message, or onboards a real number.
 
 Token expiration or revocation still requires reconnecting; automated business-token renewal and
 account-update lifecycle processing are not introduced by this change. Existing outbound provider
@@ -92,7 +115,9 @@ error handling reports invalid tokens. Do not promise permanent authorization.
 ## Primary references
 
 - [Meta Embedded Signup implementation (v4)](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation)
+- [Manually build a login flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow) (redirect_uri must match in the exchange)
+- [Facebook Login for Business](https://developers.facebook.com/docs/facebook-login/facebook-login-for-business)
 - [Onboarding customers as a Tech Provider](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider)
 
-Implementation reviewed against these references on 2026-11-23. No historical billing data is
+Redirect flow reviewed against these references on 2026-12-16. No historical billing data is
 imported, and no existing QR accounts are converted or replaced.

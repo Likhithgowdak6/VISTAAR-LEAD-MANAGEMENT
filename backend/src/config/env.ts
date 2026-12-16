@@ -130,6 +130,20 @@ export const envSchema = z.object({
       return false;
     }
   }, 'Use the HTTPS page where Embedded Signup launches, without credentials or a fragment.').default(''),
+  // Superseded by the callback below and no longer read; still accepted so an existing .env boots.
+  // The fixed URI Meta returns the browser to after Embedded Signup. It must be listed exactly under
+  // Facebook Login for Business > Valid OAuth Redirect URIs, and the same value is sent with the
+  // code exchange. Empty: derived from the first public HTTPS FRONTEND_ORIGIN.
+  WHATSAPP_EMBEDDED_SIGNUP_CALLBACK_URL: z.string().trim().refine((value) => {
+    if (!value) return true;
+    if (!value.startsWith('https://') || /[#?\\\s]/.test(value)) return false;
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }, 'Use an HTTPS URL without credentials, a query string or a fragment.').default(''),
 
   // The verify token typed into Meta's webhook console for the WhatsApp product. Deliberately
   // separate from META_WEBHOOK_VERIFY_TOKEN: Meta stores one per product, and sharing a value

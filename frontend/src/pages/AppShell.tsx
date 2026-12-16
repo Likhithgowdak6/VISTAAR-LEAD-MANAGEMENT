@@ -17,6 +17,7 @@ import { useAuth } from '../auth/AuthContext';
 import { onDeepLinkOpened } from '../lib/capacitor-deep-link';
 import { clearDeepLinkTarget, readDeepLinkTarget } from '../lib/deep-link';
 import { readMetaConnectReturn } from '../lib/meta-connect';
+import { signupToResume } from '../lib/whatsapp-signup';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { useFeatures } from '../lib/features';
 import LeadsPage from './LeadsPage';
@@ -148,6 +149,9 @@ const AppShell = () => {
     if (readTopupReturn()) return 'settings';
 
     if (readMetaConnectReturn()) return 'lead-sources';
+
+    // Back from Connect WhatsApp, or reopened mid-signup: the connect dialog lives on Accounts.
+    if (signupToResume()) return 'accounts';
 
     // The address names a screen (a reload, a bookmark, a shared link): open that one.
     const fromPath = typeof window === 'undefined' ? null : viewForPath(window.location.pathname);

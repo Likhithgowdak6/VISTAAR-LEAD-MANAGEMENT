@@ -271,3 +271,31 @@ describe('deleting a number together with its history', () => {
     expect(await screen.findByRole('checkbox')).not.toBeChecked();
   });
 });
+
+describe('AccountsPage returning from Connect WhatsApp', () => {
+  const accountId = 'b'.repeat(24);
+  const attemptId = 'Abcdefghijklmnopqrstu_';
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('reopens the connect dialog on the attempt and wipes it from the address bar', async () => {
+    asManager();
+    endpoints.listAccounts.mockResolvedValue({ data: [{ id: accountId, name: 'Official Line', brandKey: 'official', provider: 'cloud', status: 'disconnected', runtime: {} }], meta: { cloudAvailable: true } });
+    endpoints.getEmbeddedSignupAttempt.mockResolvedValue({ data: { status: 'connected', candidates: [{ wabaId: '111111111', phoneNumberId: '222222222', displayPhoneNumber: '+91 98000 00001', verifiedName: 'Saffron Gardens' }] } });
+    window.history.replaceState({}, '', `/accounts?whatsappSignup=${attemptId}&whatsappAccount=${accountId}`);
+    renderAuthed(<AccountsPage />);
+
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(endpoints.getEmbeddedSignupAttempt).toHaveBeenCalledWith(expect.objectContaining({ accountId, attemptId }));
+    expect(window.location.search).toBe('');
+  });
+
+  it('explains an expired return instead of opening anything', async () => {
+    asManager();
+    window.history.replaceState({}, '', '/accounts?whatsappSignup=expired');
+    renderAuthed(<AccountsPage />);
+
+    expect(await screen.findByText(/expired or was already used/)).toBeInTheDocument();
+    expect(endpoints.getEmbeddedSignupAttempt).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
+  });
+});

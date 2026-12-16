@@ -28,6 +28,15 @@
         }
     }
 
+    # Android App Link verification. Must be the real file as JSON with no redirect: the SPA
+    # fallback below answered this with index.html (text/html), so verification silently failed.
+    # A missing file is a clear 404 rather than a page that looks like success.
+    handle /.well-known/assetlinks.json {
+        root * /srv/vistaar
+        header Content-Type application/json
+        file_server
+    }
+
     handle {
         root * /srv/vistaar
         # /pricing and /product have their own HTML head (pricing.html, product.html), written

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { listAccounts } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, Section } from '../crm/ui/primitives';
 import { AdminPage, InlineNotice, ListSkeleton } from '../crm/workspace-admin/layout';
 import { describeAccountRemoval } from '../lib/account-removal';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
+import { clearPendingSignup, clearSignupReturn, signupToResume } from '../lib/whatsapp-signup';
 import { useRealtime } from '../realtime/RealtimeProvider';
 
 interface AccountsPageProps {
@@ -24,6 +25,9 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<WhatsAppAccount | null>(null);
+  const [resumeAttemptId, setResumeAttemptId] = useState<string | null>(null);
+  // Back from Meta (web) or reopened mid-signup (Android): read once, then wiped from the URL.
+  const resume = useRef(signupToResume());
   const [removalNotice, setRemovalNotice] = useState<string | null>(null);
   // Defaults to false so a stale or older API, which sends no such flag, simply does not offer
   // the Cloud option - rather than offering one the server would refuse.
@@ -56,8 +60,28 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
     [subscribe, load],
   );
 
+  // Reopen the connect dialog on the attempt that was under way, once the account is known.
+  useEffect(() => {
+    const pending = resume.current;
+    if (!pending || loading) return;
+    resume.current = null;
+    clearSignupReturn();
+    if (pending === 'expired') {
+      clearPendingSignup();
+      setRemovalNotice('That Meta sign-in link expired or was already used. Open the number and choose Connect again.');
+      return;
+    }
+    const account = accounts.find((candidate) => candidate.id === pending.accountId);
+    if (!account || !canManage) {
+      clearPendingSignup();
+      return;
+    }
+    setResumeAttemptId(pending.attemptId);
+    setConnecting(account);
+  }, [accounts, loading, canManage]);
+
   // The modal owns the connect call + polling so it can surface any error.
-  const startConnect = (account: WhatsAppAccount) => setConnecting(account);
+  const startConnect = (account: WhatsAppAccount) => { setResumeAttemptId(null); setConnecting(account); };
 
   // The row is gone by the time this runs, so the page is the only place left to say whether the
   // number was deleted for good or just hidden.
@@ -110,6 +134,7 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
 
       {canManage && cloudAvailable ? (
         <AddAccountForm onCreated={(account) => {
+          setResumeAttemptId(null);
           setConnecting(account);
           void load();
         }} />
@@ -121,8 +146,10 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
       {connecting ? (
         <ConnectCloudModal
           account={connecting}
+          resumeAttemptId={resumeAttemptId}
           onClose={() => {
             setConnecting(null);
+            setResumeAttemptId(null);
             void load();
           }}
           onConnected={load}
