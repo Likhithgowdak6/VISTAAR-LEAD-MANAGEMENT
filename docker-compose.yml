@@ -46,7 +46,10 @@ services:
     volumes:
       - ai_brain_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ai_brain']
+      # -d matters: without it pg_isready connects to a database named after the user, which
+      # does not exist here, and Postgres logs a FATAL "database \"ai_brain\" does not exist"
+      # every interval while the probe still reports healthy.
+      test: ['CMD-SHELL', 'pg_isready -U ai_brain -d ai_brain_checkpoints']
       interval: 10s
       timeout: 5s
       retries: 5
