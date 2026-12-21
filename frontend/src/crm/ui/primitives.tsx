@@ -1,5 +1,5 @@
 /**
- * The VISTAAR CRM component vocabulary. One shape, one control height, one focus ring, one set of
+ * The Aiware Os component vocabulary. One shape, one control height, one focus ring, one set of
  * states (default, hover, focus, active, disabled, loading) for everything a person clicks.
  */
 import {

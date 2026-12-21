@@ -146,7 +146,7 @@ describe('App', () => {
     expect(await fullSite()).toBeInTheDocument();
     // Only meaningful once the session is restored: a signed-in user must not be swapped to the CRM.
     await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
-    await waitFor(() => expect(document.title).toBe('Pricing, plans and product tour · VISTAAR CRM'));
+    await waitFor(() => expect(document.title).toBe('Pricing, plans and product tour · Aiware Os'));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.getByRole('heading', { level: 1, name: /Every lead/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Inbox' })).not.toBeInTheDocument();

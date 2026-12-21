@@ -1,5 +1,5 @@
 /**
- * The full public VISTAAR CRM site, at /pricing: demo, features, integrations, industries, plans,
+ * The full public Aiware Os site, at /pricing: demo, features, integrations, industries, plans,
  * the plan builder and finder, the time-saved estimate, FAQs and the enquiry form. Loaded as its
  * own chunk, for anyone (signed in or not); the short homepage at "/" links here.
  *

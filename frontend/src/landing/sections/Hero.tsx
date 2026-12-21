@@ -159,7 +159,7 @@ export default function Hero() {
             answers it with AI that knows your business, and reminds your team until it becomes a sale.
           </p>
           <div className="vl-intro mt-9 flex flex-wrap items-center gap-3" style={{ '--d': '260ms' } as CSSProperties}>
-            <Button magnetic onClick={() => scrollToSection('demo')}>Explore VISTAAR CRM <Arrow /></Button>
+            <Button magnetic onClick={() => scrollToSection('demo')}>Explore Aiware Os <Arrow /></Button>
             <Button variant="ghost" onClick={() => scrollToSection('builder')}>Build your plan</Button>
           </div>
           <p className="vl-meta vl-intro mt-6" style={{ '--d': '360ms' } as CSSProperties}>

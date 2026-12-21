@@ -1,5 +1,5 @@
 /**
- * The homepage at "/": what VISTAAR CRM does, how a team would use it, and where to compare plans
+ * The homepage at "/": what Aiware Os does, how a team would use it, and where to compare plans
  * or book a demo - in six sections. Everything detailed (the interactive demo, plans and prices,
  * the plan builder, FAQs, the enquiry form) is on the full site at /pricing, which these links
  * open and which loads only when it is needed.
@@ -67,7 +67,7 @@ export function HomeHeader() {
           boxShadow: scrolled ? '0 10px 40px -20px oklch(0 0 0 / 0.6)' : 'none',
         }}>
         {/* On phones the mark alone, so all three actions fit beside it. */}
-        <a href="/" aria-label="VISTAAR CRM home" className="rounded-full" style={{ '--text-3': inkSoft } as CSSProperties}>
+        <a href="/" aria-label="Aiware Os home" className="rounded-full" style={{ '--text-3': inkSoft } as CSSProperties}>
           <Logo className="[&>span]:hidden sm:[&>span]:inline" />
         </a>
         <div className="flex items-center gap-0.5 sm:gap-1">

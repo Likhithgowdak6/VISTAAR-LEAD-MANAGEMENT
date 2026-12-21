@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { type ButtonHTMLAttributes, type CSSProperties, Fragment, type ReactNode, useId } from 'react';
 
 import { useAnimatedNumber, useMagnetic } from './motion';
@@ -159,19 +160,9 @@ export function Icon({ name, size = 20, className, strokeWidth = 1.7 }: { name: 
 
 export const Logo = ({ className }: { className?: string }) => (
   <span className={cx('inline-flex items-center gap-2.5', className)}>
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-      <defs>
-        <linearGradient id="vl-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.7 0.18 255)" />
-          <stop offset="1" stopColor="oklch(0.6 0.22 292)" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#vl-logo)" />
-      <path d="M9 10l7 13 7-13" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="16" cy="9.5" r="1.8" fill="white" />
-    </svg>
+    <BrandLogo size={30} />
     <span className="whitespace-nowrap font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem', letterSpacing: '0.02em' }}>
-      VISTAAR<span style={{ color: 'var(--text-3)', fontWeight: 500 }}> CRM</span>
+      Aiware<span style={{ color: 'var(--text-3)', fontWeight: 500 }}> Os</span>
     </span>
   </span>
 );

@@ -85,7 +85,7 @@ export function FinalCta() {
       </div>
       <div className="vl-wrap relative">
         <Words as="h2" id="final-title" text="Stop managing leads. Start building relationships." className="vl-display vl-h2 mx-auto max-w-4xl" />
-        <p className="vl-lede mx-auto mt-6" data-reveal>Bring your customers, conversations, sales pipeline and automation together with VISTAAR CRM.</p>
+        <p className="vl-lede mx-auto mt-6" data-reveal>Bring your customers, conversations, sales pipeline and automation together with Aiware Os.</p>
         <div className="mt-10 flex flex-wrap justify-center gap-3" data-reveal>
           <GetStarted magnetic />
           <Button variant="ghost" onClick={() => scrollToSection('builder')}>Build your plan</Button>

@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 import GoogleSignIn from '../components/GoogleSignIn';
@@ -174,7 +175,7 @@ const LoginPage = () => {
           </div>
         </div>
 
-        <p className="text-caption text-fg-subtle">VISTAAR CRM · WhatsApp and Instagram leads, in one place.</p>
+        <p className="text-caption text-fg-subtle">Aiware Os · WhatsApp and Instagram leads, in one place.</p>
       </section>
 
       <AuthShowcase />
@@ -184,11 +185,8 @@ const LoginPage = () => {
 
 const BrandMark = () => (
   <div className="flex items-center gap-2.5">
-    <span className="grid h-8 w-8 place-items-center rounded-[9px] text-white shadow-[var(--shadow-1)]"
-      style={{ background: 'linear-gradient(150deg, oklch(0.6 0.19 262), oklch(0.47 0.21 270))' }} aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="h-4 w-4"><path d="M5 6l7 13 7-13" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="5" r="1.7" fill="currentColor" /></svg>
-    </span>
-    <span className="text-body font-semibold tracking-[-0.01em] text-fg">Vistaar CRM</span>
+    <BrandLogo size={38} animated />
+    <span className="text-body font-semibold tracking-[-0.01em] text-fg">Aiware Os</span>
   </div>
 );
 

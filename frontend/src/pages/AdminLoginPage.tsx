@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo';
 import { type FormEvent, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -37,7 +38,7 @@ export default function AdminLoginPage({ denied = false }: { denied?: boolean })
   return <main className="grid min-h-dvh place-items-center bg-slate-100 p-4 dark:bg-black">
     <section className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">Vistaar Platform</span>
+        <span className="flex items-center gap-2 text-sm font-semibold"><BrandLogo />Aiware Os</span>
         <ThemeToggle />
       </div>
       <h1 className={cx('text-2xl font-semibold', headingText)}>Administrator sign-in</h1>
@@ -56,7 +57,7 @@ export default function AdminLoginPage({ denied = false }: { denied?: boolean })
           {busy ? 'Signing in…' : 'Sign in to Admin'}
         </button>
       </form>
-      <a href="/" className={cx(focusRing, 'text-sm font-medium text-blue-700 dark:text-blue-300')}>Back to Vistaar CRM</a>
+      <a href="/" className={cx(focusRing, 'text-sm font-medium text-blue-700 dark:text-blue-300')}>Back to Aiware Os</a>
     </section>
   </main>;
 }

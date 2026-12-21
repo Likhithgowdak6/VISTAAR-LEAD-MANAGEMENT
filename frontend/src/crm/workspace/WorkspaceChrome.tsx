@@ -1,3 +1,4 @@
+import BrandLogo from '../../components/BrandLogo';
 /**
  * The signed-in workspace frame on desktop and tablet: a quiet navigation rail, a slim top bar
  * and the command palette. Phones keep their own native-feeling frame (bottom bar and app bar,
@@ -75,14 +76,11 @@ export function WorkspaceChrome({
     <div className="crm crm-shell" data-compact={compact}>
       <aside className="crm-rail" aria-label="Workspace navigation">
         <div className="flex h-12 items-center gap-2.5 px-2">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] text-white shadow-[var(--shadow-1)]"
-            style={{ background: 'linear-gradient(150deg, oklch(0.6 0.19 262), oklch(0.47 0.21 270))' }} aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="h-3.75 w-3.75"><path d="M5 6l7 13 7-13" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="5" r="1.7" fill="currentColor" /></svg>
-          </span>
+          <BrandLogo size={28} />
           {!compact ? (
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-dense font-semibold text-fg">{workspaceName || 'Your workspace'}</span>
-              <span className="block text-caption text-fg-subtle">VISTAAR CRM</span>
+              <span className="block text-caption text-fg-subtle">Aiware Os</span>
             </span>
           ) : null}
         </div>

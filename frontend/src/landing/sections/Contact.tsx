@@ -222,7 +222,7 @@ export default function Contact() {
               <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm" style={{ color: 'var(--text-2)' }}>
                 <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--signal)]" checked={consent}
                   onChange={(e) => { setConsent(e.target.checked); setErrors((c) => ({ ...c, consent: undefined })); }} {...fieldProps('consent')} />
-                I agree to VISTAAR CRM contacting me by email, phone or WhatsApp about this enquiry.
+                I agree to Aiware Os contacting me by email, phone or WhatsApp about this enquiry.
               </label>
               {errorFor('consent')}
 

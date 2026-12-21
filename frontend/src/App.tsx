@@ -47,8 +47,8 @@ const AuthenticatedApp = () => {
   // pages set their own titles and canonical links.
   useEffect(() => {
     if (isAuthenticated && window.location.pathname === '/login') window.history.replaceState(null, '', '/');
-    if (isAuthenticated && !isPricingPath()) document.title = 'Vistaar · Lead Console';
-    else if (!isAuthenticated && !landing && !isPricingPath() && !bootstrapping) document.title = 'Sign in · VISTAAR CRM';
+    if (isAuthenticated && !isPricingPath()) document.title = 'Aiware Os · Lead Console';
+    else if (!isAuthenticated && !landing && !isPricingPath() && !bootstrapping) document.title = 'Sign in · Aiware Os';
   }, [isAuthenticated, landing, bootstrapping]);
 
   // The homepage, unless the link points at a section that lives on the full site. The address

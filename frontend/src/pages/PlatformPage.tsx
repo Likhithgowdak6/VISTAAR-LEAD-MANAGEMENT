@@ -1,5 +1,6 @@
+import BrandLogo from '../components/BrandLogo';
 /**
- * The Vistaar platform admin, at /admin.
+ * The Aiware Os admin, at /admin.
  *
  * WHO GETS IN: only a user on the deployment's operator allowlist (SAAS_OPERATOR_USER_IDS). A
  * workspace owner is an administrator of THEIR workspace and sees the "not available" page here -
@@ -83,9 +84,9 @@ const Shell = () => {
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <Link to="/admin" className="flex min-w-0 items-center gap-2 rounded-lg">
-            <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-700 text-sm font-bold text-white">V</span>
+            <BrandLogo />
             <span className="min-w-0">
-              <span className={cx('block truncate text-sm font-semibold leading-tight', headingText)}>Vistaar Platform</span>
+              <span className={cx('block truncate text-sm font-semibold leading-tight', headingText)}>Aiware Os</span>
               <span className="block truncate text-[11px] leading-tight text-slate-600 dark:text-slate-400">Operator · {user?.name ?? user?.email}</span>
             </span>
           </Link>
@@ -141,7 +142,7 @@ export default function PlatformPage() {
   }, [authedRequest, isAuthenticated, userId]);
 
   useEffect(() => {
-    document.title = 'Vistaar Admin';
+    document.title = 'Aiware Os · Admin';
     const { pathname, search, hash } = window.location;
     if (/^\/platform(?:\/|$)/.test(pathname)) {
       window.history.replaceState(window.history.state, '', '/admin' + pathname.slice('/platform'.length) + search + hash);

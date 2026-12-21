@@ -196,7 +196,7 @@ const NotificationPermissionNotice = ({
         <p className="mt-0.5 text-fg-muted">
           Notifications are turned off for Vistaar. Android will not ask again from inside the
           app — turn them back on in{' '}
-          <strong className="font-medium text-fg">Settings → Apps → Vistaar Leads → Notifications</strong>,
+          <strong className="font-medium text-fg">Settings → Apps → Aiware Os → Notifications</strong>,
           then reopen this screen.
         </p>
         <p className="mt-1 text-fg-muted">

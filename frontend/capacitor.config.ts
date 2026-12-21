@@ -19,7 +19,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'com.vistaarverse.leadmanagement',
-  appName: 'Vistaar Leads',
+  appName: 'Aiware Os',
   webDir: 'dist',
   android: {
     // The app talks to one hosted API over TLS, so cleartext stays off. Leaving it on is how a

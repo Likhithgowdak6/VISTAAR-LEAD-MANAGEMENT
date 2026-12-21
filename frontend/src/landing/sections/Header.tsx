@@ -99,7 +99,7 @@ export default function Header() {
           backdropFilter: scrolled ? 'blur(16px) saturate(1.4)' : 'none',
           boxShadow: scrolled ? '0 10px 40px -20px oklch(0 0 0 / 0.6)' : 'none',
         }}>
-        <a href="/" aria-label="VISTAAR CRM home" style={{ '--text-3': inkSoft } as React.CSSProperties}>
+        <a href="/" aria-label="Aiware Os home" style={{ '--text-3': inkSoft } as React.CSSProperties}>
           <Logo />
         </a>
 

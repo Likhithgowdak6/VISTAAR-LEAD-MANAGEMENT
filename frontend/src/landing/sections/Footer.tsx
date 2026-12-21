@@ -53,7 +53,7 @@ export default function Footer({ home = false }: { home?: boolean }) {
           </nav>
         </div>
         <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t pt-6 text-xs" style={{ borderColor: 'var(--line)', color: 'var(--text-3)' }}>
-          <p>© {new Date().getFullYear()} VISTAAR CRM.</p>
+          <p>© {new Date().getFullYear()} Aiware Os.</p>
           <p>Made for businesses that sell on WhatsApp.</p>
         </div>
       </div>

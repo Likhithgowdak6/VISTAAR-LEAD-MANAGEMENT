@@ -48,7 +48,7 @@ describe('homepage', () => {
       'Every new lead lands in one list', 'Staff reply from a shared inbox', 'See which enquiries need attention',
     ]);
     expect(screen.getByText(/Bring new enquiries, WhatsApp conversations and follow-ups into one workspace/)).toBeInTheDocument();
-    expect(document.title).toBe('VISTAAR CRM — Manage leads and follow-ups in one place');
+    expect(document.title).toBe('Aiware Os — Manage leads and follow-ups in one place');
 
     // Registration once sign-up is known to be open.
     const getStarted = await screen.findAllByRole('link', { name: /Get started/ });

@@ -248,7 +248,7 @@ export function needsLine(needs: Requirements): string {
 export function requirementsSummary(needs: Requirements, recommendation: Recommendation, catalog: PlanCatalog, billing: Billing): string {
   const labels = byKey(catalog.features);
   const lines = [
-    'VISTAAR CRM - plan builder',
+    'Aiware Os - plan builder',
     '',
     `Needs: ${needsLine(needs)}`,
     `Features: ${needs.features.map((key) => labels.get(key)?.label ?? key).join(', ') || 'the core CRM'}`,
@@ -262,7 +262,7 @@ export function requirementsSummary(needs: Requirements, recommendation: Recomme
     const gaps = recommendation.gapsByPlan[plan.key] ?? [];
     if (gaps.length && (!recommendation.plan || plan.order < recommendation.plan.order)) lines.push(`Why not ${plan.name}: ${gaps.join('; ')}`);
   }
-  lines.push('', 'Prices are set by VISTAAR CRM and confirmed when your workspace is set up. Messaging fees charged by Meta are separate.');
+  lines.push('', 'Prices are set by Aiware Os and confirmed when your workspace is set up. Messaging fees charged by Meta are separate.');
   return lines.join('\n');
 }
 

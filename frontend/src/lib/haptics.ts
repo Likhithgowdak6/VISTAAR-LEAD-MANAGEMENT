@@ -1,7 +1,7 @@
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 
 /**
- * Native mobile haptic feedback helper for Vistaar CRM.
+ * Native mobile haptic feedback helper for Aiware Os.
  * Uses native Capacitor Haptics on Android, with safe fallback to `navigator.vibrate`
  * and graceful no-ops during headless tests or unsupported environments.
  */

@@ -245,7 +245,7 @@ export const ensureReminderChannel = async (
   await plugin.createChannel({
     id: REMINDER_CHANNEL_ID,
     name: 'Reminder alarms',
-    description: 'Follow-up and personal reminders from Vistaar CRM',
+    description: 'Follow-up and personal reminders from Aiware Os',
     importance: 4,
     visibility: 1,
     vibration: true,

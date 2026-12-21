@@ -1,5 +1,5 @@
 /**
- * The VISTAAR CRM icon set: one stroke style (24px grid, round caps and joins), drawn in the
+ * The Aiware Os icon set: one stroke style (24px grid, round caps and joins), drawn in the
  * Lucide visual language and bundled here so the app carries no icon dependency. Icons are
  * decorative by default (aria-hidden); pass `label` when an icon is the only content of a control.
  */

@@ -1537,3 +1537,42 @@ label .uppercase,
     display: none;
   }
 }
+
+.brand-logo {
+  display: inline-grid;
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  border-radius: 27%;
+  vertical-align: middle;
+}
+
+.brand-logo img {
+  display: block;
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-logo-enter {
+    animation: brand-logo-arrive 650ms cubic-bezier(.2, .75, .25, 1) both;
+  }
+
+  .brand-logo-enter::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 34%, rgb(112 242 212 / 38%) 50%, transparent 65%);
+    animation: brand-logo-sweep 750ms 150ms ease-out both;
+  }
+}
+
+@keyframes brand-logo-arrive {
+  from { opacity: 0; transform: translateY(5px) scale(.84); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes brand-logo-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
