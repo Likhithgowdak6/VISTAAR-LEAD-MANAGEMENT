@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { hasSessionHint } from './auth/sessionHint';
 import LoginPage from './pages/LoginPage';
-import Spinner from './components/Spinner';
+import BrandLoader from './components/BrandLoader';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -68,8 +68,8 @@ const AuthenticatedApp = () => {
     // No hint of a session: show the public site at once instead of a spinner.
     if (landing && !hasSessionHint()) return publicHome(false);
     return (
-      <main className="crm flex min-h-screen items-center justify-center bg-canvas">
-        <Spinner label="Loading…" />
+      <main>
+        <BrandLoader fullScreen />
       </main>
     );
   }
@@ -88,7 +88,7 @@ const App = () => {
   if (window.location.pathname === LEGACY_PRICING_PATH) moveToPricing();
   return (
     <ThemeProvider>
-      <Suspense fallback={<main className="p-4"><Spinner label="Loading…" /></main>}>
+      <Suspense fallback={<main><BrandLoader fullScreen /></main>}>
         {window.location.pathname === '/enquire' ? <PublicEnquiryPage />
           : window.location.pathname === '/quote' ? <CustomerQuotePage />
             : <AuthProvider><AuthenticatedApp /></AuthProvider>}

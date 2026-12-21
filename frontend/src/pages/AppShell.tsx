@@ -30,7 +30,7 @@ import OfflineBanner from '../components/mobile/OfflineBanner';
 import AiCreditsBanner from '../components/ai/AiCreditsBanner';
 import AiCreditsProvider from '../components/ai/AiCreditsProvider';
 import { readTopupReturn } from '../lib/ai-credits';
-import Spinner from '../components/Spinner';
+import BrandLoader from '../components/BrandLoader';
 
 const Overview = lazy(() => import('../crm/workspace/Overview').then(({ Overview }) => ({ default: Overview })));
 const AnalyticsPage = lazy(() => import('./AnalyticsPage'));
@@ -100,7 +100,7 @@ const SectionScreen = ({
     <div
       className={`min-h-0 flex-1 overflow-y-auto animate-fade-in ${mobile ? 'm-nav-clearance m-has-appbar' : ''}`}
     >
-      <Suspense fallback={<Spinner label={`Loading ${title.toLowerCase()}…`} />}>{children}</Suspense>
+      <Suspense fallback={<BrandLoader label={`Loading ${title.toLowerCase()}…`} />}>{children}</Suspense>
     </div>
   </>
 );

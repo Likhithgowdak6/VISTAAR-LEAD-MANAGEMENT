@@ -1576,3 +1576,66 @@ label .uppercase,
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+
+.brand-loader {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.brand-loader-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  margin-bottom: .6rem;
+}
+
+.brand-loader-orbit {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-top-color: #37bba3;
+  border-radius: 50%;
+}
+
+.brand-loader-orbit::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #37bba3;
+  box-shadow: 0 0 10px #37bba3;
+}
+
+.brand-loader-wordmark {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.brand-loader-label {
+  font-size: .8125rem;
+  opacity: .8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-loader-orbit {
+    animation: brand-loader-orbit 1.9s linear infinite;
+  }
+
+  .brand-loader-emblem .brand-logo {
+    animation: brand-logo-arrive 450ms cubic-bezier(.2, .75, .25, 1) both;
+  }
+}
+
+@keyframes brand-loader-orbit {
+  to { transform: rotate(1turn); }
+}

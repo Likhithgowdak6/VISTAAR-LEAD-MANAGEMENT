@@ -77,12 +77,7 @@ export function WorkspaceChrome({
       <aside className="crm-rail" aria-label="Workspace navigation">
         <div className="flex h-12 items-center gap-2.5 px-2">
           <BrandLogo size={28} />
-          {!compact ? (
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate text-dense font-semibold text-fg">{workspaceName || 'Your workspace'}</span>
-              <span className="block text-caption text-fg-subtle">Aiware Os</span>
-            </span>
-          ) : null}
+          <span className={compact ? 'sr-only' : 'truncate text-dense font-semibold text-fg'}>Aiware Os</span>
         </div>
 
         <div className="px-1.5 pb-2 pt-1">
@@ -135,7 +130,7 @@ export function WorkspaceChrome({
         <div className="flex items-center gap-1 border-t border-line p-1.5">
           <Menu label="Account" width={232} align="start"
             sections={[
-              { title: userName || 'Signed in', items: [{ label: 'Change password', icon: 'key', onSelect: onChangePassword }] },
+              { title: workspaceName || userName || 'Signed in', items: [{ label: 'Change password', icon: 'key', onSelect: onChangePassword }] },
               { title: 'Appearance', items: themeItems },
               { items: [{ label: 'Sign out', icon: 'logOut', onSelect: onSignOut, danger: true }] },
             ]}

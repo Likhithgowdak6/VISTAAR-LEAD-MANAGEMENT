@@ -8,6 +8,7 @@
 import './landing.css';
 
 import { lazy, Suspense, useDeferredValue, useEffect, useRef } from 'react';
+import BrandLoader from '../components/BrandLoader';
 
 import { bookDemo, fullSite, requestAccess } from './access';
 import { scrollToSection, useRevealAll } from './motion';
@@ -32,7 +33,9 @@ const Demo = lazy(loadDemo);
 const PricingGroup = lazy(loadPricing);
 
 const Placeholder = ({ id, height }: { id: string; height: string }) => (
-  <div id={id} data-tone={id === 'demo' ? 'dark' : 'light'} style={{ minHeight: height, background: id === 'demo' ? undefined : 'var(--paper)' }} aria-busy="true" />
+  <div id={id} data-tone={id === 'demo' ? 'dark' : 'light'} style={{ minHeight: height, background: id === 'demo' ? undefined : 'var(--paper)' }}>
+    <BrandLoader label={id === 'demo' ? 'Loading demo…' : 'Loading pricing…'} />
+  </div>
 );
 
 export default function LandingPage() {

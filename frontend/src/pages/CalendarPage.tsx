@@ -1,8 +1,9 @@
 import React, { lazy, Suspense } from 'react';
+import BrandLoader from '../components/BrandLoader';
 import { GoogleCalendarIntegrationCard } from '../components/google-calendar/GoogleCalendarIntegrationCard';
 import { useAuth } from '../auth/AuthContext';
 import { Icon, type IconName } from '../crm/ui/icons';
-import { Section, Skeleton } from '../crm/ui/primitives';
+import { Section } from '../crm/ui/primitives';
 import { useFeature } from '../lib/features';
 import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
@@ -46,10 +47,8 @@ const CalendarPage: React.FC = () => {
         {canViewBookings && (
           <Suspense
             fallback={
-              <div role="status" className="rounded-panel border border-line bg-surface p-4">
-                <span className="sr-only">Loading venue bookings…</span>
-                <Skeleton className="h-4 w-40 rounded" />
-                <Skeleton className="mt-4 h-56 w-full rounded-card" />
+              <div className="min-h-64 rounded-panel border border-line bg-surface">
+                <BrandLoader label="Loading venue bookings…" />
               </div>
             }
           >
