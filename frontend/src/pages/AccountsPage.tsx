@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import AccountRow from '../components/accounts/AccountRow';
 import AddAccountForm from '../components/accounts/AddAccountForm';
 import ConnectCloudModal from '../components/accounts/ConnectCloudModal';
+import ConnectQrModal from '../components/accounts/ConnectQrModal';
 import { type AccountRemoval, type RealtimeValue, type WhatsAppAccount } from '../components/types';
 import { EmptyState, ErrorState, Section } from '../crm/ui/primitives';
 import { AdminPage, InlineNotice, ListSkeleton } from '../crm/workspace-admin/layout';
@@ -72,7 +73,7 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
       return;
     }
     const account = accounts.find((candidate) => candidate.id === pending.accountId);
-    if (!account || !canManage) {
+    if (!account || account.provider !== 'cloud' || !canManage) {
       clearPendingSignup();
       return;
     }
@@ -114,7 +115,7 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
             compact
             icon="whatsapp"
             title="No numbers yet"
-            body={canManage && cloudAvailable ? 'Add a WhatsApp number below to get started.' : 'An admin can add a WhatsApp number.'}
+            body={canManage ? 'Add a WhatsApp number below to get started.' : 'An admin can add a WhatsApp number.'}
           />
         ) : null}
         {accounts.length > 0 ? (
@@ -132,18 +133,28 @@ const AccountsPage = ({ embedded = false }: AccountsPageProps) => {
         ) : null}
       </Section>
 
-      {canManage && cloudAvailable ? (
-        <AddAccountForm onCreated={(account) => {
+      {canManage ? (
+        <AddAccountForm cloudAvailable={cloudAvailable} onCreated={(account) => {
           setResumeAttemptId(null);
           setConnecting(account);
           void load();
         }} />
       ) : null}
-      {canManage && !loading && !error && !cloudAvailable ? (
-        <InlineNotice>Official WhatsApp signup is awaiting platform setup.</InlineNotice>
-      ) : null}
 
-      {connecting ? (
+      {/* The two connect flows have nothing in common: one polls for a QR scan, the other signs in
+          with Meta. Chosen by the account's own provider, so a number is never offered a flow it
+          cannot complete. */}
+      {connecting && connecting.provider !== 'cloud' ? (
+        <ConnectQrModal
+          account={connecting}
+          onClose={() => {
+            setConnecting(null);
+            void load();
+          }}
+          onConnected={load}
+        />
+      ) : null}
+      {connecting && connecting.provider === 'cloud' ? (
         <ConnectCloudModal
           account={connecting}
           resumeAttemptId={resumeAttemptId}

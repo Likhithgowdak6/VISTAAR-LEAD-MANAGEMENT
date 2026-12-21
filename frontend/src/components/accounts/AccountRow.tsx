@@ -169,7 +169,7 @@ const AccountRow = ({ account, onConnect, onChanged, onRemoved }: Props) => {
 
       {canManage ? (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-11 sm:justify-end sm:pl-0">
-          {canConnect && isCloud ? (
+          {canConnect ? (
             <Button size="sm" variant="primary" icon="link" onClick={() => onConnect(account)} disabled={busy} className={TOUCH}>
               Connect
             </Button>

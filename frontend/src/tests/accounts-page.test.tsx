@@ -59,13 +59,54 @@ describe('AccountsPage', () => {
     );
   });
 
-  it('keeps legacy numbers visible without offering QR pairing', async () => {
+  it('offers QR pairing again for a disconnected legacy number', async () => {
     asManager();
+    endpoints.connectAccount.mockResolvedValue({ data: {} });
     renderAuthed(<AccountsPage />);
 
     await screen.findByText('Sales Line');
     expect(screen.getAllByText('Legacy WhatsApp')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+    // Only the disconnected number offers Connect; the active one does not.
+    const connect = screen.getAllByRole('button', { name: 'Connect' });
+    expect(connect).toHaveLength(1);
+    fireEvent.click(connect[0]);
+
+    expect(await screen.findByRole('dialog', { name: 'Connect Sales Line' })).toBeInTheDocument();
+    await waitFor(() => expect(endpoints.connectAccount).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'a1' })));
+    expect(endpoints.startEmbeddedSignup).not.toHaveBeenCalled();
+  });
+
+  it('adds a QR number when QR is chosen and opens the QR scanner', async () => {
+    asManager();
+    endpoints.createAccount.mockResolvedValue({ data: { id: 'a3', provider: 'baileys', name: 'QR Line', status: 'pending' } });
+    endpoints.connectAccount.mockResolvedValue({ data: {} });
+    renderAuthed(<AccountsPage />);
+
+    await screen.findByText('Sales Line');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'QR Line' } });
+    fireEvent.click(screen.getByRole('radio', { name: /Link by QR code/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to QR code' }));
+
+    await waitFor(() =>
+      expect(endpoints.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'QR Line', provider: 'baileys' })),
+    );
+    expect(await screen.findByRole('dialog', { name: 'Connect QR Line' })).toBeInTheDocument();
+    expect(endpoints.getEmbeddedSignupConfig).not.toHaveBeenCalled();
+  });
+
+  it('offers only QR linking when the Official API is not set up', async () => {
+    asManager();
+    endpoints.listAccounts.mockResolvedValue({ data: ACCOUNTS, meta: { cloudAvailable: false } });
+    endpoints.createAccount.mockResolvedValue({ data: { id: 'a3', provider: 'baileys', name: 'QR Line', status: 'pending' } });
+    renderAuthed(<AccountsPage />);
+
+    await screen.findByText('Sales Line');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'QR Line' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to QR code' }));
+    await waitFor(() =>
+      expect(endpoints.createAccount).toHaveBeenCalledWith(expect.objectContaining({ provider: 'baileys' })),
+    );
   });
 
   it('leaves a soft-removed number out of the list entirely', async () => {
