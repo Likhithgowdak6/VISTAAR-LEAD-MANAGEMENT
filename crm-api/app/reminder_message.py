@@ -182,7 +182,7 @@ def build_reminder_message(
     if reminder_link:
         lines.append(f"View reminder: {reminder_link}")
     else:
-        lines.append("Open Vistaar CRM to continue the conversation.")
+        lines.append("Open Aiware Os to continue the conversation.")
 
     return "\n".join(lines)
 

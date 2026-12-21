@@ -48,7 +48,7 @@ export default function Integrations() {
           {/* The core */}
           <div className="absolute left-1/2 top-1/2 grid h-[24%] w-[24%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[28%]"
             style={{ background: 'linear-gradient(135deg, oklch(0.62 0.19 258), oklch(0.55 0.22 292))', boxShadow: '0 0 0 10px oklch(0.68 0.185 255 / 0.08), 0 30px 80px -20px oklch(0.6 0.2 270 / 0.8)' }}>
-            <span className="text-center text-[0.7rem] font-bold leading-tight tracking-wide sm:text-sm" style={{ fontFamily: 'var(--font-display)' }}>VISTAAR<br />CRM</span>
+            <span className="text-center text-[0.7rem] font-bold leading-tight tracking-wide sm:text-sm" style={{ fontFamily: 'var(--font-display)' }}>AIWARE<br />OS</span>
           </div>
           <ul aria-label="Integrations">
             {nodes.map(({ item, x, y }) => (

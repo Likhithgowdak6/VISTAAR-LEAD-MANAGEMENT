@@ -330,7 +330,7 @@ const LeadSourceRow = ({ leadSource, accounts, onChanged, onReconnectMeta }: Pro
           className={cx('mt-2', INDENT)}
         >
           {isMeta && !isFacebookLogin && leadSource.lastSyncStatus === 'needs_attention'
-            ? 'This legacy Facebook connection needs attention. Vistaar support can help move it to Facebook sign-in.'
+            ? 'This legacy Facebook connection needs attention. Aiware Os support can help move it to Facebook sign-in.'
             : leadSource.lastError}
         </Notice>
       ) : null}

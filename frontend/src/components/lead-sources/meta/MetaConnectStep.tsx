@@ -55,7 +55,7 @@ const MetaConnectStep = ({
 
       {!configured ? (
         <Notice tone="caution">
-          Facebook sign-in is awaiting platform setup. Contact Vistaar support.
+          Facebook sign-in is awaiting platform setup. Contact Aiware Os support.
         </Notice>
       ) : null}
 
@@ -78,7 +78,7 @@ const MetaConnectStep = ({
               <p className="mt-0.5 text-dense text-fg-muted">
                 {needsAttention
                   ? 'This connection needs attention — reconnect to continue.'
-                  : 'Connected. Vistaar can read this account’s pages and lead forms.'}
+                  : 'Connected. Aiware Os can read this account’s pages and lead forms.'}
               </p>
             </div>
           </div>
@@ -112,7 +112,7 @@ const MetaConnectStep = ({
       ) : (
         <div className="rounded-card border border-line bg-surface p-4">
           <p className="text-body text-fg">
-            Sign in with the Facebook account that manages your page. Vistaar will then list your
+            Sign in with the Facebook account that manages your page. Aiware Os will then list your
             lead forms for you.
           </p>
           <ul className="mt-3 space-y-1.5 text-dense text-fg-muted">

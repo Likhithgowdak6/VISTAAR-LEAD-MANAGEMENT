@@ -77,7 +77,7 @@ export default function AiUsageView() {
         <div>
           <h1 className={cx('text-xl font-semibold', headingText)}>AI usage &amp; credits</h1>
           <p className={cx('mt-1 max-w-3xl', mutedText)}>
-            AI requests made through Vistaar{data?.trackingStartedAt ? `, tracked since ${formatDate(data.trackingStartedAt)}` : ''}.
+            AI requests made through Aiware Os{data?.trackingStartedAt ? `, tracked since ${formatDate(data.trackingStartedAt)}` : ''}.
             Tokens, requests and credits are separate measures and are never converted into one another.
           </p>
         </div>
@@ -175,7 +175,7 @@ export default function AiUsageView() {
               ) : null}
             </Section>
 
-            <Section title="Vistaar's provider cost" description="What managed AI cost Vistaar in this view.">
+            <Section title="Aiware Os's provider cost" description="What managed AI cost Aiware Os in this view.">
               <ManagedCostBlock cost={data.managedCost} />
             </Section>
 
@@ -202,7 +202,7 @@ export default function AiUsageView() {
                   { label: 'Managed tokens', render: (row) => formatTokens(row.managed?.totalTokens ?? 0) },
                   { label: 'Own-key tokens', render: (row) => formatTokens(row.customerKey?.totalTokens ?? 0) },
                   { label: 'Requests', render: (row) => formatTokens(row.requests) },
-                  { label: 'Est. Vistaar cost', render: (row) => {
+                  { label: 'Est. Aiware Os cost', render: (row) => {
                     const cost = row.managedCost;
                     if (!cost) return '—';
                     const known = [...cost.estimated, ...cost.providerReported];
@@ -239,7 +239,7 @@ export default function AiUsageView() {
               </Section>
             </div>
 
-            <Section title="Managed vs customer key" description="Customer-key requests appear in token counts but never in credits or Vistaar's cost.">
+            <Section title="Managed vs customer key" description="Customer-key requests appear in token counts but never in credits or Aiware Os's cost.">
               <DataTable caption="AI usage by billing mode" rows={data.byMode} rowKey={(row) => row.billingMode} empty="No requests in this view." minWidth={480}
                 columns={[
                   { label: 'Mode', align: 'left', render: (row) => MODE_LABELS[row.billingMode] ?? row.billingMode },

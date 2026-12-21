@@ -92,7 +92,7 @@ export default function AiWorkspaceView({ id }: { id: string }) {
             <Section title="API key and health">
               <dl className="grid grid-cols-2 gap-4">
                 <Figure label="Customer key" value={data.key ? data.key.providerLabel : 'None'}
-                  hint={data.key ? `${data.key.status === 'active' ? 'Working' : 'Rejected'} · model ${data.key.model}` : 'Runs on Vistaar Credits only'} />
+                  hint={data.key ? `${data.key.status === 'active' ? 'Working' : 'Rejected'} · model ${data.key.model}` : 'Runs on Aiware Credits only'} />
                 <Figure label="Key last tested" value={<span className="text-sm">{formatDateTime(data.key?.lastTestedAt)}</span>}
                   hint={data.key?.lastErrorCode ? `Last error: ${data.key.lastErrorCode}` : undefined} />
                 <Figure label="Unresolved holds" value={formatTokens(data.health.unresolvedReservations)}
@@ -123,7 +123,7 @@ export default function AiWorkspaceView({ id }: { id: string }) {
             </div>
           </Section>
 
-          <Section title="Vistaar's provider cost for this workspace">
+          <Section title="Aiware Os's provider cost for this workspace">
             <ManagedCostBlock cost={data.managedCost} />
           </Section>
 
@@ -255,7 +255,7 @@ function CreditDialog({ mode, workspaceId, workspaceName, metering, balance, aiM
       {mode === 'metering' ? (
         <div className="space-y-3 text-sm text-slate-700 dark:text-slate-300">
           {metering === 'credits' ? (
-            <p>AI for this workspace will stop spending credits and run unmetered on Vistaar's key. The balance is kept and comes back if you move it onto credits again.</p>
+            <p>AI for this workspace will stop spending credits and run unmetered on Aiware Os's key. The balance is kept and comes back if you move it onto credits again.</p>
           ) : (
             <p>From the next AI request this workspace spends credits. Nothing is granted by this; its balance is what it is now. Grant credits separately if that was agreed.</p>
           )}

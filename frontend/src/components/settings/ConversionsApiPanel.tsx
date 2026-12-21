@@ -190,7 +190,7 @@ const ConversionsApiPanel = () => {
       {!loadFailed && !connection?.connected ? (
         <div className={cx('py-4', PAD)}>
           <Callout tone="neutral" title="Dataset authorization is awaiting platform setup">
-            <p>Contact Vistaar support for access to Meta conversion reporting.</p>
+            <p>Contact Aiware Os support for access to Meta conversion reporting.</p>
           </Callout>
         </div>
       ) : null}

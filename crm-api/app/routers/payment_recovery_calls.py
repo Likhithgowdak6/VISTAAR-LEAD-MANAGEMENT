@@ -80,7 +80,7 @@ async def payment_recovery_media(phone: WebSocket):
                 return
             await redis.set(status, "media_connected", ex=300)
             async with asyncio.timeout(65):
-                await run_call(phone, stream_id=stream_id, audio_format=audio_format, business="Vistaar", test=True)
+                await run_call(phone, stream_id=stream_id, audio_format=audio_format, business="Aiware Os", test=True)
             await phone.close()
             return
         if not recovery_enabled:

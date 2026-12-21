@@ -98,7 +98,7 @@ def purchases_enabled() -> bool:
 def _credentials() -> dict[str, Any]:
     if not configured():
         raise ai_billing.billing_error(503, "AI_TOPUP_NOT_CONFIGURED",
-                                       "Buying credits is not available yet. Contact Vistaar support.")
+                                       "Buying credits is not available yet. Contact Aiware Os support.")
     return {"key_id": settings.vistaar_razorpay_key_id, "key_secret": settings.vistaar_razorpay_key_secret,
             "base_url": _base_url_override()[1]}
 
@@ -209,7 +209,7 @@ async def _ensure_link(order: dict[str, Any], credentials: dict[str, Any], *, cl
         try:
             link = await rzp.create_payment_link(
                 key_id=credentials["key_id"], key_secret=credentials["key_secret"], base_url=credentials["base_url"],
-                amount_paise=int(order["pricePaise"]), description=f"Vistaar AI credits - {order['label']}",
+                amount_paise=int(order["pricePaise"]), description=f"Aiware Os AI credits - {order['label']}",
                 reference_id=order["referenceId"],
                 notes={"purpose": PURPOSE, "orderId": str(order["_id"]), "organizationId": str(order["organizationId"])},
                 expire_by=expires, callback_url=_return_url(order["_id"]), client=client,
@@ -225,7 +225,7 @@ async def _ensure_link(order: dict[str, Any], credentials: dict[str, Any], *, cl
                                               {"$set": {"status": FAILED, "lastError": failure.code,
                                                         "nextCheckAt": None, "updatedAt": db.utc_now()}})
             raise ai_billing.billing_error(502, "AI_TOPUP_FAILED",
-                                           "The payment could not be set up. Nothing was charged. Contact Vistaar support.") from None
+                                           "The payment could not be set up. Nothing was charged. Contact Aiware Os support.") from None
     return await _adopt_link(order, link, database=database)
 
 

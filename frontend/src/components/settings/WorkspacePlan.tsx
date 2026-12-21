@@ -72,7 +72,7 @@ export default function WorkspacePlan({
     ? Math.min(100, (subscription.aiRequestsUsed / subscription.aiRequestsLimit) * 100)
     : null;
   return (
-    <SettingsPanel title="Vistaar subscription"
+    <SettingsPanel title="Aiware Os subscription"
       actions={subscription && workspace.billingStatus === 'expired' ? <Pill tone="negative" icon="alertCircle">Expired</Pill> : null}>
       <div className={cx('space-y-3 py-4', PAD)}>
         {subscription ? (
@@ -98,13 +98,13 @@ export default function WorkspacePlan({
             </div>
           </>
         ) : (
-          <p className="text-dense text-fg-muted">No paid Vistaar subscription is active.</p>
+          <p className="text-dense text-fg-muted">No paid Aiware Os subscription is active.</p>
         )}
         {workspace.planRequest && (
           <Callout tone="notice" icon="clock">
             <p role="status">
               Requested {nameFor(workspace.planRequest.plan)} · {intervalLabel(workspace.planRequest.interval)}.
-              Your plan updates after Vistaar confirms payment.
+              Your plan updates after Aiware Os confirms payment.
             </p>
           </Callout>
         )}
@@ -135,7 +135,7 @@ export default function WorkspacePlan({
             return chosen ? (
               <p className="text-meta text-fg-muted sm:col-span-2">
                 {chosen.tagline ? `${chosen.tagline} ` : ''}
-                {typeof price === 'number' ? `${formatRupees((price / 100).toFixed(2))} per ${interval === 'yearly' ? 'year' : 'month'}. ` : 'Vistaar confirms the price with you. '}
+                {typeof price === 'number' ? `${formatRupees((price / 100).toFixed(2))} per ${interval === 'yearly' ? 'year' : 'month'}. ` : 'Aiware Os confirms the price with you. '}
                 {chosen.limits.users ? `${chosen.limits.users} seats, ${chosen.limits.whatsappAccounts ?? 1} WhatsApp number(s), ${(chosen.limits.aiRequests ?? 0).toLocaleString('en-IN')} AI requests a month.` : ''}
               </p>
             ) : null;

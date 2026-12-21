@@ -87,7 +87,7 @@ async def require_active_key(organization_id: ObjectId, *, database=None) -> dic
     record = await get_key_record(organization_id, database=database)
     if not record:
         raise billing_error(409, "AI_KEY_MISSING",
-                            "This workspace uses its own API key, but none is connected. Connect a key or switch back to Vistaar credits.",
+                            "This workspace uses its own API key, but none is connected. Connect a key or switch back to Aiware credits.",
                             reason="key_missing")
     if record.get("status") != ACTIVE:
         raise billing_error(409, "AI_KEY_INVALID",
@@ -186,7 +186,7 @@ async def remove_key(organization_id: ObjectId, *, actor_id: ObjectId, database=
     account = await get_account(organization_id, database=database)
     if account["mode"] == BYOK:
         raise billing_error(409, "AI_KEY_IN_USE",
-                            "This key is in use. Switch the workspace back to Vistaar credits before removing it.")
+                            "This key is in use. Switch the workspace back to Aiware credits before removing it.")
     result = await database[KEYS].delete_one({"_id": organization_id})
     if result.deleted_count:
         from app.audit import create_audit_log

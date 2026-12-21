@@ -35,7 +35,7 @@ from typing import Any
 GRAPH_API_VERSION = "v27.0"
 
 #: What Meta is told this stream is. Appears in their diagnostics beside a pixel's events.
-LEAD_EVENT_SOURCE = "Vistaar CRM"
+LEAD_EVENT_SOURCE = "Aiware Os"
 
 #: The CRM milestones a workspace may report, mapped to the event names Meta receives.
 #:

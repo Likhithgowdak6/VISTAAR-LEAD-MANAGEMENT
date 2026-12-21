@@ -220,7 +220,7 @@ describe('A configured Meta source in the list', () => {
     renderAuthed(<LeadSourcesPage />);
 
     expect(await screen.findByText('Needs attention')).toBeInTheDocument();
-    expect(screen.getByText(/Vistaar support can help move/i)).toBeInTheDocument();
+    expect(screen.getByText(/Aiware Os support can help move/i)).toBeInTheDocument();
   });
 
   it('still offers sync, pause and remove, exactly as a sheet source does', async () => {

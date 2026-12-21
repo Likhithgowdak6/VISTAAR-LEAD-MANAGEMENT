@@ -120,7 +120,7 @@ export const ManagedCostBlock = ({ cost }: { cost: ManagedCost }) => (
       </p>
     ) : null}
     <p className="text-xs text-slate-600 dark:text-slate-400">
-      Vistaar Credits (managed) requests only. Usage on a customer's own API key is billed to them by their provider and is not included.
+      Aiware Credits (managed) requests only. Usage on a customer's own API key is billed to them by their provider and is not included.
       The three figures are never added together: they are different kinds of number, and may be in different currencies.
     </p>
   </div>

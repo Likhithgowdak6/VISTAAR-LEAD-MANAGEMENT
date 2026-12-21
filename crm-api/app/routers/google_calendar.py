@@ -235,7 +235,7 @@ async def google_oauth_callback(
         # Redirect user back to calendar with success flag
         return _callback_page(
             heading="Google Calendar Connected!",
-            detail="Redirecting back to Vistaar CRM...",
+            detail="Redirecting back to Aiware Os...",
             params={"google_calendar_connected": "true"},
         )
     except Exception as exc:

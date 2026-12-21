@@ -90,16 +90,16 @@ export const androidReturnPage = ({ origin, attemptId, accountId }: { origin: st
   const host = origin ? new URL(origin).host : '';
   const query = attemptId && accountId ? `?${new URLSearchParams({ attempt: attemptId, account: accountId })}` : '';
   const intent = `intent://${host}/app/whatsapp-signup${query}#Intent;scheme=https;package=${ANDROID_PACKAGE};end`;
-  const title = attemptId ? 'Return to Vistaar' : 'This link has expired';
+  const title = attemptId ? 'Return to Aiware Os' : 'This link has expired';
   const body = attemptId
-    ? 'Meta sign-in is complete. Return to the Vistaar app to see whether your WhatsApp number connected.'
-    : 'This sign-in link expired or was already used. Return to the Vistaar app to see the result or start again.';
+    ? 'Meta sign-in is complete. Return to the Aiware Os app to see whether your WhatsApp number connected.'
+    : 'This sign-in link expired or was already used. Return to the Aiware Os app to see the result or start again.';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;min-height:100vh;place-items:center;background:#f6f7f9;color:#14181f}
 main{max-width:22rem;padding:2rem 1.5rem;text-align:center}a{display:block;margin-top:1.5rem;padding:.9rem 1rem;border-radius:.6rem;background:#1f6f4a;color:#fff;text-decoration:none;font-weight:600}
 p.small{font-size:.875rem;color:#5b6472}</style></head><body><main><h1 style="font-size:1.25rem">${escapeHtml(title)}</h1>
-<p>${escapeHtml(body)}</p><a href="${escapeHtml(intent)}">Open the Vistaar app</a>
+<p>${escapeHtml(body)}</p><a href="${escapeHtml(intent)}">Open the Aiware Os app</a>
 <p class="small">If the app does not open, switch back to it yourself. It checks the connection when you return.</p></main></body></html>`;
 };
 

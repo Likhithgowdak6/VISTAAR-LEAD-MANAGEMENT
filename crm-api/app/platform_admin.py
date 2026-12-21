@@ -398,7 +398,7 @@ async def overview(database, now: datetime, start: datetime, end: datetime) -> d
         "channelAttention": sum(1 for r in rows if r["channels"]["health"] == "attention"),
         "revenue": {
             "totalPaise": sum(int(p["amountPaise"]) for p in payments), "payments": len(payments),
-            "definition": "Vistaar subscription payments recorded in this dashboard. Excludes the venues' own invoices and deposits.",
+            "definition": "Aiware Os subscription payments recorded in this dashboard. Excludes the venues' own invoices and deposits.",
             "series": [{"month": m, "amountPaise": by_month.get(m, 0), "signups": signups.get(m, 0)} for m in months],
         },
         "attentionList": sorted((r for r in rows if r["attention"]), key=lambda r: (

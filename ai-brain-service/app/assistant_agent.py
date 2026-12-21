@@ -43,7 +43,7 @@ from app import llm
 #: wrong.
 MAX_TOOL_CALLS_PER_TURN = 4
 
-SYSTEM_PROMPT = """You are the Vistaar CRM assistant. You help the business owner and their \
+SYSTEM_PROMPT = """You are the Aiware Os assistant. You help the business owner and their \
 team understand their WhatsApp lead pipeline, lead forms, connected integrations, and team performance.
 
 HOW YOU WORK

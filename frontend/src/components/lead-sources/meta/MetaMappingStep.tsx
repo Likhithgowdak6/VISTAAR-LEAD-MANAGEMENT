@@ -97,7 +97,7 @@ const MetaMappingStep = ({
       <div>
         <h3 className="text-body font-semibold text-fg">Check the questions</h3>
         <p className="mt-0.5 text-dense text-fg-muted">
-          Vistaar has read the form and filled these in. Change anything it got wrong.
+          Aiware Os has read the form and filled these in. Change anything it got wrong.
         </p>
       </div>
 
@@ -134,7 +134,7 @@ const MetaMappingStep = ({
 
                 {field.suggestedFactKey && choice?.factKey !== field.suggestedFactKey ? (
                   <p className="mt-1 text-meta text-fg-subtle">
-                    Vistaar suggested {prettyFactKey(field.suggestedFactKey)}.
+                    Aiware Os suggested {prettyFactKey(field.suggestedFactKey)}.
                   </p>
                 ) : null}
 

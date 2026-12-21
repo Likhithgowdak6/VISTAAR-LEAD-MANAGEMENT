@@ -43,7 +43,7 @@ from app.graph import compiled, pending_interrupt, thread_config
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s :: %(message)s")
 log = logging.getLogger(__name__)
 
-app = FastAPI(title="Vistaar AI Brain", version="0.1.0")
+app = FastAPI(title="Aiware Os AI Brain", version="0.1.0")
 
 # What this brain can do beyond the original contract. crm-api reads it from /health before it
 # sends a workspace's own key: a brain without "byok" would ignore the X-LLM-* headers and answer

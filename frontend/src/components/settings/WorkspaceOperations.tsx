@@ -42,7 +42,7 @@ export default function WorkspaceOperations() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `vistaar-${selected}.csv`;
+      anchor.download = `aiware-os-${selected}.csv`;
       document.body.append(anchor);
       anchor.click();
       anchor.remove();

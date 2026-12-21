@@ -486,7 +486,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
 };
 
 export const MODE_LABELS: Record<string, string> = {
-  managed: 'Vistaar Credits',
+  managed: 'Aiware Credits',
   byok: 'My API Key',
   legacy: 'Before credits',
   unknown: 'Unknown',
@@ -503,11 +503,11 @@ export const PAUSE_COPY: Record<AiPauseReason, { title: string; body: string }> 
   },
   key_missing: {
     title: 'AI is paused: no API key is connected',
-    body: 'This workspace is set to use its own API key, but none is connected. Connect one, or switch back to Vistaar Credits.',
+    body: 'This workspace is set to use its own API key, but none is connected. Connect one, or switch back to Aiware Credits.',
   },
   key_invalid: {
     title: 'AI is paused: your API key was rejected',
-    body: 'Your provider refused the connected key. Vistaar does not fall back to its own key. Replace the key, or switch back to Vistaar Credits.',
+    body: 'Your provider refused the connected key. Aiware Os does not fall back to its own key. Replace the key, or switch back to Aiware Credits.',
   },
 };
 

@@ -384,7 +384,7 @@ async def set_metering(organization_id: ObjectId, metering: str, *, database=Non
 
 async def set_mode(organization_id: ObjectId, mode: str, *, database=None) -> tuple[dict, dict]:
     if mode not in MODES:
-        raise billing_error(400, "AI_MODE_INVALID", "Choose Vistaar credits or your own API key.")
+        raise billing_error(400, "AI_MODE_INVALID", "Choose Aiware credits or your own API key.")
     database = _database(database)
 
     async def body(session):

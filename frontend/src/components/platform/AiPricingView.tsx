@@ -235,10 +235,10 @@ function ProviderRates() {
 
   return (
     <Section title="Provider token rates"
-      description="What each provider charges Vistaar per million tokens. Used for cost estimates and the calculator only - never for customer prices or balances.">
+      description="What each provider charges Aiware Os per million tokens. Used for cost estimates and the calculator only - never for customer prices or balances.">
       {data ? (
         <p className={cx('mb-3', mutedText)}>
-          Vistaar Credits currently run on <code className="text-xs">{data.managed.provider}/{data.managed.model}</code>.
+          Aiware Credits currently run on <code className="text-xs">{data.managed.provider}/{data.managed.model}</code>.
           Customer keys default to {data.defaults.map((entry) => `${PROVIDER_LABELS[entry.provider] ?? entry.provider} ${entry.model}`).join(', ')}.
         </p>
       ) : null}

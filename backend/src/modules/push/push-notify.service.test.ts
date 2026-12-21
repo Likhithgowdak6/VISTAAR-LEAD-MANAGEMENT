@@ -124,7 +124,7 @@ describe('what a lock screen is allowed to say', () => {
 
     await h.service.notifyReminderDue(task());
 
-    expect((h.sendToToken.mock.calls[0]![1] as { title: string }).title).toBe('Vistaar reminder');
+    expect((h.sendToToken.mock.calls[0]![1] as { title: string }).title).toBe('Aiware Os reminder');
   });
 
   it('never carries the lead’s number or message', async () => {

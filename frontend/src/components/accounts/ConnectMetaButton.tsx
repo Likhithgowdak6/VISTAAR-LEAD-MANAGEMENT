@@ -153,7 +153,7 @@ const ConnectMetaButton = ({ accountId, resumeAttemptId = null, onConnected }: P
     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-card bg-surface-sunken text-fg-muted ring-1 ring-inset ring-line" aria-hidden="true">
       <Icon name="facebook" size={16} />
     </span>
-    <p className="text-dense text-fg-muted">Sign in with Meta, pick your business and number, and Vistaar finishes the setup. No API tokens or webhook URLs to copy.</p>
+    <p className="text-dense text-fg-muted">Sign in with Meta, pick your business and number, and Aiware Os finishes the setup. No API tokens or webhook URLs to copy.</p>
   </div>;
 
   if (attemptId) {
@@ -190,7 +190,7 @@ const ConnectMetaButton = ({ accountId, resumeAttemptId = null, onConnected }: P
         </p>
         <Button variant="primary" icon="refresh" onClick={startOver} className={`w-full ${TOUCH}`}>Start again</Button>
       </> : null}
-      {checkFailed && !settled(attempt) ? <p className="text-meta text-fg-muted">Can’t reach Vistaar right now. Retrying…</p> : null}
+      {checkFailed && !settled(attempt) ? <p className="text-meta text-fg-muted">Can’t reach Aiware Os right now. Retrying…</p> : null}
     </section>;
   }
 

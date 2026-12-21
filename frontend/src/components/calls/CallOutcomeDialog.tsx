@@ -173,7 +173,7 @@ const CallOutcomeDialog = ({
       open
       onClose={onClose}
       title="How did the call go?"
-      description="Vistaar can’t tell what happened after the dialler opened, so this is the only record."
+      description="Aiware Os can’t tell what happened after the dialler opened, so this is the only record."
       width={460}
       footer={
         <>
@@ -277,7 +277,7 @@ const CallOutcomeDialog = ({
               ? `Yes — ${selected.resumeHint}`
               : resumeAi === false
                 ? 'No — the assistant stays quiet and you handle this conversation yourself.'
-                : 'Pick one. Vistaar won’t decide this for you.'}
+                : 'Pick one. Aiware Os won’t decide this for you.'}
           </p>
         </fieldset>
       ) : null}

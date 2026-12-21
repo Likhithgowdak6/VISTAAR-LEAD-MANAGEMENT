@@ -113,7 +113,7 @@ export default function AiCreditsPanel() {
       if (result.data) apply(result.data);
       setModeSaved(mode === 'byok'
         ? 'AI now runs on your own key. Work already queued uses whichever mode is set when it runs.'
-        : 'AI now runs on Vistaar Credits.');
+        : 'AI now runs on Aiware Credits.');
     } catch (failure) {
       setModeError(errorMessage(failure, 'Could not change how AI is paid for.'));
     } finally {
@@ -137,8 +137,8 @@ export default function AiCreditsPanel() {
         description="Choose how this workspace pays for AI. One mode is active at a time, and your credit balance is kept when you switch.">
         <div className={cx('grid gap-3 py-4 sm:grid-cols-2', PAD)} role="radiogroup" aria-label="How AI is paid for">
           <ModeChoice mode="managed" current={summary.mode} busy={modeBusy} onPick={changeMode}
-            title="Vistaar Credits"
-            body="Runs on Vistaar's AI. Each AI action spends credits at the rates below." />
+            title="Aiware Credits"
+            body="Runs on Aiware Os's AI. Each AI action spends credits at the rates below." />
           <ModeChoice mode="byok" current={summary.mode} busy={modeBusy} onPick={changeMode}
             disabled={!keyReady} disabledHint="Connect and test a key below first."
             title="My API Key"
@@ -148,7 +148,7 @@ export default function AiCreditsPanel() {
         {!summary.metered ? (
           <div className={cx('pb-4', PAD)}>
             <Callout tone="neutral" title="This workspace is not on credits yet">
-              It was set up before AI credits, so Vistaar AI runs without spending any. Vistaar will tell you before that changes.
+              It was set up before AI credits, so Aiware Os AI runs without spending any. Aiware Os will tell you before that changes.
             </Callout>
           </div>
         ) : null}
@@ -198,7 +198,7 @@ function Balance() {
             <div className="flex gap-1.5"><dt className="text-fg-muted">Purchased</dt><dd className="tnum font-medium text-fg">{balance.purchased}</dd></div>
           </dl>
         ) : (
-          <p className="pb-1 text-dense text-fg-muted">Free credits from Vistaar</p>
+          <p className="pb-1 text-dense text-fg-muted">Free credits from Aiware Os</p>
         )}
       </div>
       <p className="max-w-[75ch] text-meta text-fg-muted">
@@ -209,7 +209,7 @@ function Balance() {
         <StatusLine tone="neutral">Your own key is active, so nothing is being spent from this balance.</StatusLine>
       ) : summary.lowBalance ? (
         <Callout tone="caution" title={`Low balance: ${formatCredits(balance.total)} left`}>
-          AI that uses Vistaar Credits pauses at zero.{buy ? null : ' Connect your own API key below to keep using AI.'}{' '}
+          AI that uses Aiware Credits pauses at zero.{buy ? null : ' Connect your own API key below to keep using AI.'}{' '}
           Writing and sending messages yourself always keeps working.
         </Callout>
       ) : null}
@@ -287,11 +287,11 @@ function BuyCredits() {
       <div className={cx('grid gap-3 py-4', PAD)}>
         {!summary.topupsAvailable ? (
           <Callout tone="neutral" title="Buying credits online is not switched on yet">
-            Contact Vistaar to add credits to this workspace, or connect your own API key to keep using AI without credits.
+            Contact Aiware Os to add credits to this workspace, or connect your own API key to keep using AI without credits.
           </Callout>
         ) : summary.packs.length === 0 ? (
           <Callout tone="neutral" title="No credit packs are on sale yet">
-            Vistaar has not published credit packs. Until then, connect your own API key to keep using AI without credits.
+            Aiware Os has not published credit packs. Until then, connect your own API key to keep using AI without credits.
           </Callout>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -423,7 +423,7 @@ function ApiKeyPanel({ onChanged }: { onChanged: () => void }) {
   };
 
   const remove = async () => {
-    if (busy || !window.confirm('Remove the API key from this workspace? Vistaar keeps no copy of it.')) return;
+    if (busy || !window.confirm('Remove the API key from this workspace? Aiware Os keeps no copy of it.')) return;
     setBusy('remove');
     setStatus(null);
     try {
@@ -444,7 +444,7 @@ function ApiKeyPanel({ onChanged }: { onChanged: () => void }) {
     <SettingsPanel id="settings-ai-key" title="Your own API key"
       description="Use your own OpenAI, Anthropic or OpenRouter account. AI usage still shows in Analytics; your provider bills you for it.">
       {key ? (
-        <SettingRow label="Connected key" hint={<>The model is chosen by Vistaar for each provider.</>}>
+        <SettingRow label="Connected key" hint={<>The model is chosen by Aiware Os for each provider.</>}>
           <div className="grid gap-1.5 text-dense">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-fg">{key.providerLabel}</span>
@@ -490,7 +490,7 @@ function ApiKeyPanel({ onChanged }: { onChanged: () => void }) {
       ) : (
         <PanelFooter status={status ? <StatusLine tone={status.tone} role={status.tone === 'negative' ? 'alert' : 'status'}>{status.text}</StatusLine> : null}>
           <Button variant="ghost" icon="trash" onClick={() => void remove()} loading={busy === 'remove'}
-            disabled={inUse} title={inUse ? 'Switch to Vistaar Credits before removing the key in use.' : undefined} className={TOUCH}>
+            disabled={inUse} title={inUse ? 'Switch to Aiware Credits before removing the key in use.' : undefined} className={TOUCH}>
             Remove
           </Button>
           <Button variant="secondary" icon="refresh" onClick={() => void test()} loading={busy === 'test'} className={TOUCH}>Test again</Button>

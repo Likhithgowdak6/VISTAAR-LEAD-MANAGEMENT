@@ -136,7 +136,7 @@ describe('callback: authorization and cancellation', () => {
 
 describe('callback: Meta failures', () => {
   it('surfaces a redirect mismatch with its code', async () => {
-    const s = setup({ exchange: vi.fn(async () => { throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_REDIRECT_MISMATCH', message: 'Meta rejected the WhatsApp sign-in redirect. Contact Vistaar support.' }); }) });
+    const s = setup({ exchange: vi.fn(async () => { throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_REDIRECT_MISMATCH', message: 'Meta rejected the WhatsApp sign-in redirect. Contact Aiware Os support.' }); }) });
     const { state, attemptId } = await s.begin();
     await s.flow.handleCallback({ state, code: 'meta-code' });
     expect(await s.flow.status(scope, attemptId)).toMatchObject({ status: 'failed', code: 'META_SIGNUP_REDIRECT_MISMATCH' });

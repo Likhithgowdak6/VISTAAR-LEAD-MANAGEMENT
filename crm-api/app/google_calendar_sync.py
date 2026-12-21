@@ -397,7 +397,7 @@ async def sync_vistaar_event_to_google(
         start_dt = start_dt.replace(tzinfo=timezone.utc)
     end_dt = start_dt + timedelta(minutes=30)
 
-    title = task.get("title") or "Vistaar CRM Follow-up"
+    title = task.get("title") or "Aiware Os Follow-up"
     # Strip any leading [Google Calendar] tag to avoid duplication
     title = title.replace("[Google Calendar] ", "").strip()
     description = task.get("note") or ""

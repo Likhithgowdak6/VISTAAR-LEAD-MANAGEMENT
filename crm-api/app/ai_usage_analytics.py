@@ -441,8 +441,8 @@ def serialize_account(account: dict[str, Any]) -> dict[str, Any]:
 
 
 LEDGER_LABELS = {
-    "welcome_grant": "Welcome credits", "operator_grant": "Credits granted by Vistaar",
-    "operator_adjustment": "Correction by Vistaar", "reserve": "Held for an AI action",
+    "welcome_grant": "Welcome credits", "operator_grant": "Credits granted by Aiware Os",
+    "operator_adjustment": "Correction by Aiware Os", "reserve": "Held for an AI action",
     "release": "Hold released", "charge": "AI action charged", "topup": "Credits purchased",
     "refund": "Refund", "dispute": "Chargeback opened", "dispute_won": "Chargeback won",
 }

@@ -78,7 +78,7 @@ export default function Builder() {
     const url = URL.createObjectURL(new Blob([summaryText()], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'vistaar-crm-plan.txt';
+    link.download = 'aiware-os-plan.txt';
     document.body.appendChild(link);
     link.click();
     link.remove();

@@ -305,7 +305,7 @@ export default function CreditCalculatorView() {
       </div>
 
       <div className="mt-4 grid gap-4">
-        <Section title="Results" description="Vistaar's provider cost only. Customer-key usage costs Vistaar nothing and is not modelled.">
+        <Section title="Results" description="Aiware Os's provider cost only. Customer-key usage costs Aiware Os nothing and is not modelled.">
           {!results ? (
             <p className={mutedText}>Enter the provider's input and output rates and the tokens per request to see results.</p>
           ) : (
@@ -401,7 +401,7 @@ export default function CreditCalculatorView() {
             </div>
           )}
           <p className={cx('mt-3', mutedText)}>
-            Customer-key actions cost Vistaar no provider spend and are not in this table. A rate on file is only as current as the last
+            Customer-key actions cost Aiware Os no provider spend and are not in this table. A rate on file is only as current as the last
             check of the provider&apos;s price page.
           </p>
         </Section>

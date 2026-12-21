@@ -80,7 +80,7 @@ const NotificationPermissionNotice = ({
     return (
       <Callout tone="neutral" icon="info">
         <p className="text-fg-muted">
-          Phone alarms work in the Vistaar Android app. Here on the web you will still get the
+          Phone alarms work in the Aiware Os Android app. Here on the web you will still get the
           WhatsApp reminder.
         </p>
       </Callout>
@@ -144,8 +144,8 @@ const NotificationPermissionNotice = ({
             <p className="font-medium text-fg">Clock alarms need the app open right now.</p>
             <p className="mt-0.5 text-fg-muted">
               Android only lets a closed app add an alarm to your Clock if{' '}
-              <strong className="font-medium text-fg">Display over other apps</strong> is allowed for Vistaar. Turn it on and
-              reminders reach your Clock app even when Vistaar has been closed for days.
+              <strong className="font-medium text-fg">Display over other apps</strong> is allowed for Aiware Os. Turn it on and
+              reminders reach your Clock app even when Aiware Os has been closed for days.
             </p>
             <Button
               variant="secondary"
@@ -194,7 +194,7 @@ const NotificationPermissionNotice = ({
       <Callout role="alert" tone="caution" icon="alert">
         <p className="font-medium text-fg">This phone will not ring for reminders.</p>
         <p className="mt-0.5 text-fg-muted">
-          Notifications are turned off for Vistaar. Android will not ask again from inside the
+          Notifications are turned off for Aiware Os. Android will not ask again from inside the
           app — turn them back on in{' '}
           <strong className="font-medium text-fg">Settings → Apps → Aiware Os → Notifications</strong>,
           then reopen this screen.

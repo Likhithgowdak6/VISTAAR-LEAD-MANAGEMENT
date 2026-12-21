@@ -218,7 +218,7 @@ describe('the AI banner', () => {
     withCredits(credits(SUMMARY({ mode: 'byok', key: { ...KEY, status: 'invalid' }, paused: 'key_invalid' })),
       <AiCreditsBanner view="inbox" />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Vistaar does not fall back to its own key');
+    expect(screen.getByRole('alert')).toHaveTextContent('Aiware Os does not fall back to its own key');
     expect(screen.getByRole('button', { name: 'Replace the key' })).toBeInTheDocument();
   });
 

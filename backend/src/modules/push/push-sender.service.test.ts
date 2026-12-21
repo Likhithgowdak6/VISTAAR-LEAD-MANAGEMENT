@@ -32,7 +32,7 @@ const config = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   }) as never;
 
-const payload = { title: 'Vistaar reminder', body: 'Call Rahul back', data: { type: 'reminder' } };
+const payload = { title: 'Aiware Os reminder', body: 'Call Rahul back', data: { type: 'reminder' } };
 
 /** A messaging handle whose send is observable. */
 const messagingWith = (send: ReturnType<typeof vi.fn>) =>

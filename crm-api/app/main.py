@@ -138,7 +138,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Vistaar CRM API (Python)",
+    title="Aiware Os API (Python)",
     # No docs in production: this is an internal API behind Caddy, and an auto-generated schema
     # browser is surface nobody asked for.
     docs_url=None,

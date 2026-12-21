@@ -107,7 +107,7 @@ def _classify(provider: str, status: int, model: str) -> ProviderError:
                              http_status=status)
     if status == 404:
         return ProviderError("PROVIDER_MODEL_UNAVAILABLE",
-                             f"This key cannot use the model Vistaar runs ({model}). Check the key's project or model access with {label}.",
+                             f"This key cannot use the model Aiware Os runs ({model}). Check the key's project or model access with {label}.",
                              http_status=status)
     if status == 429:
         return ProviderError("PROVIDER_RATE_LIMITED",
@@ -117,7 +117,7 @@ def _classify(provider: str, status: int, model: str) -> ProviderError:
         return ProviderError("PROVIDER_UNAVAILABLE", f"{label} is not responding properly right now. Try again in a minute.",
                              retryable=True, http_status=status)
     if status == 400:
-        return ProviderError("PROVIDER_BAD_REQUEST", f"{label} refused the request. The key may not have access to the model Vistaar uses.",
+        return ProviderError("PROVIDER_BAD_REQUEST", f"{label} refused the request. The key may not have access to the model Aiware Os uses.",
                              http_status=status)
     return ProviderError("PROVIDER_UNEXPECTED", f"{label} returned an unexpected response (HTTP {status}).", http_status=status)
 
@@ -147,7 +147,7 @@ def _request(provider: str, api_key: str, model: str, system: str, messages: lis
     if provider == "openrouter":
         # Ask OpenRouter to report what it charged, so the cost is provider-reported, not estimated.
         payload["usage"] = {"include": True}
-        headers["X-Title"] = "Vistaar CRM"
+        headers["X-Title"] = "Aiware Os"
     return f"{url}/chat/completions", headers, payload
 
 

@@ -121,6 +121,6 @@ describe('workspace settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Request plan' }));
     expect(await screen.findByText(/Requested Mid/)).toBeInTheDocument();
     expect(requestWorkspacePlan).toHaveBeenCalledWith({ token: 'token', plan: 'mid', interval: 'yearly' });
-    expect(screen.getByText('No paid Vistaar subscription is active.')).toBeInTheDocument();
+    expect(screen.getByText('No paid Aiware Os subscription is active.')).toBeInTheDocument();
   });
 });

@@ -42,7 +42,7 @@ export const PUSH_DEAD_TOKEN_CODES: readonly string[] = Object.freeze([
  * the body is the reminder's own short title - never the lead's name, their number, their
  * message, or anything the AI extracted from it. The owner opens the app to see who it is.
  */
-export const PUSH_REMINDER_TITLE = 'Vistaar reminder';
+export const PUSH_REMINDER_TITLE = 'Aiware Os reminder';
 
 /**
  * The Android notification channel a reminder push rings on.

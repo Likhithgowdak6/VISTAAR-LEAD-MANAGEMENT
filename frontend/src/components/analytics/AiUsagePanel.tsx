@@ -49,7 +49,7 @@ const ROWS: { key: keyof UsageTotals; label: string; hint?: string }[] = [
   { key: 'outputTokens', label: 'Output tokens' },
   { key: 'requests', label: 'Requests', hint: 'Calls to the AI provider, retries included.' },
   { key: 'actions', label: 'AI actions', hint: 'Finished actions: a draft, a reply, a summary.' },
-  { key: 'credits', label: 'Credits spent', hint: 'Only actions on Vistaar Credits spend credits.' },
+  { key: 'credits', label: 'Credits spent', hint: 'Only actions on Aiware Credits spend credits.' },
 ];
 
 const Th = ({ children, className }: { children: React.ReactNode; className?: string }) => (
@@ -119,8 +119,8 @@ export default function AiUsagePanel({ query, ready }: { query: AnalyticsQuery; 
   const loading = state?.key !== key;
 
   const description = usage?.trackingStartedAt
-    ? `Requests made through Vistaar since ${formatStamp(usage.trackingStartedAt)}, when tracking began.`
-    : 'Requests made through Vistaar. Tracking starts with the first AI request.';
+    ? `Requests made through Aiware Os since ${formatStamp(usage.trackingStartedAt)}, when tracking began.`
+    : 'Requests made through Aiware Os. Tracking starts with the first AI request.';
 
   return (
     <Section title="AI usage" description={description}

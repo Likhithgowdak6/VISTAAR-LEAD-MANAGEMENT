@@ -30,7 +30,7 @@ logger = logging.getLogger("crm-api.worker")
 
 async def run_worker() -> None:
     """Runs the background runner manager until a shutdown signal is received."""
-    logger.info("Starting Vistaar CRM dedicated background worker...")
+    logger.info("Starting Aiware Os dedicated background worker...")
 
     # Ensure database indexes - fail fast if safety index cannot be ensured
     try:

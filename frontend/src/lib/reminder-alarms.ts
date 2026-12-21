@@ -166,7 +166,7 @@ export const reconcileReminderAlarms = async (
     await plugin.schedule({
       notifications: toSchedule.map((reminder) => ({
         id: notificationIdFor(reminder.id),
-        title: '⏰ Vistaar Reminder',
+        title: '⏰ Aiware Os Reminder',
         body: reminder.title,
         channelId: REMINDER_CHANNEL_ID,
         // STATED RATHER THAN INHERITED. `isExactNotification` already defaults to true in the

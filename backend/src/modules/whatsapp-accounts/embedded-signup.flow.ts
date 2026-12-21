@@ -149,7 +149,7 @@ export const createSignupFlow = (overrides: Partial<SignupFlowDeps> = {}) => {
     }
     if (candidates.length === 0) {
       await set({ status: 'failed', code: 'META_SIGNUP_NO_NUMBERS',
-        message: 'Meta did not share a WhatsApp number with Vistaar. Start again and select your business and phone number in Meta.' });
+        message: 'Meta did not share a WhatsApp number with Aiware Os. Start again and select your business and phone number in Meta.' });
       return;
     }
     const pin = deps.sessions.openPin(record);
@@ -202,7 +202,7 @@ export const createSignupFlow = (overrides: Partial<SignupFlowDeps> = {}) => {
       if (!candidate) {
         await deps.sessions.saveSecret(scope, attemptId, secret);
         return { status: 'choose', candidates: secret.candidates, code: 'META_SIGNUP_NUMBER_NOT_GRANTED',
-          message: 'Choose one of the numbers you shared with Vistaar in Meta.' } satisfies SignupAttempt;
+          message: 'Choose one of the numbers you shared with Aiware Os in Meta.' } satisfies SignupAttempt;
       }
       await deps.sessions.setAttempt(scope, attemptId, { status: 'connecting' });
       try {

@@ -89,7 +89,7 @@ describe('the reminder notification', () => {
     const text = buildReminderMessage(task({ conversationId: 'deleted' }), { lead });
 
     expect(text).not.toContain('View reminder:');
-    expect(text).toContain('Open Vistaar CRM to continue the conversation.');
+    expect(text).toContain('Open Aiware Os to continue the conversation.');
   });
 
   it('NEVER PUTS THE LEAD’S PHONE OR NAME IN THE URL', () => {

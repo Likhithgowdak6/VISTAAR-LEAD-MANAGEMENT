@@ -157,7 +157,7 @@ async def run_call(phone, *, stream_id, audio_format, business, opt_out=None, te
         return await play(phone, stream_id=stream_id, text=text, audio_format=audio_format)
 
     greeting = (
-        "Hello. This is the Vistaar voice test. Please say a few words when you're ready."
+        "Hello. This is the Aiware Os voice test. Please say a few words when you're ready."
         if test else f"Hello. This is the automated assistant for {business}. Is now a good time for a private account reminder?"
     )
     if not await speak(greeting):
@@ -178,7 +178,7 @@ async def run_call(phone, *, stream_id, audio_format, business, opt_out=None, te
                 await speak("The automated assistant is temporarily unavailable. Goodbye.")
                 return
         if test:
-            await speak(intent or "Audio was received. This completes the Vistaar test.")
+            await speak(intent or "Audio was received. This completes the Aiware Os test.")
             return
         if intent.lower().strip(".") == "stop":
             saved = await opt_out()

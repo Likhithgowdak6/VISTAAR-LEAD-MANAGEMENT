@@ -112,7 +112,7 @@ export default function AiCreditsBanner({ view, onOpenInbox }: {
           <Button size="sm" variant="primary" icon="key" onClick={() => openSettings('key')}>
             {summary.paused === 'key_missing' ? 'Connect a key' : 'Replace the key'}
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => openSettings('credits')}>Use Vistaar Credits</Button>
+          <Button size="sm" variant="secondary" onClick={() => openSettings('credits')}>Use Aiware Credits</Button>
         </>
       ) : (
         <>
@@ -145,7 +145,7 @@ export default function AiCreditsBanner({ view, onOpenInbox }: {
             <Button size="sm" variant={canBuyCredits(summary) ? 'ghost' : 'primary'} icon="key" onClick={() => openSettings('key')}>Use my API key</Button>
           </>
         )}>
-        AI that uses Vistaar Credits pauses when the balance runs out{canBuyCredits(summary) ? '' : '; connect your own API key to keep going'}. Writing replies yourself always keeps working.
+        AI that uses Aiware Credits pauses when the balance runs out{canBuyCredits(summary) ? '' : '; connect your own API key to keep going'}. Writing replies yourself always keeps working.
       </Strip>
     );
   }

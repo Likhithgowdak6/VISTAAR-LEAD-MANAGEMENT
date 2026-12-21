@@ -111,7 +111,7 @@ const signupGraphRequest = async (
       statusCode: 502,
       code: redirectMismatch ? 'META_SIGNUP_REDIRECT_MISMATCH' : 'META_SIGNUP_REQUEST_FAILED',
       message: redirectMismatch
-        ? 'Meta rejected the WhatsApp sign-in redirect. Contact Vistaar support.'
+        ? 'Meta rejected the WhatsApp sign-in redirect. Contact Aiware Os support.'
         : 'Meta could not finish the connection. Check your Meta setup and try Connect with Meta again.',
     });
   }
@@ -159,7 +159,7 @@ export const discoverSignupAssets = async (
   const data = (debug.data && typeof debug.data === 'object' ? debug.data : {}) as Record<string, unknown>;
   if (data.is_valid !== true || String(data.app_id ?? '') !== appId) {
     throw createHttpError({ statusCode: 502, code: 'META_SIGNUP_TOKEN_INVALID',
-      message: 'Meta did not confirm this authorization for Vistaar. Start Connect with Meta again.' });
+      message: 'Meta did not confirm this authorization for Aiware Os. Start Connect with Meta again.' });
   }
   const scopes = Array.isArray(data.granular_scopes) ? data.granular_scopes as Array<Record<string, unknown>> : [];
   const management = scopes.find((entry) => entry?.scope === 'whatsapp_business_management');

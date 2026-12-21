@@ -154,7 +154,7 @@ export const buildReminderMessage = (
     '',
     reminderLink
       ? `View reminder: ${reminderLink}`
-      : 'Open Vistaar CRM to continue the conversation.',
+      : 'Open Aiware Os to continue the conversation.',
   );
 
   return lines.join('\n');

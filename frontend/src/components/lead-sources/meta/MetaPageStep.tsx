@@ -36,7 +36,7 @@ const MetaPageStep = ({ loading, pages, selectedPageId, error, onSelect, onRetry
         compact
         icon="building"
         title="No pages on this Facebook account"
-        body="The account you signed in with doesn’t manage any pages Vistaar can see. Sign in with the account that admins your page, or ask for a page role on it."
+        body="The account you signed in with doesn’t manage any pages Aiware Os can see. Sign in with the account that admins your page, or ask for a page role on it."
         actions={
           <Button icon="refresh" onClick={onRetry}>
             Check again
