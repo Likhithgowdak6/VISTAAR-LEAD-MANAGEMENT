@@ -27,6 +27,7 @@ type Props = {
   conversation: ConversationSummary;
   contactId?: string | null;
   onStageChange?: (stage: string) => void;
+  onCategoryChange?: (aiCategory: string) => void;
   /** Bubbles up so the inbox can drop the now-hidden thread from its selection. */
   onDeleted?: () => void;
   /**
@@ -49,6 +50,7 @@ const LeadPanel = ({
   conversation,
   contactId,
   onStageChange,
+  onCategoryChange,
   onDeleted,
   onClose,
   leadName,
@@ -70,6 +72,11 @@ const LeadPanel = ({
 
   const handleStageChange = (stage: string) => {
     onStageChange?.(stage);
+    bumpActivity();
+  };
+
+  const handleCategoryChange = (aiCategory: string) => {
+    onCategoryChange?.(aiCategory);
     bumpActivity();
   };
 
@@ -119,7 +126,7 @@ const LeadPanel = ({
             <div className="rounded-panel border border-line bg-surface px-4 py-2.5">
               {contactId ? (
                 <PropRow label="Phone">
-                  <RevealPhone contactId={contactId} />
+                  <RevealPhone key={contactId} contactId={contactId} />
                 </PropRow>
               ) : null}
 
@@ -156,7 +163,7 @@ const LeadPanel = ({
                 <ServiceSection
                   conversationId={conversation.id}
                   aiCategory={conversation.aiCategory ?? null}
-                  onCategoryChange={bumpActivity}
+                  onCategoryChange={handleCategoryChange}
                 />
               </Pane>
               <Pane>
@@ -266,7 +273,7 @@ const LeadPanel = ({
               <ServiceSection
                 conversationId={conversation.id}
                 aiCategory={conversation.aiCategory ?? null}
-                onCategoryChange={bumpActivity}
+                onCategoryChange={handleCategoryChange}
               />
 
               {/* The template writer moved to the composer - see MessageTemplatesDialog. It belongs
@@ -285,7 +292,7 @@ const LeadPanel = ({
 
               {contactId ? (
                 <PropRow label="Phone">
-                  <RevealPhone contactId={contactId} />
+                  <RevealPhone key={contactId} contactId={contactId} />
                 </PropRow>
               ) : null}
 

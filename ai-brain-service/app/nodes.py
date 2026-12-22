@@ -149,6 +149,7 @@ def _transcript_text(transcript: list, limit: int = 20) -> str:
 # --------------------------------------------------------------------------
 def qualify(state: ConversationState) -> dict:
     transcript = state.get("transcript", [])
+    reply_transcript = state.get("recent_transcript") or transcript
     facts = state.get("facts") or {}
     required = state.get("required_fields") or []
     missing = missing_fields(required, facts)
@@ -170,7 +171,7 @@ def qualify(state: ConversationState) -> dict:
     )
     result = complete_json(
         system=system,
-        user=_transcript_text(transcript) or "(no messages yet)",
+        user=_transcript_text(reply_transcript) or "(no messages yet)",
         schema_hint=QUALIFY_SCHEMA,
     )
 
@@ -191,6 +192,9 @@ def qualify(state: ConversationState) -> dict:
         decision = "ready"
 
     escalation_reason = result.get("escalation_reason", "")
+    if decision == "ask" and not (result.get("message") or "").strip():
+        decision = "escalate"
+        escalation_reason = "The AI could not generate a reply. Please review the conversation."
 
     # Same-question backstop. See MAX_SAME_QUESTION_ATTEMPTS.
     #
@@ -286,7 +290,7 @@ def draft_response(state: ConversationState) -> dict:
             knowledge=state.get("knowledge_text", ""),
             rules=state.get("rules_text", "") or "(none supplied - promise nothing at all)",
             style=state.get("style_examples", ""),
-            transcript=_transcript_text(state.get("transcript", [])),
+            transcript=_transcript_text(state.get("recent_transcript") or state.get("transcript", [])),
             lead_name=state.get("lead_name") or "(not known - do not guess it)",
         ),
         user="Write the message now.",

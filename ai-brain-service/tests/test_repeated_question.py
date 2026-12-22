@@ -99,6 +99,26 @@ def qualify_with(payload, **state_kwargs):
         return nodes.qualify(state(**state_kwargs))
 
 
+def test_qualifier_reads_the_latest_inbox_context():
+    turn = state()
+    turn["recent_transcript"] = [
+        {"role": "us", "text": "Will Saturday at 2 pm work?"},
+        {"role": "lead", "text": "Yes, that works."},
+    ]
+    with patch("app.nodes.complete_json", return_value=model_says(message=DATE_Q)) as model:
+        nodes.qualify(turn)
+    prompt = model.call_args.kwargs["user"]
+    assert "Will Saturday at 2 pm work?" in prompt
+    assert "Yes, that works." in prompt
+    assert "Hi" not in prompt
+
+
+def test_empty_generated_question_escalates_instead_of_attempting_a_send():
+    result = qualify_with(model_says(message=" "))
+    assert result["decision"] == "escalate"
+    assert "could not generate a reply" in result["escalation_reason"]
+
+
 # --------------------------------------------------------------------------
 class AttemptsAllowed(unittest.TestCase):
     """Two attempts at the same question is patience, not a loop. Both go out."""

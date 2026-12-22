@@ -245,7 +245,7 @@ const LeadDetailPage = ({ conversationId, onMessage, onBack, onChanged, onDelete
                 </Fact>
               ) : null}
               {contact?.id ? (
-                <Fact label="Phone"><RevealPhone contactId={contact.id} /></Fact>
+                <Fact label="Phone"><RevealPhone key={contact.id} contactId={contact.id} /></Fact>
               ) : null}
             </dl>
 
@@ -284,7 +284,10 @@ const LeadDetailPage = ({ conversationId, onMessage, onBack, onChanged, onDelete
                 </>
               ) : tab === 'ai' ? (
                 <>
-                  <Block><ServiceSection conversationId={conversation.id} aiCategory={conversation.aiCategory ?? null} onCategoryChange={refresh} /></Block>
+                  <Block><ServiceSection conversationId={conversation.id} aiCategory={conversation.aiCategory ?? null} onCategoryChange={(aiCategory) => {
+                    setConversation((current) => current && { ...current, aiCategory });
+                    bumpActivity();
+                  }} /></Block>
                   <Block>
                     <AiAutomationSection conversationId={conversation.id} aiAutomationEnabled={conversation.aiAutomationEnabled ?? false}
                       aiAutomationPausedReason={conversation.aiAutomationPausedReason ?? null} optedOutAt={conversation.optedOutAt ?? null} onAutomationChange={refresh} />

@@ -52,7 +52,8 @@ const StageControl = ({ conversationId, stage, onStageChange }: Props) => {
       const payload = await authedRequest((token) =>
         changeStage({ token, conversationId, stage: nextStage }),
       );
-      onStageChange?.(payload.data?.stage ?? nextStage);
+      if (!payload.data?.stage) throw new Error('Stage change was not confirmed.');
+      onStageChange?.(payload.data.stage);
     } catch (changeError: unknown) {
       setError(errorMessage(changeError, 'Unable to change stage.'));
     } finally {
@@ -63,7 +64,7 @@ const StageControl = ({ conversationId, stage, onStageChange }: Props) => {
   const value = stage ?? (BUILTIN_STAGES[0] as { key: string }).key;
 
   return (
-    <PropRow label="Stage" htmlFor="lead-stage" error={error}>
+    <PropRow label="Stage" htmlFor="lead-stage" error={error} hint={saving ? 'Saving stage…' : undefined}>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: describeStage(options, value).color }} />
         <Select id="lead-stage" value={value} onChange={handleChange} disabled={saving} className={cx('min-w-0 flex-1', TAP_SELECT)}>

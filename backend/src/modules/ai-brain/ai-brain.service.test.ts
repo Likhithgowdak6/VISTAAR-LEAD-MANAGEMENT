@@ -257,7 +257,10 @@ describe('handleInboundMessageForAutomation', () => {
       }),
     );
     expect(mocks.updateStage).toHaveBeenCalledWith(
-      expect.objectContaining({ stage: CONVERSATION_STAGES.CONTACTED }),
+      expect.objectContaining({
+        stage: CONVERSATION_STAGES.CONTACTED,
+        expectedStage: CONVERSATION_STAGES.NEW,
+      }),
     );
     expect(mocks.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: ACTIVITY_EVENTS.AI_BRAIN_MESSAGE_SENT }),
@@ -1239,6 +1242,33 @@ describe('handleInboundMessageForAutomation - the new-lead owner alert', () => {
     await h.run();
 
     expect(h.onServiceEnquiry).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers using the recent inbox transcript even when notifying the owner fails', async () => {
+    mocks.classifyIntent.mockResolvedValue({ intent: 'sales_lead', confidence: 0.95, reason: '' });
+    mocks.findMessagesByConversationCursor.mockResolvedValueOnce([
+      { direction: 'in', body: 'Yes, that works' },
+      { direction: 'out', body: 'Is Saturday at 2 pm suitable?' },
+    ]);
+    mocks.sendLeadMessage.mockResolvedValueOnce({
+      status: AI_BRAIN_RESULT_STATUSES.ASKED,
+      message: 'Which venue should we use?',
+      facts: {},
+      escalation_reason: '',
+    });
+    await runWith('Yes, that works', {
+      onServiceEnquiry: async () => { throw new Error('Notification unavailable'); },
+    }).run();
+
+    expect(mocks.sendLeadMessage).toHaveBeenCalledWith('conv-1', expect.objectContaining({
+      recentTranscript: [
+        { role: 'us', text: 'Is Saturday at 2 pm suitable?' },
+        { role: 'lead', text: 'Yes, that works' },
+      ],
+    }));
+    expect(mocks.enqueueOutboundMessage).toHaveBeenCalledWith(expect.objectContaining({
+      body: 'Which venue should we use?',
+    }));
   });
 
   it.each([

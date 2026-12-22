@@ -233,11 +233,12 @@ async def handle_inbound_message_for_automation(
                 transcript=params.get("transcript"),
             )
 
+        transcript = build_transcript(recent_messages)
         eligibility = await can_ai_respond_to_inbound(
             inbound_text=inbound_text,
             owner_instruction=effective_owner_instruction,
             lead_qualified=lead_qualified,
-            transcript=build_transcript(recent_messages),
+            transcript=transcript,
             classify_intent=_classify_intent_cb,
         )
 
@@ -290,6 +291,7 @@ async def handle_inbound_message_for_automation(
             str(conv_id),
             {
                 "text": inbound_text,
+                "recentTranscript": transcript,
                 "category": conversation.get("aiCategory"),
                 "leadName": conversation.get("displayName", ""),
                 "facts": conversation.get("aiFacts", {}),
@@ -324,6 +326,7 @@ async def handle_inbound_message_for_automation(
                     conversation_id=conv_id,
                     organization_id=org_id,
                     stage="contacted",
+                    expected_stage="new",
                 )
             await create_activity(
                 organization_id=org_id,

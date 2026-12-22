@@ -22,6 +22,7 @@ const RevealPhone = ({ contactId }: Props) => {
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   if (!hasPermission(permissions, PERMISSIONS.CLIENT_PII_REVEAL)) {
     return null;
@@ -30,13 +31,14 @@ const RevealPhone = ({ contactId }: Props) => {
   // The audited call happens once per mount. Hiding afterwards is a UI affordance only — the
   // number has already left the backend, so re-showing it is not a new access to audit.
   const handleToggle = async () => {
+    setCopied(false);
+    setError(null);
     if (revealed) {
       setVisible((current) => !current);
       return;
     }
 
     setLoading(true);
-    setError(null);
 
     try {
       const payload = await authedRequest((token) => revealPhone({ token, contactId }));
@@ -47,6 +49,17 @@ const RevealPhone = ({ contactId }: Props) => {
       setError(errorMessage(revealError, 'Unable to reveal phone.'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!phone) return;
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(phone);
+      setCopied(true);
+    } catch {
+      setError('Unable to copy automatically. Select and copy the number shown.');
     }
   };
 
@@ -84,15 +97,21 @@ const RevealPhone = ({ contactId }: Props) => {
         >
           {buttonLabel()}
         </Button>
+        {showing && phone ? (
+          <Button size="xs" variant="ghost" icon="copy" onClick={handleCopy} className={TAP}>
+            Copy number
+          </Button>
+        ) : null}
       </div>
       {showing && missing ? (
         <p className="mt-1 text-meta text-fg-subtle">
-          This lead reached you from a WhatsApp ID that hides the number.
+          You can still reply to this lead in the inbox.
         </p>
       ) : null}
       {showing && !missing ? (
-        <p className="mt-1 text-meta text-fg-subtle">Revealed — this access is audited.</p>
+        <p className="mt-1 text-meta text-fg-subtle">Phone access is audited.</p>
       ) : null}
+      {copied && showing ? <p role="status" className="mt-1 text-meta text-fg-subtle">Number copied.</p> : null}
       {error ? <InlineError>{error}</InlineError> : null}
     </div>
   );

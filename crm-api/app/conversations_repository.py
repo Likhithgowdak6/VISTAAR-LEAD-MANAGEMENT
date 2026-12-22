@@ -268,6 +268,7 @@ async def update_stage(
     conversation_id: Any,
     organization_id: Any,
     stage: str,
+    expected_stage: str | None = None,
     last_handled_by: Any = None,
     session: Any = None,
 ) -> dict[str, Any] | None:
@@ -286,8 +287,11 @@ async def update_stage(
         update_doc["lastHandledBy"] = _to_object_id(last_handled_by) or last_handled_by
         update_doc["lastHandledAt"] = now_dt
 
+    query = {"_id": cid, "organizationId": oid}
+    if expected_stage is not None:
+        query["stage"] = expected_stage
     updated = await db.get_database()[CONVERSATIONS].find_one_and_update(
-        {"_id": cid, "organizationId": oid},
+        query,
         {"$set": update_doc},
         session=session,
         return_document=True,

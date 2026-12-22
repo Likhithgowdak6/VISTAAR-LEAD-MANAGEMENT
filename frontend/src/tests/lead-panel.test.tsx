@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LeadPanel from '../components/lead/LeadPanel';
@@ -55,6 +56,22 @@ afterEach(() => {
 });
 
 describe('LeadPanel — stage + reveal', () => {
+  it('shows the saved service without waiting for a reload', async () => {
+    endpoints.listAiCategories.mockResolvedValue({ data: ['unknown', 'birthday'] });
+    endpoints.changeAiCategory.mockResolvedValue({ data: { ...conversation, aiCategory: 'birthday' } });
+
+    function Panel() {
+      const [aiCategory, setAiCategory] = useState('unknown');
+      return <LeadPanel conversation={{ ...conversation, aiCategory }} onCategoryChange={setAiCategory} />;
+    }
+
+    renderAuthed(<Panel />);
+    const service = await screen.findByLabelText('Service');
+    await screen.findByRole('option', { name: 'Birthday' });
+    fireEvent.change(service, { target: { value: 'birthday' } });
+    await waitFor(() => expect(service).toHaveValue('birthday'));
+  });
+
   it('changes the stage through the API and calls onStageChange', async () => {
     endpoints.changeStage.mockResolvedValue({ data: { ...conversation, stage: 'qualified' } });
     const onStageChange = vi.fn();

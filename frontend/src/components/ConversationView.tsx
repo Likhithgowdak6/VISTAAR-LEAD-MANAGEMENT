@@ -1,4 +1,4 @@
-import { type ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createStarredMessage,
@@ -116,7 +116,7 @@ const ConversationView = ({
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(isWideViewport);
-  const [stageOverride, setStageOverride] = useState<string | null>(null);
+  const detailRequest = useRef(0);
   const [stages, setStages] = useState<StageOption[]>(mergeStages());
   const [sendableAccounts, setSendableAccounts] = useState<SendableAccount[]>([]);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -277,6 +277,7 @@ const ConversationView = ({
   );
 
   const loadInitial = useCallback(async () => {
+    const request = ++detailRequest.current;
     try {
       const [conversationPayload, messagesPayload] = await Promise.all([
         authedRequest((token) => getConversation({ token, conversationId })),
@@ -284,7 +285,7 @@ const ConversationView = ({
       ]);
 
       const page = messagesPayload.data ?? [];
-      setDetail(conversationPayload.data ?? null);
+      if (request === detailRequest.current) setDetail(conversationPayload.data ?? null);
       setMessages(page);
       setHasMore(page.length === PAGE_SIZE);
       setError(null);
@@ -294,6 +295,23 @@ const ConversationView = ({
       setLoading(false);
     }
   }, [authedRequest, conversationId]);
+
+  const refreshDetail = useCallback(async () => {
+    const request = ++detailRequest.current;
+    try {
+      const payload = await authedRequest((token) => getConversation({ token, conversationId }));
+      if (request === detailRequest.current && payload.data) setDetail(payload.data);
+    } catch {
+      // Keep the last confirmed detail on a failed background refresh.
+    }
+  }, [authedRequest, conversationId]);
+
+  const applyLeadEdit = (edit: { stage: string } | { aiCategory: string }) => {
+    detailRequest.current += 1;
+    setDetail((current) => current && ({
+      ...current, conversation: { ...current.conversation, ...edit },
+    }));
+  };
 
   const pollLatest = useCallback(async () => {
     try {
@@ -323,9 +341,10 @@ const ConversationView = ({
       subscribe((event: RealtimeEvent) => {
         if (event?.conversationId === conversationId) {
           pollLatest();
+          if (!loading) void refreshDetail();
         }
       }),
-    [subscribe, conversationId, pollLatest],
+    [subscribe, conversationId, loading, pollLatest, refreshDetail],
   );
 
   const loadOlder = useCallback(async () => {
@@ -407,9 +426,7 @@ const ConversationView = ({
         setMessages((current) => mergeDesc(current, [payload.data]));
       }
       if (whatsAppTemplateAccount && whatsAppTemplateAccount !== detail?.whatsappAccount?.id) {
-        authedRequest((token) => getConversation({ token, conversationId }))
-          .then((conversationPayload) => setDetail(conversationPayload.data ?? null))
-          .catch(() => {});
+        void refreshDetail();
       }
     },
     [authedRequest, conversationId, whatsAppTemplateAccount, detail?.whatsappAccount?.id],
@@ -456,7 +473,7 @@ const ConversationView = ({
       // and keyed there. Reporting an outcome for a draft that was never generated would be a
       // fabricated signal, so the call is gone rather than left behind always-false.
     },
-    [authedRequest, conversationId, detail?.whatsappAccount?.id],
+    [authedRequest, conversationId, detail?.whatsappAccount?.id, refreshDetail],
   );
 
   // Oldest → newest for rendering.
@@ -479,7 +496,7 @@ const ConversationView = ({
   }
 
   const conversation = detail?.conversation;
-  const effectiveStage = stageOverride ?? conversation?.stage;
+  const effectiveStage = conversation?.stage;
   const contactId = detail?.contact?.id ?? null;
   const whatsappAccount = detail?.whatsappAccount ?? null;
   const stageInfo = describeStage(stages, effectiveStage);
@@ -663,12 +680,10 @@ const ConversationView = ({
           onRemindersChanged={onRemindersChanged}
           remindersRefreshKey={remindersRefreshKey}
           reminderAlarms={reminderAlarms}
-          conversation={{
-            ...conversation,
-            stage: stageOverride ?? conversation.stage,
-          }}
+          conversation={conversation}
           contactId={contactId}
-          onStageChange={setStageOverride}
+          onStageChange={(stage) => applyLeadEdit({ stage })}
+          onCategoryChange={(aiCategory) => applyLeadEdit({ aiCategory })}
           onDeleted={onDeleted}
           // Below xl this panel is the whole screen and the thread's own "Hide details" button
           // is inside the hidden half, so without this there was no way back to the messages at

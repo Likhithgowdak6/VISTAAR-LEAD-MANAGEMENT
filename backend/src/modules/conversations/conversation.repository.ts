@@ -1119,6 +1119,7 @@ export interface UpdateStageParams {
   conversationId?: ObjectIdLike;
   organizationId?: ObjectIdLike;
   stage?: string;
+  expectedStage?: string;
   lastHandledBy?: ObjectIdLike | null;
   lastHandledAt?: Date;
   session?: DatabaseSession;
@@ -1128,6 +1129,7 @@ export const updateStage = ({
   conversationId,
   organizationId,
   stage,
+  expectedStage,
   lastHandledBy,
   lastHandledAt = new Date(),
   session,
@@ -1136,6 +1138,7 @@ export const updateStage = ({
     {
       _id: conversationId,
       organizationId,
+      ...(expectedStage === undefined ? {} : { stage: expectedStage }),
     },
     {
       $set: removeUndefinedValues({

@@ -198,11 +198,12 @@ export interface AiBrainResult {
 
 export const sendLeadMessage = (
   conversationId: string,
-  params: AiBrainConversationContext & { text?: string | null },
+  params: AiBrainConversationContext & { text?: string | null; recentTranscript?: readonly AiBrainIntentTurn[] },
 ): Promise<AiBrainResult> =>
   request(`/v1/conversations/${conversationId}/lead-message`, {
     text: params.text ?? null,
-    category: params.category,
+    category: params.category || 'unknown',
+    recent_transcript: params.recentTranscript,
     lead_name: params.leadName ?? '',
     facts: params.facts,
     required_fields: params.requiredFields,

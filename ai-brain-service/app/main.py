@@ -157,6 +157,7 @@ def health_llm() -> dict:
 class LeadMessageIn(BaseModel):
     text: str | None = Field(None, description="What the lead just said. Omit to just re-run with current facts.")
     category: str = "unknown"
+    recent_transcript: list[dict[str, str]] | None = None
     lead_name: str = Field(
         "",
         description="What to call the lead, from WhatsApp. Without it an owner rule like 'greet them by name' cannot be followed.",
@@ -219,11 +220,25 @@ def _result_to_response(conversation_id: str, result: dict, fallback_facts: dict
     )
 
 
+def _reply_transcript(body: LeadMessageIn) -> list[dict[str, str]] | None:
+    if body.recent_transcript is None:
+        return None
+    recent = body.recent_transcript[-20:]
+    if body.text and (
+        not recent
+        or recent[-1].get("role") != "lead"
+        or recent[-1].get("text", "").strip() != body.text.strip()
+    ):
+        recent = [*recent, {"role": "lead", "text": body.text}]
+    return recent[-20:]
+
+
 @app.post("/v1/conversations/{conversation_id}/lead-message", dependencies=[Depends(require_service_key)])
 def lead_message(conversation_id: str, body: LeadMessageIn) -> BrainResult:
     seed: dict[str, Any] = {
         "conversation_id": conversation_id,
         "category": body.category,
+        "recent_transcript": _reply_transcript(body),
         "lead_name": body.lead_name,
         "facts": body.facts,
         "required_fields": body.required_fields,

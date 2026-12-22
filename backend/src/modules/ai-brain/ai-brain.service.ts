@@ -449,6 +449,7 @@ const handleInboundMessageTurn = async ({
       limit: INTENT_TRANSCRIPT_MESSAGE_LIMIT,
     });
 
+    const transcript = buildTranscript(recentMessages);
     const eligibility = await canAiRespondToInbound({
       inboundText,
       ownerInstruction: effectiveOwnerInstruction,
@@ -457,7 +458,7 @@ const handleInboundMessageTurn = async ({
       // "hi". Only those two things change; the empty-text check and every other deterministic
       // reason inside the gate still run.
       leadQualified,
-      transcript: buildTranscript(recentMessages),
+      transcript,
       classifyIntent: (({ message, transcript }) =>
         aiBrainClient.classifyIntent({
           conversationId: conversation._id.toString(),
@@ -525,7 +526,11 @@ const handleInboundMessageTurn = async ({
     // announced at import time loses the claim here, and a conversation that chats for weeks
     // can only ever win it once.
     if (eligibility.reason === AI_ELIGIBILITY_REASONS.SERVICE_ENQUIRY) {
-      await onServiceEnquiry?.();
+      try {
+        await onServiceEnquiry?.();
+      } catch (error) {
+        logger.error({ err: error, conversationId: conversation._id.toString() }, 'Service enquiry alert failed.');
+      }
     }
 
     if (!eligibility.respond) {
@@ -567,6 +572,7 @@ const handleInboundMessageTurn = async ({
 
     const result = await aiBrainClient.sendLeadMessage(conversation._id.toString(), {
       text: inboundText,
+      recentTranscript: transcript,
       category: conversation.aiCategory,
       leadName: conversation.displayName ?? '',
       facts: conversation.aiFacts ?? {},
@@ -618,6 +624,7 @@ const handleInboundMessageTurn = async ({
               conversationId: doc._id,
               organizationId,
               stage: CONVERSATION_STAGES.CONTACTED,
+              expectedStage: CONVERSATION_STAGES.NEW,
               session,
             });
           }

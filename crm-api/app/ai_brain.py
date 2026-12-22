@@ -417,7 +417,8 @@ async def send_lead_message(
     """
     body = {
         "text": params.get("text"),
-        "category": params.get("category"),
+        "category": params.get("category") or "unknown",
+        "recent_transcript": params.get("recentTranscript"),
         "lead_name": params.get("leadName", params.get("lead_name", "")),
         "facts": params.get("facts", {}),
         "required_fields": params.get("requiredFields", params.get("required_fields", [])),

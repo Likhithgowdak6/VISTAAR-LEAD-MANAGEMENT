@@ -4,7 +4,7 @@ import { changeAiCategory, listAiCategories } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { TAP_SELECT } from '../../crm/lead-panel/tap';
 import { PropRow } from '../../crm/lead-panel/ui';
-import { Select } from '../../crm/ui/primitives';
+import { Button, Select } from '../../crm/ui/primitives';
 import { type AuthValue, errorMessage } from '../types';
 
 type Props = {
@@ -42,6 +42,7 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
   const category = (aiCategory ?? '').trim() || UNKNOWN;
 
   const [categories, setCategories] = useState<string[]>([category]);
+  const [catalogError, setCatalogError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,9 +50,9 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
     try {
       const payload = await authedRequest((token) => listAiCategories({ token }));
       setCategories(payload.data ?? []);
+      setCatalogError(false);
     } catch {
-      // Leaves the picker holding just the current value: it still renders and still reads
-      // correctly, it simply cannot be changed until the list loads.
+      setCatalogError(true);
     }
   }, [authedRequest]);
 
@@ -73,7 +74,8 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
       const payload = await authedRequest((token) =>
         changeAiCategory({ token, conversationId, aiCategory: next }),
       );
-      onCategoryChange?.(payload.data?.aiCategory ?? next);
+      if (!payload.data?.aiCategory) throw new Error('Service change was not confirmed.');
+      onCategoryChange?.(payload.data.aiCategory);
     } catch (changeError: unknown) {
       setError(errorMessage(changeError, 'Unable to change the service.'));
     } finally {
@@ -89,7 +91,7 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
       htmlFor="lead-service"
       error={error}
       hint={
-        unclassified
+        saving ? 'Saving service…' : unclassified
           ? 'Using the general playbook until the lead says what the occasion is. Set it yourself to steer the AI’s questions now.'
           : 'Decides which questions the AI asks and which brief it follows.'
       }
@@ -101,6 +103,11 @@ const ServiceSection = ({ conversationId, aiCategory, onCategoryChange }: Props)
           </option>
         ))}
       </Select>
+      {catalogError ? (
+        <Button size="xs" variant="secondary" onClick={loadCategories} className="mt-1">
+          Retry loading services
+        </Button>
+      ) : null}
     </PropRow>
   );
 };

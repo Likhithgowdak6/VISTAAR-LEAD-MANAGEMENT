@@ -56,10 +56,14 @@ const AiAutomationSection = ({
    */
   const optedOut = Boolean(optedOutAt);
 
-  // Seeded from the initial prop, then owned locally - mirrors AssignmentControl/TagsSection,
-  // since nothing upstream refetches the conversation detail after the first load.
   const [enabled, setEnabled] = useState(aiAutomationEnabled);
   const [pausedReason, setPausedReason] = useState(aiAutomationPausedReason ?? null);
+  const [lastStatus, setLastStatus] = useState({ enabled: aiAutomationEnabled, reason: aiAutomationPausedReason });
+  if (lastStatus.enabled !== aiAutomationEnabled || lastStatus.reason !== aiAutomationPausedReason) {
+    setLastStatus({ enabled: aiAutomationEnabled, reason: aiAutomationPausedReason });
+    setEnabled(aiAutomationEnabled);
+    setPausedReason(aiAutomationPausedReason ?? null);
+  }
   const [toggling, setToggling] = useState(false);
   const [approval, setApproval] = useState<AiBrainApproval | null>(null);
   const [instruction, setInstruction] = useState('');

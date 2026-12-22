@@ -23,6 +23,8 @@ class ConversationState(TypedDict, total=False):
 
     # Rolling conversation, newest last: [{"role": "lead"|"us", "text": str}]
     transcript: Annotated[list, operator.add]
+    # Latest CRM snapshot includes replies sent by staff and turns skipped by automation.
+    recent_transcript: list[dict[str, str]] | None
 
     # What the qualifier decided this turn.
     decision: Literal["ask", "ready", "escalate"]
