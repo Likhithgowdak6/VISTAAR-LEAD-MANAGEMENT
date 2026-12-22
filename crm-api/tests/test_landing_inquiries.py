@@ -27,7 +27,7 @@ from app import db
 from app.config import settings
 from app.encryption import LEAD_SUBMISSION_PAYLOAD, decrypt_json
 from app.errors import install_error_handlers
-from app.platform_admin import PLAN_PRICE_UPDATES, PLATFORM_AUDIT, seed_plans
+from app.platform_admin import CATALOG_PRICE_UPDATES, PLAN_PRICE_UPDATES, PLATFORM_AUDIT, seed_plans
 from app.request_context import RequestContextMiddleware
 from app.routers import landing_inquiries, platform_operations, public_plans, saas, website_enquiries
 from tests.test_platform_admin import register
@@ -309,11 +309,11 @@ def test_public_plans_default_to_the_subscription_prices(client):
     data = response.json()["data"]
     assert [p["name"] for p in data["plans"]] == ["Basic", "Mid", "Max"]
     assert [p["prices"] for p in data["plans"]] == [
-        {"monthlyPaise": 80000, "yearlyPaise": 5699900},
-        {"monthlyPaise": 999900, "yearlyPaise": 10799900},
-        {"monthlyPaise": 1999900, "yearlyPaise": 21599900},
+        {"monthlyPaise": 80000, "yearlyPaise": 912000},
+        {"monthlyPaise": 160000, "yearlyPaise": 1728000},
+        {"monthlyPaise": 320000, "yearlyPaise": 3456000},
     ]
-    assert [p["implementationPaise"] for p in data["plans"]] == [999900, 1999900, 3999900]
+    assert [p["implementationPaise"] for p in data["plans"]] == [160000, 320000, 640000]
     basic = data["plans"][0]
     assert basic["limits"] == {"users": 5, "whatsappAccounts": 1, "aiRequests": 1000}
     assert "website_enquiries" not in basic["features"] and "leads" in basic["features"]
@@ -330,28 +330,30 @@ def test_public_plans_show_the_admins_edits_and_nothing_internal(client, databas
     assert mid == {"key": "mid", "name": "Mid", "tagline": "Edited", "order": 2,
                    "features": ["leads", "whatsapp", "instagram"],
                    "limits": {"users": 12, "whatsappAccounts": 3, "aiRequests": 6000},
-                   "prices": {"monthlyPaise": 809900, "yearlyPaise": None}, "implementationPaise": 1999900}
+                   "prices": {"monthlyPaise": 809900, "yearlyPaise": None}, "implementationPaise": 320000}
 
 
 def test_seed_prices_backfill_only_untouched_unpriced_plans(client, database):
+    # A database where the ₹800 price list has already run, so only the backfill is exercised.
+    run(database[PLAN_PRICE_UPDATES].insert_many([{"_id": marker} for marker, _key, _prices in CATALOG_PRICE_UPDATES]))
     run(database.saas_plans.insert_many([
         {"key": "basic", "name": "Basic", "revision": 0,
          "prices": {"monthlyPaise": None, "yearlyPaise": None}},
         {"key": "mid", "name": "Custom", "revision": 2,
-         "prices": {"monthlyPaise": 799900, "yearlyPaise": None}},
+         "prices": {"monthlyPaise": 150000, "yearlyPaise": None}},
     ]))
     run(seed_plans(database))
     run(seed_plans(database))
     basic = run(database.saas_plans.find_one({"key": "basic"}))
     assert basic["prices"]["monthlyPaise"] == 80000 and basic["revision"] == 1
     mid = run(database.saas_plans.find_one({"key": "mid"}))
-    assert mid["prices"]["monthlyPaise"] == 799900 and mid["revision"] == 2
+    assert mid["prices"]["monthlyPaise"] == 150000 and mid["revision"] == 2
     public = client.get("/api/v1/public/plans").json()["data"]["plans"]
     assert next(plan for plan in public if plan["key"] == "mid")["prices"]["monthlyPaise"] is None
 
 
 # ----------------------------------------------------------------------------------------------
-# The Basic ₹800 monthly offer reaching an existing catalog
+# The ₹800 price list reaching an existing catalog
 # ----------------------------------------------------------------------------------------------
 
 def _existing_catalog(database, **basic):
@@ -361,32 +363,43 @@ def _existing_catalog(database, **basic):
          "prices": {"monthlyPaise": 499900, "yearlyPaise": 5699900}, "revision": 3, **basic},
         {"key": "mid", "name": "Mid", "order": 2, "features": ["leads"], "limits": {"users": 10},
          "prices": {"monthlyPaise": 999900, "yearlyPaise": 10799900}, "revision": 2},
+        {"key": "max", "name": "Max", "order": 3, "features": ["leads"], "limits": {"users": 25},
+         "prices": {"monthlyPaise": 320000, "yearlyPaise": 3456000}, "revision": 5},
     ]))
 
 
-def test_a_populated_catalog_moves_basic_monthly_to_800_once(client, database):
+def test_a_populated_catalog_moves_every_plan_to_the_800_price_list_once(client, database):
     _existing_catalog(database)
     run(seed_plans(database))
     basic = run(database.saas_plans.find_one({"key": "basic"}))
-    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 912000}
     assert basic["revision"] == 4
     assert basic["features"] == ["leads", "whatsapp"] and basic["limits"]["users"] == 5
     mid = run(database.saas_plans.find_one({"key": "mid"}))
-    assert mid["prices"]["monthlyPaise"] == 999900 and mid["revision"] == 2
+    assert mid["prices"] == {"monthlyPaise": 160000, "yearlyPaise": 1728000} and mid["revision"] == 3
+    assert mid["limits"] == {"users": 10}
+    # Already on the new list: no extra revision and no audit row.
+    max_plan = run(database.saas_plans.find_one({"key": "max"}))
+    assert max_plan["revision"] == 5
     audit = run(database[PLATFORM_AUDIT].find_one({"targetId": "basic"}))
     assert audit["action"] == "plan.updated" and audit["before"]["prices"]["monthlyPaise"] == 499900
-    assert audit["after"]["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    assert audit["after"]["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 912000}
+    assert sorted(row["targetId"] for row in run(database[PLATFORM_AUDIT].find({}).to_list(None))) == ["basic", "mid"]
 
     public = client.get("/api/v1/public/plans").json()["data"]["plans"]
-    assert public[0]["key"] == "basic" and public[0]["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    assert [p["prices"] for p in public] == [
+        {"monthlyPaise": 80000, "yearlyPaise": 912000},
+        {"monthlyPaise": 160000, "yearlyPaise": 1728000},
+        {"monthlyPaise": 320000, "yearlyPaise": 3456000},
+    ]
 
     # Applied once: a later operator edit stands, and restarts do not touch it again.
     run(database.saas_plans.update_one({"key": "basic"}, {"$set": {"prices.monthlyPaise": 90000}}))
     run(seed_plans(database))
     run(seed_plans(database))
     assert run(database.saas_plans.find_one({"key": "basic"}))["prices"]["monthlyPaise"] == 90000
-    assert run(database[PLATFORM_AUDIT].count_documents({"targetId": "basic"})) == 1
-    assert run(database[PLAN_PRICE_UPDATES].count_documents({})) == 1
+    assert run(database[PLATFORM_AUDIT].count_documents({})) == 2
+    assert run(database[PLAN_PRICE_UPDATES].count_documents({})) == 3
 
 
 def test_the_basic_offer_leaves_workspace_subscriptions_alone(client, database):
@@ -403,6 +416,6 @@ def test_a_fresh_catalog_starts_at_800_without_an_extra_revision(client, databas
     run(seed_plans(database))
     basic = run(database.saas_plans.find_one({"key": "basic"}))
     assert basic["prices"]["monthlyPaise"] == 80000 and basic["revision"] == 0
-    marker = run(database[PLAN_PRICE_UPDATES].find_one({}))
-    assert marker["changed"] is False
+    markers = run(database[PLAN_PRICE_UPDATES].find({}).to_list(None))
+    assert len(markers) == 3 and not any(marker["changed"] for marker in markers)
     assert run(database[PLATFORM_AUDIT].count_documents({})) == 0

@@ -342,25 +342,19 @@ def _plan_proposal(client, operator, key):
     return {**{k: plan[k] for k in ("name", "tagline", "limits", "features")}, "expectedRevision": plan["revision"]}
 
 
-def test_plan_pricing_cannot_undercut_the_basic_offer_or_the_annual_margin(client, operator):
-    proposal = _plan_proposal(client, operator, "basic")
-    path = "/api/v1/platform/plans/basic"
-    for prices in ({"monthlyPaise": 79999}, {"yearlyPaise": 5519999}):
-        proposal["prices"] = prices
-        assert client.post(path + "/preview", headers=operator.headers, json=proposal).status_code == 422
-        refused = client.put(path, headers=operator.headers, json=proposal)
-        assert refused.status_code == 422 and refused.json()["error"]["code"] == "PLAN_MARGIN_TOO_LOW"
-    proposal["prices"] = {"monthlyPaise": 80000, "yearlyPaise": 5520000}
-    saved = client.put(path, headers=operator.headers, json=proposal)
-    assert saved.status_code == 200, saved.text
-
-
-def test_the_basic_monthly_exception_does_not_lower_the_other_plans_floors(client, operator):
-    for key, monthly, yearly in (("mid", 799999, 9599999), ("max", 1499999, 17999999)):
+def test_plan_pricing_cannot_go_below_the_published_offer(client, operator):
+    for key, monthly, yearly in (("basic", 80000, 912000), ("mid", 160000, 1728000), ("max", 320000, 3456000)):
         proposal = _plan_proposal(client, operator, key)
-        for prices in ({"monthlyPaise": monthly}, {"yearlyPaise": yearly}):
+        path = f"/api/v1/platform/plans/{key}"
+        for prices in ({"monthlyPaise": monthly - 1}, {"yearlyPaise": yearly - 1}):
             proposal["prices"] = prices
-            assert client.put(f"/api/v1/platform/plans/{key}", headers=operator.headers, json=proposal).status_code == 422
+            assert client.post(path + "/preview", headers=operator.headers, json=proposal).status_code == 422
+            refused = client.put(path, headers=operator.headers, json=proposal)
+            assert refused.status_code == 422 and refused.json()["error"]["code"] == "PLAN_MARGIN_TOO_LOW"
+            assert "published offer" in refused.json()["error"]["message"]
+        proposal["prices"] = {"monthlyPaise": monthly + 10000, "yearlyPaise": yearly}
+        saved = client.put(path, headers=operator.headers, json=proposal)
+        assert saved.status_code == 200, saved.text
 
 
 # ----------------------------------------------------------------------------------------------
@@ -485,7 +479,7 @@ def test_the_workspace_plan_request_and_renewal_quote_basic_at_800(client, datab
     owner = register(client, "basic-quote", "quote@example.com")
     plans = client.get("/api/v1/workspace", headers=owner.headers).json()["data"]["availablePlans"]
     basic = next(p for p in plans if p["key"] == "basic")
-    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 912000}
     admin_basic = next(p for p in client.get("/api/v1/platform/plans", headers=operator.headers).json()["data"]["plans"]
                        if p["key"] == "basic")
     assert admin_basic["prices"]["monthlyPaise"] == 80000
