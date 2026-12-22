@@ -1,31 +1,34 @@
 /**
- * The homepage at "/": what Aiware Os does, how a team would use it, and where to compare plans
- * or book a demo - in six sections. Everything detailed (the interactive demo, plans and prices,
- * the plan builder, FAQs, the enquiry form) is on the full site at /pricing, which these links
- * open and which loads only when it is needed.
+ * The homepage at "/": what Aiware Os does, the three things that change for a team, how it works,
+ * and two next steps - View pricing (/pricing) and See demo (/demo). Prices, plan comparisons, the
+ * interactive demo and the feature tour are on those pages, which load only when they are needed.
  *
  * No prices, customer names, logos or results here: the preview and the lead card are sample data
  * and say so.
  */
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
-import { PRICING_PAGE } from '../access';
-import { CHATS, REMINDERS, SEED_LEADS, type DemoLead } from '../demoData';
+import { DEMO_PAGE, PRICING_PAGE } from '../access';
+import { REMINDERS, SEED_LEADS, type DemoLead } from '../demoData';
 import GetStarted from '../GetStarted';
 import { useInView, useReducedMotion } from '../motion';
 import { Arrow, Icon, LinkButton, Logo, Words } from '../ui';
 import { cx } from '../util';
 import LeadStory from './LeadStory';
 
-/** Starts downloading the full site when a visitor shows they are heading there. */
-const preloadPricingPage = () => { void import('../LandingPage'); };
-const toPricing = { onPointerEnter: preloadPricingPage, onFocus: preloadPricingPage, onTouchStart: preloadPricingPage };
+/** Starts downloading a page when a visitor shows they are heading there. */
+const preload = (load: () => Promise<unknown>) => {
+  const start = () => { void load(); };
+  return { onPointerEnter: start, onFocus: start, onTouchStart: start };
+};
+const toPricing = preload(() => import('../PricingPage'));
+const toDemo = preload(() => import('../LandingPage'));
 
 // --------------------------------------------------------------------------------------------
-// Header: the logo, Pricing, Sign in and the one primary action.
+// Header: the logo, Pricing, Demo, Sign in and the one primary action. Shared by "/" and /pricing.
 // --------------------------------------------------------------------------------------------
 
-export function HomeHeader() {
+export function HomeHeader({ current }: { current?: 'pricing' } = {}) {
   const [scrolled, setScrolled] = useState(false);
   const [onLight, setOnLight] = useState(false);
 
@@ -66,12 +69,13 @@ export function HomeHeader() {
           backdropFilter: scrolled ? 'blur(16px) saturate(1.4)' : 'none',
           boxShadow: scrolled ? '0 10px 40px -20px oklch(0 0 0 / 0.6)' : 'none',
         }}>
-        {/* On phones the mark alone, so all three actions fit beside it. */}
+        {/* On phones the mark alone, so the actions fit beside it. */}
         <a href="/" aria-label="Aiware Os home" className="rounded-full" style={{ '--text-3': inkSoft } as CSSProperties}>
           <Logo className="[&>span]:hidden sm:[&>span]:inline" />
         </a>
         <div className="flex items-center gap-0.5 sm:gap-1">
-          <a href={PRICING_PAGE} {...toPricing} className={link} style={{ color: inkSoft }}>Pricing</a>
+          <a href={PRICING_PAGE} {...toPricing} aria-current={current === 'pricing' ? 'page' : undefined} className={link} style={{ color: current === 'pricing' ? ink : inkSoft }}>Pricing</a>
+          <a href={DEMO_PAGE} {...toDemo} className={cx(link, 'hidden min-[420px]:inline-flex')} style={{ color: inkSoft }}>Demo</a>
           <a href="/login" className={link} style={{ color: inkSoft }}>Sign in</a>
           <GetStarted size="sm" className={onLight ? '!bg-[var(--paper-signal)]' : ''} />
         </div>
@@ -179,9 +183,11 @@ export function HomeHero() {
             can see who needs a reply.
           </p>
           <div className="vl-intro mt-8 flex flex-wrap items-center gap-3" style={{ '--d': '220ms' } as CSSProperties}>
-            <GetStarted magnetic />
             <span className="contents" {...toPricing}>
-              <LinkButton href={`${PRICING_PAGE}#pricing`} variant="ghost">See plans</LinkButton>
+              <LinkButton href={PRICING_PAGE} magnetic>View pricing <Arrow /></LinkButton>
+            </span>
+            <span className="contents" {...toDemo}>
+              <LinkButton href={DEMO_PAGE} variant="ghost">See demo</LinkButton>
             </span>
           </div>
         </div>
@@ -244,143 +250,7 @@ export function Benefits() {
 }
 
 // --------------------------------------------------------------------------------------------
-// 3. A closer look - one enquiry in the CRM, with three callouts
-// --------------------------------------------------------------------------------------------
-
-const TOUR_LEAD = SEED_LEADS.find((lead) => lead.id === 'l2')!; // Rahul Mehta, via WhatsApp
-const TOUR_CHAT = CHATS.find((chat) => chat.name === TOUR_LEAD.name)!.messages.slice(0, 3);
-const TOUR_REMINDER = REMINDERS.find((reminder) => reminder.lead === TOUR_LEAD.name)!;
-const TOUR_LIST = [TOUR_LEAD, ...SEED_LEADS.filter((lead) => ['l1', 'l4'].includes(lead.id))];
-
-const CALLOUTS = [
-  { title: 'A new lead appears', text: `${TOUR_LEAD.name} messages your WhatsApp number. He shows up at the top of Leads, tagged WhatsApp and assigned to ${TOUR_LEAD.owner}.` },
-  { title: 'The chat sits beside his details', text: 'The conversation, what he asked about, his stage and his owner are on one screen - nobody has to ask a colleague.' },
-  { title: 'The next action is tracked', text: `${TOUR_LEAD.owner} sets a reminder for ${TOUR_REMINDER.due.replace(/^Today, /, '')} today. It stays on the lead until someone calls back.` },
-];
-
-/** A numbered marker on the window, matching a callout. */
-function Marker({ n, on }: { n: number; on: boolean }) {
-  return (
-    <span aria-hidden="true" className="vl-num absolute -right-2 -top-2 z-10 grid h-7 w-7 place-items-center rounded-full text-xs font-bold transition-transform duration-300"
-      style={{ background: 'var(--paper-signal)', color: 'white', boxShadow: '0 0 0 3px white', transform: on ? 'scale(1.15)' : 'none' }}>{n}</span>
-  );
-}
-
-const pane = (on: boolean) => cx('relative rounded-2xl transition-[box-shadow,background-color] duration-300', on && 'shadow-[0_0_0_3px_oklch(0.5_0.19_258/0.45)]');
-
-/** One CRM screen: the leads list, the conversation with its context, and the next action. */
-function TourWindow({ active }: { active: number | null }) {
-  const ink2 = { color: 'oklch(0.45 0.03 268)' };
-  return (
-    <div className="vl-window overflow-visible" aria-hidden="true">
-      <div className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: 'var(--paper-line)' }}>
-        <span className="flex gap-1.5">{['#ff5f57', '#febc2e', '#28c840'].map((c) => <span key={c} className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />)}</span>
-        <span className="ml-2 text-xs font-semibold" style={ink2}>Inbox</span>
-        <span className="vl-app-chip ml-auto" style={{ background: 'oklch(0.94 0.05 80)', color: 'oklch(0.4 0.1 70)' }}>Sample data</span>
-      </div>
-      <div className="grid grid-cols-1 gap-3 p-3 sm:p-4 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)_minmax(0,1fr)]">
-        {/* 1. Leads */}
-        <div className={pane(active === 0)} style={{ background: 'oklch(0.97 0.005 268)' }}>
-          <Marker n={1} on={active === 0} />
-          <p className="px-3 pt-3 text-[0.7rem] font-semibold uppercase tracking-wide" style={ink2}>Leads</p>
-          <ul className="grid gap-1 p-2">
-            {TOUR_LIST.map((lead, i) => (
-              <li key={lead.id} className="rounded-xl px-2.5 py-2" style={{ background: i === 0 ? 'oklch(0.93 0.04 258)' : 'transparent' }}>
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[0.8rem] font-semibold">{lead.name}</span>
-                  {i === 0 ? <span className="vl-app-chip" style={{ background: 'var(--paper-signal)', color: 'white' }}>New</span> : null}
-                </span>
-                <span className="block truncate text-[0.7rem]" style={ink2}>
-                  <span className="mr-1 inline-block align-[-2px]" style={{ color: SOURCE_TINT[lead.source] }}><Icon name={SOURCE_ICON[lead.source]} size={12} /></span>
-                  {SOURCE_SHORT[lead.source]} · {i === 0 ? 'just now' : lead.lastActivity}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        {/* 2. Conversation */}
-        <div className={pane(active === 1)} style={{ background: 'white', boxShadow: active === 1 ? undefined : '0 0 0 1px var(--paper-line)' }}>
-          <Marker n={2} on={active === 1} />
-          <div className="flex items-center gap-2 border-b px-3 py-2.5" style={{ borderColor: 'var(--paper-line)' }}>
-            <span className="grid h-7 w-7 place-items-center rounded-full text-[0.7rem] font-bold" style={{ background: 'oklch(0.72 0.17 150 / 0.18)', color: 'oklch(0.42 0.12 150)' }}>{TOUR_LEAD.name.slice(0, 1)}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-[0.8rem] font-semibold">{TOUR_LEAD.name}</span>
-              <span className="block text-[0.68rem]" style={ink2}>WhatsApp · {TOUR_LEAD.phone}</span>
-            </span>
-          </div>
-          <div className="grid gap-1.5 p-3 text-[0.76rem]">
-            {TOUR_CHAT.map((message) => (
-              <p key={message.id} className={cx('max-w-[88%] rounded-2xl px-3 py-1.5', message.from === 'customer' ? 'rounded-bl-md' : 'ml-auto rounded-br-md')}
-                style={message.from === 'customer' ? { background: 'oklch(0.95 0.006 268)' } : { background: 'oklch(0.93 0.05 292)', color: 'oklch(0.3 0.1 292)' }}>
-                {message.from === 'ai' ? <span className="mb-0.5 block text-[0.62rem] font-semibold uppercase tracking-wide" style={{ color: 'oklch(0.5 0.15 292)' }}>AI reply</span> : null}
-                {message.text}
-              </p>
-            ))}
-          </div>
-        </div>
-        {/* 3. Context and the next action */}
-        <div className={cx(pane(active === 2), 'grid content-start gap-2 p-3')} style={{ background: 'oklch(0.97 0.005 268)' }}>
-          <Marker n={3} on={active === 2} />
-          <p className="text-[0.7rem] font-semibold uppercase tracking-wide" style={ink2}>Lead details</p>
-          <dl className="grid grid-cols-2 gap-1.5 text-[0.72rem]">
-            {[['Interest', TOUR_LEAD.interest], ['Guests', '180'], ['Owner', TOUR_LEAD.owner], ['Stage', TOUR_LEAD.stage]].map(([label, value]) => (
-              <div key={label} className="rounded-lg bg-white px-2 py-1.5" style={{ boxShadow: '0 0 0 1px var(--paper-line)' }}>
-                <dt style={ink2}>{label}</dt><dd className="font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-1 text-[0.7rem] font-semibold uppercase tracking-wide" style={ink2}>Next action</p>
-          <div className="rounded-xl px-3 py-2 text-[0.76rem]" style={{ background: 'oklch(0.95 0.06 85)', color: 'oklch(0.38 0.09 70)' }}>
-            <span className="flex items-center gap-1.5 font-semibold"><Icon name="bell" size={13} /> {TOUR_REMINDER.title}</span>
-            <span className="mt-0.5 block">{TOUR_REMINDER.due}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function CloserLook() {
-  const [active, setActive] = useState<number | null>(null);
-  return (
-    <section id="closer-look" data-tone="dark" className="vl-section !pt-4" aria-labelledby="closer-title">
-      <div className="vl-wrap">
-        <Words as="h2" id="closer-title" text="One enquiry, start to finish." className="vl-display vl-h2 max-w-3xl" />
-        <p className="vl-lede mt-4" data-reveal>Here is what your team sees when a new enquiry comes in.</p>
-      </div>
-      <div className="vl-wrap mt-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,0.62fr)_minmax(0,1.38fr)] lg:gap-10">
-        <div>
-          <ol className="grid grid-cols-1 gap-2" data-reveal onMouseLeave={() => setActive(null)}>
-            {CALLOUTS.map((callout, i) => (
-              <li key={callout.title}>
-                <button type="button" aria-pressed={active === i} onClick={() => setActive(active === i ? null : i)}
-                  onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)}
-                  className="grid w-full grid-cols-[2.25rem_1fr] gap-3 rounded-2xl px-3 py-3 text-left transition-colors duration-300"
-                  style={{ background: active === i ? 'oklch(1 0 0 / 0.06)' : 'transparent' }}>
-                  <span className="vl-num grid h-8 w-8 place-items-center rounded-full text-sm font-semibold" style={{ background: 'var(--signal)', color: 'white' }}>{i + 1}</span>
-                  <span>
-                    <span className="block font-semibold" style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{callout.title}</span>
-                    <span className="mt-0.5 block text-[0.95rem] leading-relaxed" style={{ color: 'var(--text-2)' }}>{callout.text}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          <a href={`${PRICING_PAGE}#demo`} {...toPricing} className="mt-6 inline-flex min-h-11 items-center gap-1.5 font-semibold" style={{ color: 'oklch(0.82 0.1 255)' }} data-reveal>
-            Explore the interactive demo <Arrow />
-          </a>
-        </div>
-        <div data-reveal style={{ '--d': '120ms' } as CSSProperties}>
-          <TourWindow active={active} />
-          <p className="vl-meta mt-3 text-center">Sample enquiry, for illustration.</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// --------------------------------------------------------------------------------------------
-// 4. How it works - three steps on one lead's card, each with an example
+// 3. How it works - three steps on one lead's card, each with an example
 // --------------------------------------------------------------------------------------------
 
 const STEPS = [
@@ -446,44 +316,7 @@ export function HowItWorks() {
 }
 
 // --------------------------------------------------------------------------------------------
-// 5. Choosing a plan - how to decide; prices and what each plan includes stay on /pricing
-// --------------------------------------------------------------------------------------------
-
-const PLAN_QUESTIONS = [
-  { icon: 'users', title: 'How big is your team?', text: 'Count the people who will sign in and the WhatsApp numbers you sell from. Each plan has its own limits.' },
-  { icon: 'kanban', title: 'Which tools do you need?', text: 'Instagram DMs, venue bookings and quotes, invoices, AI follow-ups or full reporting - plans include different sets.' },
-  { icon: 'check', title: 'Pick the smallest plan that fits', text: 'The comparison and the plan builder show which plan covers your team and tools, and what it costs.' },
-];
-
-export function PlanGuide() {
-  return (
-    <section id="choose-plan" data-tone="dark" className="vl-section" aria-labelledby="plan-guide-title">
-      <div className="vl-wrap">
-        <div className="vl-panel grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center">
-          <div>
-            <Words as="h2" id="plan-guide-title" text="Choosing a plan." className="vl-display vl-h3 !text-[clamp(1.8rem,1.2rem+2vw,2.6rem)]" />
-            <p className="vl-body mt-3">Three plans, sized by team and tools. Start with what you need today and move up as you grow.</p>
-            <span className="mt-6 inline-flex" {...toPricing}>
-              <LinkButton href={`${PRICING_PAGE}#pricing`}>Compare plans <Arrow /></LinkButton>
-            </span>
-          </div>
-          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-3" data-reveal>
-            {PLAN_QUESTIONS.map((item) => (
-              <li key={item.title}>
-                <span className="grid h-10 w-10 place-items-center rounded-xl" style={{ background: 'var(--signal-soft)', color: 'oklch(0.85 0.1 255)' }}><Icon name={item.icon} size={18} /></span>
-                <p className="mt-4 font-semibold" style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>{item.title}</p>
-                <p className="mt-1 text-[0.95rem] leading-relaxed" style={{ color: 'var(--text-2)' }}>{item.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// --------------------------------------------------------------------------------------------
-// 6. Closing action
+// 4. Closing action
 // --------------------------------------------------------------------------------------------
 
 export function HomeCta() {
@@ -497,11 +330,13 @@ export function HomeCta() {
       </div>
       <div className="vl-wrap relative">
         <Words as="h2" id="cta-title" text="Bring every lead into one place." className="vl-display vl-h2 mx-auto max-w-3xl" />
-        <p className="vl-lede mx-auto mt-5" data-reveal>Set up your workspace now, or book a demo and we will walk through it with your own enquiries.</p>
+        <p className="vl-lede mx-auto mt-5" data-reveal>See what each plan costs and includes, or take the full product tour first.</p>
         <div className="mt-9 flex flex-wrap justify-center gap-3" data-reveal>
-          <GetStarted magnetic />
           <span className="contents" {...toPricing}>
-            <LinkButton href={`${PRICING_PAGE}#book-demo`} variant="ghost">Book a demo</LinkButton>
+            <LinkButton href={PRICING_PAGE} magnetic>View pricing <Arrow /></LinkButton>
+          </span>
+          <span className="contents" {...toDemo}>
+            <LinkButton href={DEMO_PAGE} variant="ghost">See demo</LinkButton>
           </span>
         </div>
       </div>

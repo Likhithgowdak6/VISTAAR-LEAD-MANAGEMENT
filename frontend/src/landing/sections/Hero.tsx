@@ -6,7 +6,8 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 
 import { isCoarsePointer, prefersReducedMotion, scrollToSection, useInView, useReducedMotion, useScrollProgress } from '../motion';
-import { Arrow, Button, Counter, Icon, Words } from '../ui';
+import { PRICING_PAGE } from '../access';
+import { Arrow, Button, Counter, Icon, LinkButton, Words } from '../ui';
 import { cx } from '../util';
 
 interface Source {
@@ -160,7 +161,7 @@ export default function Hero() {
           </p>
           <div className="vl-intro mt-9 flex flex-wrap items-center gap-3" style={{ '--d': '260ms' } as CSSProperties}>
             <Button magnetic onClick={() => scrollToSection('demo')}>Explore Aiware Os <Arrow /></Button>
-            <Button variant="ghost" onClick={() => scrollToSection('builder')}>Build your plan</Button>
+            <LinkButton href={PRICING_PAGE} variant="ghost">View pricing</LinkButton>
           </div>
           <p className="vl-meta vl-intro mt-6" style={{ '--d': '360ms' } as CSSProperties}>
             Works with WhatsApp (QR or Cloud API), Instagram, Facebook Lead Ads, Google Sheets and your website.

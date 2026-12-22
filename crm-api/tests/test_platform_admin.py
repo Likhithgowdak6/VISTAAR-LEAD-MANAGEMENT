@@ -336,17 +336,31 @@ def test_plan_impact_preview_matches_the_saved_result(client, database, operator
     assert stale.status_code == 409
 
 
-def test_plan_pricing_cannot_undercut_the_monthly_or_annual_margin(client, operator):
-    plan = client.get("/api/v1/platform/plans", headers=operator.headers).json()["data"]["plans"][0]
-    proposal = {k: plan[k] for k in ("name", "tagline", "limits", "features")}
-    proposal["expectedRevision"] = plan["revision"]
+def _plan_proposal(client, operator, key):
+    plan = next(p for p in client.get("/api/v1/platform/plans", headers=operator.headers).json()["data"]["plans"]
+                if p["key"] == key)
+    return {**{k: plan[k] for k in ("name", "tagline", "limits", "features")}, "expectedRevision": plan["revision"]}
+
+
+def test_plan_pricing_cannot_undercut_the_basic_offer_or_the_annual_margin(client, operator):
+    proposal = _plan_proposal(client, operator, "basic")
     path = "/api/v1/platform/plans/basic"
-    for prices in ({"monthlyPaise": 459999}, {"yearlyPaise": 5519999}):
+    for prices in ({"monthlyPaise": 79999}, {"yearlyPaise": 5519999}):
         proposal["prices"] = prices
         assert client.post(path + "/preview", headers=operator.headers, json=proposal).status_code == 422
-        assert client.put(path, headers=operator.headers, json=proposal).status_code == 422
-    proposal["prices"] = {"monthlyPaise": 460000, "yearlyPaise": 5520000}
-    assert client.put(path, headers=operator.headers, json=proposal).status_code == 200
+        refused = client.put(path, headers=operator.headers, json=proposal)
+        assert refused.status_code == 422 and refused.json()["error"]["code"] == "PLAN_MARGIN_TOO_LOW"
+    proposal["prices"] = {"monthlyPaise": 80000, "yearlyPaise": 5520000}
+    saved = client.put(path, headers=operator.headers, json=proposal)
+    assert saved.status_code == 200, saved.text
+
+
+def test_the_basic_monthly_exception_does_not_lower_the_other_plans_floors(client, operator):
+    for key, monthly, yearly in (("mid", 799999, 9599999), ("max", 1499999, 17999999)):
+        proposal = _plan_proposal(client, operator, key)
+        for prices in ({"monthlyPaise": monthly}, {"yearlyPaise": yearly}):
+            proposal["prices"] = prices
+            assert client.put(f"/api/v1/platform/plans/{key}", headers=operator.headers, json=proposal).status_code == 422
 
 
 # ----------------------------------------------------------------------------------------------
@@ -465,3 +479,13 @@ def test_migration_preserves_access_and_dates_and_needs_the_reviewed_token(clien
     # Applying the same token again is a no-op: the plan no longer contains these workspaces.
     assert client.post("/api/v1/platform/migration/apply", headers=operator.headers,
                        json={"token": preview["token"]}).status_code == 409
+
+
+def test_the_workspace_plan_request_and_renewal_quote_basic_at_800(client, database, operator):
+    owner = register(client, "basic-quote", "quote@example.com")
+    plans = client.get("/api/v1/workspace", headers=owner.headers).json()["data"]["availablePlans"]
+    basic = next(p for p in plans if p["key"] == "basic")
+    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    admin_basic = next(p for p in client.get("/api/v1/platform/plans", headers=operator.headers).json()["data"]["plans"]
+                       if p["key"] == "basic")
+    assert admin_basic["prices"]["monthlyPaise"] == 80000

@@ -7,11 +7,12 @@
 import { type CSSProperties } from 'react';
 
 import { FAQS } from '../content';
+import { PRICING_PAGE } from '../access';
 import { scrollToSection } from '../motion';
 import { landingStore } from '../store';
 import { bookDemo } from '../access';
 import GetStarted from '../GetStarted';
-import { Arrow, Button, Icon, Words } from '../ui';
+import { Arrow, Button, Icon, LinkButton, Words } from '../ui';
 
 const SAFEGUARDS = [
   { icon: 'lock', title: 'Encrypted where it matters', text: 'Customer phone numbers, enquiry details and the access tokens of connected accounts are encrypted before they are stored.' },
@@ -46,17 +47,18 @@ export function Trust() {
   );
 }
 
-export function Faq() {
+/** Questions and answers: the product tour's on /demo, the pricing questions on /pricing. */
+export function Faq({ id = 'faq', items = FAQS, title = 'Questions, answered.' }: { id?: string; items?: { q: string; a: string }[]; title?: string }) {
   return (
-    <section id="faq" data-tone="light" className="vl-paper vl-section" aria-labelledby="faq-title">
+    <section id={id} data-tone="light" className="vl-paper vl-section" aria-labelledby={`${id}-title`}>
       <div className="vl-wrap grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]">
         <div className="lg:sticky lg:top-28 lg:self-start">
-          <Words as="h2" id="faq-title" text="Questions, answered." className="vl-display vl-h2" />
+          <Words as="h2" id={`${id}-title`} text={title} className="vl-display vl-h2" />
           <p className="vl-lede mt-5" data-reveal>Something else on your mind?</p>
           <button type="button" className="vl-btn vl-btn-ghost mt-6" onClick={() => { landingStore.prefillContact({ kind: 'general', plan: 'undecided', attachPlan: false }); scrollToSection('contact'); }}>Ask us directly <Arrow /></button>
         </div>
         <div className="divide-y" style={{ borderColor: 'var(--paper-line)' }}>
-          {FAQS.map((item) => (
+          {items.map((item) => (
             <details key={item.q} className="vl-faq group border-t py-1 first:border-t-0" style={{ borderColor: 'var(--paper-line)' }}>
               <summary className="flex min-h-14 items-center justify-between gap-4 py-3 text-left text-lg font-semibold" style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.01em' }}>
                 {item.q}
@@ -88,7 +90,7 @@ export function FinalCta() {
         <p className="vl-lede mx-auto mt-6" data-reveal>Bring your customers, conversations, sales pipeline and automation together with Aiware Os.</p>
         <div className="mt-10 flex flex-wrap justify-center gap-3" data-reveal>
           <GetStarted magnetic />
-          <Button variant="ghost" onClick={() => scrollToSection('builder')}>Build your plan</Button>
+          <LinkButton href={PRICING_PAGE} variant="ghost">View pricing</LinkButton>
           <Button variant="ghost" onClick={bookDemo}>Book a demo</Button>
         </div>
       </div>

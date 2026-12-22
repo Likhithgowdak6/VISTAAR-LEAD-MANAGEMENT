@@ -27,7 +27,7 @@ from app import db
 from app.config import settings
 from app.encryption import LEAD_SUBMISSION_PAYLOAD, decrypt_json
 from app.errors import install_error_handlers
-from app.platform_admin import seed_plans
+from app.platform_admin import PLAN_PRICE_UPDATES, PLATFORM_AUDIT, seed_plans
 from app.request_context import RequestContextMiddleware
 from app.routers import landing_inquiries, platform_operations, public_plans, saas, website_enquiries
 from tests.test_platform_admin import register
@@ -309,7 +309,7 @@ def test_public_plans_default_to_the_subscription_prices(client):
     data = response.json()["data"]
     assert [p["name"] for p in data["plans"]] == ["Basic", "Mid", "Max"]
     assert [p["prices"] for p in data["plans"]] == [
-        {"monthlyPaise": 499900, "yearlyPaise": 5699900},
+        {"monthlyPaise": 80000, "yearlyPaise": 5699900},
         {"monthlyPaise": 999900, "yearlyPaise": 10799900},
         {"monthlyPaise": 1999900, "yearlyPaise": 21599900},
     ]
@@ -343,8 +343,66 @@ def test_seed_prices_backfill_only_untouched_unpriced_plans(client, database):
     run(seed_plans(database))
     run(seed_plans(database))
     basic = run(database.saas_plans.find_one({"key": "basic"}))
-    assert basic["prices"]["monthlyPaise"] == 499900 and basic["revision"] == 1
+    assert basic["prices"]["monthlyPaise"] == 80000 and basic["revision"] == 1
     mid = run(database.saas_plans.find_one({"key": "mid"}))
     assert mid["prices"]["monthlyPaise"] == 799900 and mid["revision"] == 2
     public = client.get("/api/v1/public/plans").json()["data"]["plans"]
     assert next(plan for plan in public if plan["key"] == "mid")["prices"]["monthlyPaise"] is None
+
+
+# ----------------------------------------------------------------------------------------------
+# The Basic ₹800 monthly offer reaching an existing catalog
+# ----------------------------------------------------------------------------------------------
+
+def _existing_catalog(database, **basic):
+    run(database.saas_plans.insert_many([
+        {"key": "basic", "name": "Basic", "tagline": "Start here", "order": 1, "features": ["leads", "whatsapp"],
+         "limits": {"users": 5, "whatsappAccounts": 1, "aiRequests": 1000},
+         "prices": {"monthlyPaise": 499900, "yearlyPaise": 5699900}, "revision": 3, **basic},
+        {"key": "mid", "name": "Mid", "order": 2, "features": ["leads"], "limits": {"users": 10},
+         "prices": {"monthlyPaise": 999900, "yearlyPaise": 10799900}, "revision": 2},
+    ]))
+
+
+def test_a_populated_catalog_moves_basic_monthly_to_800_once(client, database):
+    _existing_catalog(database)
+    run(seed_plans(database))
+    basic = run(database.saas_plans.find_one({"key": "basic"}))
+    assert basic["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+    assert basic["revision"] == 4
+    assert basic["features"] == ["leads", "whatsapp"] and basic["limits"]["users"] == 5
+    mid = run(database.saas_plans.find_one({"key": "mid"}))
+    assert mid["prices"]["monthlyPaise"] == 999900 and mid["revision"] == 2
+    audit = run(database[PLATFORM_AUDIT].find_one({"targetId": "basic"}))
+    assert audit["action"] == "plan.updated" and audit["before"]["prices"]["monthlyPaise"] == 499900
+    assert audit["after"]["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+
+    public = client.get("/api/v1/public/plans").json()["data"]["plans"]
+    assert public[0]["key"] == "basic" and public[0]["prices"] == {"monthlyPaise": 80000, "yearlyPaise": 5699900}
+
+    # Applied once: a later operator edit stands, and restarts do not touch it again.
+    run(database.saas_plans.update_one({"key": "basic"}, {"$set": {"prices.monthlyPaise": 90000}}))
+    run(seed_plans(database))
+    run(seed_plans(database))
+    assert run(database.saas_plans.find_one({"key": "basic"}))["prices"]["monthlyPaise"] == 90000
+    assert run(database[PLATFORM_AUDIT].count_documents({"targetId": "basic"})) == 1
+    assert run(database[PLAN_PRICE_UPDATES].count_documents({})) == 1
+
+
+def test_the_basic_offer_leaves_workspace_subscriptions_alone(client, database):
+    _existing_catalog(database)
+    org_id = ObjectId()
+    run(database.organizations.insert_one({"_id": org_id, "name": "Paid", "saasPlan": "basic", "saasManaged": True,
+                                           "saasSubscription": {"interval": "monthly", "amountPaise": 499900}}))
+    run(seed_plans(database))
+    org = run(database.organizations.find_one({"_id": org_id}))
+    assert org["saasSubscription"] == {"interval": "monthly", "amountPaise": 499900}
+
+
+def test_a_fresh_catalog_starts_at_800_without_an_extra_revision(client, database):
+    run(seed_plans(database))
+    basic = run(database.saas_plans.find_one({"key": "basic"}))
+    assert basic["prices"]["monthlyPaise"] == 80000 and basic["revision"] == 0
+    marker = run(database[PLAN_PRICE_UPDATES].find_one({}))
+    assert marker["changed"] is False
+    assert run(database[PLATFORM_AUDIT].count_documents({})) == 0

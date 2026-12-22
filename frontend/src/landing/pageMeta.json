@@ -6,7 +6,12 @@
   },
   "pricing": {
     "path": "/pricing",
-    "title": "Pricing, plans and product tour · Aiware Os",
-    "description": "Basic, Mid and Max plans for Aiware Os, a plan builder, an interactive demo and every feature: WhatsApp inbox, Facebook Lead Ads, AI replies, follow-ups and pipelines."
+    "title": "Pricing · Aiware Os",
+    "description": "Aiware Os pricing: the Basic CRM plan and what it includes, the Mid and Max plans compared, GST and implementation details, and how to get started."
+  },
+  "demo": {
+    "path": "/demo",
+    "title": "Product tour and interactive demo · Aiware Os",
+    "description": "Try Aiware Os with sample data: the WhatsApp inbox, Facebook Lead Ads, AI replies, follow-ups, pipelines, integrations and how it fits your industry."
   }
 }

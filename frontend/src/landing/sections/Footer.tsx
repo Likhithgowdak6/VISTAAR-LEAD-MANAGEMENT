@@ -1,22 +1,27 @@
 /**
- * The site footer, shared by the homepage and the full site. On /pricing its section links scroll
- * in place; on the homepage they are /pricing#section addresses, because those sections live there.
+ * The site footer, shared by every public page. A section link scrolls in place when the section
+ * is on this page, and otherwise is an address on the page that has it (/demo#faq, /pricing#pricing).
  */
-import { PRICING_PAGE } from '../access';
+import { DEMO_PAGE, PRICING_PAGE } from '../access';
 import { scrollToSection } from '../motion';
 import { Arrow, Logo } from '../ui';
 
-type FooterLink = { label: string; to?: string; href?: string; soon?: boolean; external?: boolean };
+type Page = 'home' | 'pricing' | 'demo';
+/** `on`: the page with the section. Contact is on /pricing and /demo; elsewhere it opens on /demo. */
+type FooterLink = { label: string; to?: string; on?: 'pricing' | 'demo' | 'both'; href?: string; soon?: boolean; external?: boolean };
 
 const COLUMNS: { title: string; links: FooterLink[] }[] = [
-  { title: 'Product', links: [{ label: 'Features', to: 'features' }, { label: 'Pricing', to: 'pricing' }, { label: 'Integrations', to: 'integrations' }, { label: 'Interactive demo', to: 'demo' }] },
-  { title: 'Solutions', links: [{ label: 'Small businesses', to: 'solutions' }, { label: 'Sales teams', to: 'solutions' }, { label: 'Agencies', to: 'solutions' }, { label: 'Enterprises', to: 'contact' }] },
-  { title: 'Resources', links: [{ label: 'Help centre', soon: true }, { label: 'Documentation', soon: true }, { label: 'FAQ', to: 'faq' }] },
-  { title: 'Company', links: [{ label: 'About', soon: true }, { label: 'Contact', to: 'contact' }, { label: 'PulpLabs', href: 'https://pulplabs.ai', external: true }] },
+  { title: 'Product', links: [{ label: 'Features', to: 'features', on: 'demo' }, { label: 'Pricing', to: 'pricing', on: 'pricing' }, { label: 'Integrations', to: 'integrations', on: 'demo' }, { label: 'Interactive demo', to: 'demo', on: 'demo' }] },
+  { title: 'Solutions', links: [{ label: 'Small businesses', to: 'solutions', on: 'demo' }, { label: 'Sales teams', to: 'solutions', on: 'demo' }, { label: 'Agencies', to: 'solutions', on: 'demo' }, { label: 'Enterprises', to: 'contact', on: 'both' }] },
+  { title: 'Resources', links: [{ label: 'Help centre', soon: true }, { label: 'Documentation', soon: true }, { label: 'FAQ', to: 'faq', on: 'demo' }] },
+  { title: 'Company', links: [{ label: 'About', soon: true }, { label: 'Contact', to: 'contact', on: 'both' }, { label: 'PulpLabs', href: 'https://pulplabs.ai', external: true }] },
   { title: 'Legal', links: [{ label: 'Privacy policy', href: '/privacy.html' }, { label: 'Terms of service', soon: true }, { label: 'Refund policy', soon: true }, { label: 'Cookie policy', soon: true }] },
 ];
 
-export default function Footer({ home = false }: { home?: boolean }) {
+const inPlace = (link: FooterLink, page: Page) => link.on === page || (link.on === 'both' && page !== 'home');
+const address = (link: FooterLink) => `${link.on === 'pricing' ? PRICING_PAGE : DEMO_PAGE}#${link.to}`;
+
+export default function Footer({ page }: { page: Page }) {
   return (
     <footer data-tone="dark" className="relative overflow-hidden pb-10 pt-20" style={{ borderTop: '1px solid var(--line)' }}>
       <svg aria-hidden="true" viewBox="0 0 1200 120" preserveAspectRatio="none" className="absolute inset-x-0 top-0 h-24 w-full opacity-60">
@@ -41,8 +46,8 @@ export default function Footer({ home = false }: { home?: boolean }) {
                       ) : link.href ? (
                         <a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined} className="transition-colors hover:text-[var(--text)]" style={{ color: 'var(--text-2)' }}>{link.label}</a>
                       ) : (
-                        <a href={home ? `${PRICING_PAGE}#${link.to}` : `#${link.to}`}
-                          onClick={home ? undefined : (event) => { event.preventDefault(); scrollToSection(link.to!); }}
+                        <a href={inPlace(link, page) ? `#${link.to}` : address(link)}
+                          onClick={inPlace(link, page) ? (event) => { event.preventDefault(); scrollToSection(link.to!); } : undefined}
                           className="transition-colors hover:text-[var(--text)]" style={{ color: 'var(--text-2)' }}>{link.label}</a>
                       )}
                     </li>

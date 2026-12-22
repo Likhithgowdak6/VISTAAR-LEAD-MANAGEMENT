@@ -5,23 +5,23 @@
 import { useState } from 'react';
 
 import { INDUSTRIES } from '../content';
-import { scrollToSection } from '../motion';
-import { normalizeRequirements, planPrice, recommend, rupees } from '../pricing/engine';
+import { navigation, PRICING_PAGE } from '../access';
+import { normalizeRequirements, recommend } from '../pricing/engine';
 import { landingStore, useLanding } from '../store';
 import { Arrow, Icon, Words } from '../ui';
 
 export default function Industries() {
   const [id, setId] = useState(INDUSTRIES[0].id);
-  const billing = useLanding((s) => s.billing);
   const catalog = useLanding((s) => s.catalog);
   const industry = INDUSTRIES.find((i) => i.id === id)!;
   // The smallest plan with every feature this kind of business relies on.
   const needs = normalizeRequirements({ users: 2, whatsappAccounts: 0, aiRequests: 0, features: industry.needs }, catalog.features).requirements;
   const plan = recommend(needs, catalog).plan;
-  const price = plan ? planPrice(plan, billing) : null;
+  // The builder is on /pricing; it opens there with this business's needs already picked (the
+  // builder state is saved in the browser).
   const tailor = () => {
     landingStore.setBuilder({ ...landingStore.get().builder, requirements: needs });
-    scrollToSection('builder');
+    navigation.assign(`${PRICING_PAGE}#builder`);
   };
 
   return (
@@ -94,9 +94,9 @@ export default function Industries() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4" style={{ background: 'var(--signal-soft)' }}>
                 <div>
                   <p className="text-xs font-semibold" style={{ color: 'oklch(0.85 0.1 255)' }}>Suggested plan</p>
-                  <p className="font-semibold">{plan ? plan.name : 'A custom plan'}<span className="font-normal" style={{ color: 'var(--text-2)' }}> · {price?.kind === 'priced' ? `${rupees(price.perMonthPaise)}/month` : 'contact us for pricing'}</span></p>
+                  <p className="font-semibold">{plan ? plan.name : 'A custom plan'}<a href={PRICING_PAGE} className="font-normal underline-offset-2 hover:underline" style={{ color: 'var(--text-2)' }}> · see pricing</a></p>
                 </div>
-                <button type="button" className="vl-btn vl-btn-ghost vl-btn-sm" onClick={tailor}>Tailor it <Arrow /></button>
+                <button type="button" className="vl-btn vl-btn-ghost vl-btn-sm" onClick={tailor}>Tailor it on pricing <Arrow /></button>
               </div>
             </div>
           </div>

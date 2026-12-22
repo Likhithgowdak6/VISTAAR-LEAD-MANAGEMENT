@@ -1,6 +1,7 @@
 /**
- * The short homepage at "/": four sections, one primary action, and every other path leading to
- * the full site at /pricing - without loading it, its plans or its prices.
+ * The short homepage at "/": hero, benefits, how it works and a closing call to action, with View
+ * pricing (/pricing) and See demo (/demo) as the next steps - without loading either page, the
+ * plans or the prices.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,16 +33,14 @@ afterEach(() => {
 });
 
 describe('homepage', () => {
-  it('says what the product does and offers one next step, in six sections', async () => {
+  it('says what the product does in a hero, three benefits, how it works and a closing action', async () => {
     signup(true);
     render(<HomePage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Manage leads and follow-ups in one place.' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.getAttribute('aria-label') ?? h.textContent)).toEqual([
       'What changes for your team.',
-      'One enquiry, start to finish.',
       'How it works',
-      'Choosing a plan.',
       'Bring every lead into one place.',
     ]);
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
@@ -50,33 +49,48 @@ describe('homepage', () => {
     expect(screen.getByText(/Bring new enquiries, WhatsApp conversations and follow-ups into one workspace/)).toBeInTheDocument();
     expect(document.title).toBe('Aiware Os — Manage leads and follow-ups in one place');
 
-    // Registration once sign-up is known to be open.
+    // Registration once sign-up is known to be open: the header keeps the primary action.
     const getStarted = await screen.findAllByRole('link', { name: /Get started/ });
-    expect(getStarted.length).toBeGreaterThanOrEqual(2);
     getStarted.forEach((link) => expect(link).toHaveAttribute('href', '/login?mode=register'));
   });
 
-  it('keeps the navigation to Pricing, Sign in and the primary action', () => {
+  it('keeps the navigation to Pricing, Demo, Sign in and the primary action', () => {
     signup(true);
     render(<HomePage />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing');
+    expect(within(nav).getByRole('link', { name: 'Demo' })).toHaveAttribute('href', '/demo');
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(within(nav).getByRole('link', { name: /Get started/ })).toBeInTheDocument();
-    expect(within(nav).getAllByRole('link')).toHaveLength(4); // the logo, Pricing, Sign in, Get started
+    expect(within(nav).getAllByRole('link')).toHaveLength(5); // the logo, Pricing, Demo, Sign in, Get started
   });
 
-  it('sends every deeper question to the matching place on /pricing', () => {
+  it('offers View pricing and See demo, and sends the footer to the page that has each section', () => {
     signup(true);
     render(<HomePage />);
-    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pricing#pricing');
-    expect(screen.getByRole('link', { name: /Explore the interactive demo/ })).toHaveAttribute('href', '/pricing#demo');
-    expect(screen.getByRole('link', { name: /Compare plans/ })).toHaveAttribute('href', '/pricing#pricing');
-    expect(screen.getByRole('link', { name: 'Book a demo' })).toHaveAttribute('href', '/pricing#book-demo');
+    const pricing = screen.getAllByRole('link', { name: /View pricing/ });
+    const demo = screen.getAllByRole('link', { name: 'See demo' });
+    expect(pricing).toHaveLength(2); // hero and closing action
+    expect(demo).toHaveLength(2);
+    pricing.forEach((link) => expect(link).toHaveAttribute('href', '/pricing'));
+    demo.forEach((link) => expect(link).toHaveAttribute('href', '/demo'));
     const footer = screen.getByRole('navigation', { name: 'Footer' });
-    expect(within(footer).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/pricing#features');
-    expect(within(footer).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/pricing#contact');
+    expect(within(footer).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing#pricing');
+    expect(within(footer).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/demo#features');
+    expect(within(footer).getByRole('link', { name: 'Interactive demo' })).toHaveAttribute('href', '/demo#demo');
+    expect(within(footer).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '/demo#faq');
+    expect(within(footer).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/demo#contact');
     expect(within(footer).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy.html');
+  });
+
+  it('carries no feature tour, interactive demo or plan comparison', () => {
+    signup(true);
+    render(<HomePage />);
+    expect(screen.queryByText(/Choosing a plan/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/One enquiry, start to finish/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(document.getElementById('demo')).toBeNull();
+    expect(document.getElementById('pricing')).toBeNull();
   });
 
   it('asks for access on /pricing when sign-up is closed', async () => {
@@ -94,16 +108,6 @@ describe('homepage', () => {
     render(<HomePage />);
     expect(document.body.textContent).not.toMatch(/₹/);
     expect(vi.mocked(plans.fetchCatalog)).not.toHaveBeenCalled();
-  });
-
-  it('walks through one sample enquiry with three callouts', () => {
-    signup(true);
-    render(<HomePage />);
-    const callouts = ['A new lead appears', 'The chat sits beside his details', 'The next action is tracked'];
-    callouts.forEach((name) => expect(screen.getByRole('button', { name: new RegExp(name) })).toHaveAttribute('aria-pressed', 'false'));
-    fireEvent.click(screen.getByRole('button', { name: /The next action is tracked/ }));
-    expect(screen.getByRole('button', { name: /The next action is tracked/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/Sample enquiry/)).toBeInTheDocument();
   });
 
   it('gives each step a concrete example', () => {

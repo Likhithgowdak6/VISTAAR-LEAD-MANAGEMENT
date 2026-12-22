@@ -29,7 +29,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app import db
-from app.subscription_pricing import SUBSCRIPTION_PRICING
+from app.subscription_pricing import BASIC_MONTHLY_OFFER_PAISE, SUBSCRIPTION_PRICING
 from app.features import (
     CORE_FEATURES,
     FEATURE_KEYS,
@@ -57,6 +57,7 @@ SYSTEM_EMAIL = "ai-assistant@internal.local"
 PAYMENTS = "saas_subscription_payments"
 PLATFORM_AUDIT = "platform_audit"
 ACCESS_LOG = "platform_access_log"
+PLAN_PRICE_UPDATES = "saas_plan_price_updates"
 
 EXPIRING_DAYS = 14
 ACTIVE_DAYS = 30
@@ -121,6 +122,43 @@ async def seed_plans(database: Any = None) -> None:
             {"key": plan["key"], "revision": 0, "prices.monthlyPaise": None, "prices.yearlyPaise": None},
             {"$set": {"prices": plan["prices"], "updatedAt": now}, "$inc": {"revision": 1}},
         )
+    await apply_catalog_price_updates(database)
+
+
+# ONE-TIME PRICE CHANGES TO THE STORED CATALOG. A new default only reaches fresh installs; a
+# workspace catalog that already exists keeps its stored row, so a deliberate change of a published
+# price is listed here and applied once per database. The marker makes it run once: if an operator
+# later edits the price in Admin -> Plans, that edit stands. Only the named price moves - the other
+# period, features, limits and every workspace's own subscription amount are untouched.
+CATALOG_PRICE_UPDATES = (
+    ("2026-12-basic-monthly-800", "basic", "monthlyPaise", BASIC_MONTHLY_OFFER_PAISE),
+)
+
+
+async def apply_catalog_price_updates(database: Any) -> None:
+    for marker, key, period, paise in CATALOG_PRICE_UPDATES:
+        if await database[PLAN_PRICE_UPDATES].find_one({"_id": marker}):
+            continue
+        now = db.utc_now()
+        before = await database[PLANS].find_one_and_update(
+            {"key": key, f"prices.{period}": {"$ne": paise}},
+            {"$set": {f"prices.{period}": paise, "updatedAt": now}, "$inc": {"revision": 1}},
+            return_document=ReturnDocument.BEFORE)
+        if before is not None:
+            # Same shape as an operator's edit, so the change shows in the admin audit trail.
+            await database[PLATFORM_AUDIT].insert_one({
+                "actorId": None, "actorName": "Catalog update", "actorEmail": None,
+                "action": "plan.updated", "targetType": "plan", "targetId": key, "organizationId": None,
+                "before": {"prices": before.get("prices")},
+                "after": {"prices": {**(before.get("prices") or {}), period: paise}},
+                "summary": f"Set the {before.get('name') or key.title()} plan's {period[:-5]} price to "
+                           f"₹{paise // 100:,} ({marker})",
+                "at": now})
+        try:
+            await database[PLAN_PRICE_UPDATES].insert_one({"_id": marker, "plan": key, "period": period,
+                                                           "paise": paise, "changed": before is not None, "at": now})
+        except DuplicateKeyError:
+            pass
 
 
 def oid(value: Any) -> ObjectId:
@@ -531,8 +569,9 @@ def _validate_subscription_prices(key: str, current: dict, proposed: dict) -> No
         price = (proposed.get("prices") or {}).get(period)
         minimum = pricing.minimum_price(period)
         if price and price != existing.get(period) and price < minimum:
-            raise error(422, "PLAN_MARGIN_TOO_LOW",
-                        f"{label} price must be at least ₹{minimum // 100:,} for a 50% estimated gross margin.")
+            reason = ("the lowest published offer" if period == "monthlyPaise" and pricing.monthly_floor_paise is not None
+                      else "a 50% estimated gross margin")
+            raise error(422, "PLAN_MARGIN_TOO_LOW", f"{label} price must be at least ₹{minimum // 100:,} for {reason}.")
 
 
 async def plan_impact(database, key: str, proposed: dict, now: datetime) -> dict:

@@ -1,6 +1,6 @@
 /**
- * The build step that gives /pricing (and /product) its own HTML head, run against the real
- * index.html: a crawler that does not run JavaScript must see /pricing as its own page.
+ * The build step that gives /pricing and /demo (and the old /product) their own HTML heads, run
+ * against the real index.html: a crawler that does not run JavaScript must see each as its own page.
  */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -18,14 +18,29 @@ describe('public-pages build step', () => {
   execFileSync(process.execPath, [join(process.cwd(), 'scripts', 'public-pages.mjs'), out]);
   const index = readFileSync(join(out, 'index.html'), 'utf8');
 
-  it.each(['pricing.html', 'product.html'])('%s describes the full site and points at /pricing', (name) => {
+  it.each([
+    ['pricing.html', PAGE_META.pricing, '/pricing'],
+    ['demo.html', PAGE_META.demo, '/demo'],
+    // /product moves to /demo in the app, so its head is the demo's, pointing there.
+    ['product.html', PAGE_META.demo, '/demo'],
+  ])('%s has its own head and points at its canonical address', (name, meta, path) => {
     const html = readFileSync(join(out, name), 'utf8');
-    expect(html).toContain(`<title>${PAGE_META.pricing.title}</title>`);
-    expect(html).toMatch(/<link rel="canonical" href="https:\/\/[^"]+\/pricing" \/>/);
-    expect(html).toMatch(/<meta property="og:url" content="https:\/\/[^"]+\/pricing" \/>/);
-    expect(html).toContain(`content="${PAGE_META.pricing.description}"`);
+    expect(html).toContain(`<title>${meta.title}</title>`);
+    expect(html).toContain(`<link rel="canonical" href="https://vistaarcrm.duckdns.org${path}" />`);
+    expect(html).toContain(`<meta property="og:url" content="https://vistaarcrm.duckdns.org${path}" />`);
+    expect(html).toContain(`<meta name="description" content="${meta.description}" />`);
+    expect(html).toContain(`<meta property="og:title" content="${meta.title}" />`);
     // The same app: only the head differs.
     expect(html.replace(/<head>[\s\S]*<\/head>/, '')).toBe(index.replace(/<head>[\s\S]*<\/head>/, ''));
+  });
+
+  it('gives /pricing and /demo different heads', () => {
+    expect(readFileSync(join(out, 'pricing.html'), 'utf8')).not.toBe(readFileSync(join(out, 'demo.html'), 'utf8'));
+  });
+
+  it('lists all three public pages in the sitemap', () => {
+    const sitemap = readFileSync(join(process.cwd(), 'public', 'sitemap.xml'), 'utf8');
+    for (const path of ['/', '/pricing', '/demo']) expect(sitemap).toContain(`<loc>https://vistaarcrm.duckdns.org${path}</loc>`);
   });
 
   it('leaves the homepage head describing the homepage', () => {

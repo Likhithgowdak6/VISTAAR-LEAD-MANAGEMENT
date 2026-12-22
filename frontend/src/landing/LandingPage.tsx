@@ -1,7 +1,7 @@
 /**
- * The full public Aiware Os site, at /pricing: demo, features, integrations, industries, plans,
- * the plan builder and finder, the time-saved estimate, FAQs and the enquiry form. Loaded as its
- * own chunk, for anyone (signed in or not); the short homepage at "/" links here.
+ * The full product tour, at /demo: the interactive demo, features, how it works, integrations,
+ * industries, trust, FAQs and the enquiry form. Loaded as its own chunk, for anyone (signed in or
+ * not). No prices: plan and pricing links go to /pricing.
  *
  * Everything is scoped under `.vl`; nothing here touches the signed-in CRM's styles or state.
  */
@@ -26,15 +26,13 @@ import Industries from './sections/Industries';
 import Integrations from './sections/Integrations';
 import Workflow from './sections/Workflow';
 
-// The two heaviest interactive pieces load after the first paint, then immediately in idle time.
+// The heaviest interactive piece loads after the first paint, then immediately in idle time.
 const loadDemo = () => import('./sections/Demo');
-const loadPricing = () => import('./sections/PricingGroup');
 const Demo = lazy(loadDemo);
-const PricingGroup = lazy(loadPricing);
 
-const Placeholder = ({ id, height }: { id: string; height: string }) => (
-  <div id={id} data-tone={id === 'demo' ? 'dark' : 'light'} style={{ minHeight: height, background: id === 'demo' ? undefined : 'var(--paper)' }}>
-    <BrandLoader label={id === 'demo' ? 'Loading demo…' : 'Loading pricing…'} />
+const Placeholder = () => (
+  <div id="demo" data-tone="dark" style={{ minHeight: '56rem' }}>
+    <BrandLoader label="Loading demo…" />
   </div>
 );
 
@@ -44,7 +42,7 @@ export default function LandingPage() {
   useRevealAll(root);
   useLightDocument();
   useSignupStatus();
-  usePageMeta(PAGE_META.pricing);
+  usePageMeta(PAGE_META.demo);
   // The header and hero paint first; React renders the rest of the page in an interruptible
   // background pass right after, so a slow phone shows the headline without waiting for it.
   const rest = useDeferredValue(true, false);
@@ -59,22 +57,22 @@ export default function LandingPage() {
     let alive = true;
     let timer = 0;
     const idle = (window as Window & { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 1200));
-    idle(() => { if (alive) { void loadDemo(); void loadPricing(); } });
-    // A shared link such as /#pricing lands on its section once the lazy parts exist.
+    idle(() => { if (alive) void loadDemo(); });
+    // A shared link such as /demo#features lands on its section once the lazy part exists.
     // The browser's own restoration would fight the jump below once the lazy parts change height.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const hash = window.location.hash.slice(1);
     if (hash) {
-      // Two links open the enquiry form in a mode rather than at a place: #request-access (from
-      // sign-in and the homepage, when sign-up is closed) and #book-demo (from the homepage).
+      // Two links open the enquiry form in a mode rather than at a place: #request-access and
+      // #book-demo (from the homepage and older links).
       const open = () => (hash === 'request-access' ? requestAccess() : hash === 'book-demo' ? bookDemo() : scrollToSection(hash));
-      Promise.all([loadDemo(), loadPricing()]).then(() => { if (alive) timer = window.setTimeout(open, 350); });
+      loadDemo().then(() => { if (alive) timer = window.setTimeout(open, 350); });
     }
     // Leaving before the jump happens cancels it, so it cannot act on another page.
     return () => { alive = false; window.clearTimeout(timer); };
   }, []);
 
-  // The admin's plans. Until they answer, the page shows the catalog plans without prices.
+  // The admin's plans: integrations and industries name the plans that include a feature.
   useEffect(() => {
     let active = true;
     void fetchCatalog().then((catalog) => { if (active) landingStore.setCatalog(catalog); });
@@ -89,12 +87,11 @@ export default function LandingPage() {
         <Hero />
         {rest ? (
           <>
-            <Suspense fallback={<Placeholder id="demo" height="56rem" />}><Demo /></Suspense>
+            <Suspense fallback={<Placeholder />}><Demo /></Suspense>
             <Features />
             <Workflow />
             <Integrations />
             <Industries />
-            <Suspense fallback={<Placeholder id="pricing" height="120rem" />}><PricingGroup /></Suspense>
             <Trust />
             <div className="overflow-clip rounded-[2.5rem] sm:rounded-[3.5rem]"><Faq /></div>
             <Contact />
@@ -102,7 +99,7 @@ export default function LandingPage() {
           </>
         ) : null}
       </main>
-      {rest ? <Footer /> : null}
+      {rest ? <Footer page="demo" /> : null}
     </div>
   );
 }

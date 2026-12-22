@@ -1,9 +1,11 @@
 /**
  * The floating header. It knows which section is under it (to mark the active link) and whether
  * that section is dark or light (to keep its own text legible), and folds into a sheet on phones.
+ * Used on /demo; Pricing is a link to /pricing, where the prices are.
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { PRICING_PAGE } from '../access';
 import { NAV } from '../content';
 import { scrollToSection } from '../motion';
 import { landingStore } from '../store';
@@ -11,12 +13,11 @@ import GetStarted from '../GetStarted';
 import { Arrow, Icon, Logo } from '../ui';
 import { cx } from '../util';
 
-const SECTION_IDS = ['top', 'demo', 'features', 'workflow', 'integrations', 'solutions', 'pricing', 'builder', 'finder', 'roi', 'faq', 'contact'];
+const SECTION_IDS = ['top', 'demo', 'features', 'workflow', 'integrations', 'solutions', 'faq', 'contact'];
 
 /** The nav item a section belongs to. */
 const OWNER: Record<string, string> = {
-  demo: 'demo', features: 'features', workflow: 'product', integrations: 'integrations', solutions: 'solutions',
-  pricing: 'pricing', builder: 'pricing', finder: 'pricing', roi: 'pricing', faq: 'faq',
+  demo: 'demo', features: 'features', workflow: 'product', integrations: 'integrations', solutions: 'solutions', faq: 'faq',
 };
 
 export default function Header() {
@@ -107,6 +108,13 @@ export default function Header() {
           {NAV.map((item) => {
             const isActive = owner === item.id || (item.id === 'product' && active === 'workflow');
             const hasMenu = 'children' in item;
+            if ('href' in item) {
+              return (
+                <li key={item.label}>
+                  <a href={item.href} className="relative flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors" style={{ color: inkSoft }}>{item.label}</a>
+                </li>
+              );
+            }
             return (
               <li key={item.label} className="relative"
                 onMouseEnter={() => { if (hasMenu) { window.clearTimeout(closeTimer.current); setOpenMenu(item.label); } }}
@@ -168,8 +176,7 @@ export default function Header() {
             <ul className="grid grid-cols-1 gap-1">
               {[
                 { id: 'demo', label: 'Interactive demo' }, { id: 'features', label: 'Features' }, { id: 'workflow', label: 'How it works' },
-                { id: 'solutions', label: 'Solutions' }, { id: 'integrations', label: 'Integrations' }, { id: 'pricing', label: 'Pricing' },
-                { id: 'builder', label: 'Build your plan' }, { id: 'finder', label: 'Plan finder' }, { id: 'roi', label: 'Time saved' }, { id: 'faq', label: 'FAQ' },
+                { id: 'solutions', label: 'Solutions' }, { id: 'integrations', label: 'Integrations' }, { id: 'faq', label: 'FAQ' },
               ].map((item) => (
                 <li key={item.id}>
                   <button type="button" onClick={() => go(item.id)}
@@ -180,6 +187,12 @@ export default function Header() {
                   </button>
                 </li>
               ))}
+              <li>
+                <a href={PRICING_PAGE} className="flex min-h-12 w-full items-center justify-between rounded-2xl px-4 text-left text-lg font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
+                  Pricing
+                  <Arrow />
+                </a>
+              </li>
             </ul>
             <div className="mt-5 grid grid-cols-1 gap-2">
               {/* Closing the menu first, so "Request access" lands on a visible form. */}

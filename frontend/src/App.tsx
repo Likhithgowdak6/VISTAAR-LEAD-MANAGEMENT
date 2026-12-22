@@ -6,33 +6,29 @@ import LoginPage from './pages/LoginPage';
 import BrandLoader from './components/BrandLoader';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import { ThemeProvider } from './context/ThemeContext';
+import { HOME_PATH, isFullPagePath, moveTo, PRICING_PATH, publicPageFor } from './landing/routes';
 
 const PlatformPage = lazy(() => import('./pages/PlatformPage'));
 // Lazy so the public site does not download the CRM, and the CRM does not download the site.
-// The short homepage and the full site are separate chunks too: "/" stays light.
+// Each public page is its own chunk: "/" stays light and /pricing does not carry the demo.
 const AppShell = lazy(() => import('./pages/AppShell'));
 const HomePage = lazy(() => import('./landing/HomePage'));
+const PricingPage = lazy(() => import('./landing/PricingPage'));
 const LandingPage = lazy(() => import('./landing/LandingPage'));
 
 /**
- * THE PUBLIC SITE.
+ * THE PUBLIC SITE (routes in landing/routes.ts).
  *  - "/" shows the short homepage to signed-out web visitors, and only on a plain "/": any query
  *    string is an app link (a WhatsApp deep link, a Meta or Google return) and keeps going to
  *    sign-in exactly as before. The Android app never shows it. Signed in, "/" is the CRM.
- *  - "/pricing" is the full site (demo, plans, builder, FAQs, enquiry form), for anyone.
- *  - "/product", its first address, becomes "/pricing" with the same query and section.
- *  - A "/#section" link whose section moved to the full site, such as /#pricing, /#demo or
- *    /#request-access, opens it on "/pricing".
+ *  - "/pricing" is prices and plans; "/demo" is the full product tour. Both are for anyone.
+ *  - "/product", the first address of the full site, becomes "/demo" with the same query and section.
+ *  - A section link opens on the page that has the section: /#demo and /pricing#demo go to
+ *    /demo#demo, /#pricing and /demo#builder go to /pricing.
  */
-const PRICING_PATH = '/pricing';
-const LEGACY_PRICING_PATH = '/product';
-const HOME_SECTIONS = new Set(['', 'top', 'main', 'benefits', 'closer-look', 'how-it-works', 'choose-plan', 'get-started']);
-const isPricingPath = () => window.location.pathname === PRICING_PATH || window.location.pathname === LEGACY_PRICING_PATH;
 const isLandingPath = () =>
-  !Capacitor.isNativePlatform() && window.location.pathname === '/' && !window.location.search;
-/** Rewrites the address to /pricing, keeping the query and the section. Safe to call twice. */
-const moveToPricing = () =>
-  window.history.replaceState(window.history.state, '', PRICING_PATH + window.location.search + window.location.hash);
+  !Capacitor.isNativePlatform() && window.location.pathname === HOME_PATH && !window.location.search;
+const fullPage = (path: string) => (path === PRICING_PATH ? <PricingPage /> : <LandingPage />);
 const CustomerQuotePage = lazy(() => import('./pages/VenuePublicPage').then((pages) => ({ default: pages.CustomerQuotePage })));
 const PublicEnquiryPage = lazy(() => import('./pages/VenuePublicPage').then((pages) => ({ default: pages.PublicEnquiryPage })));
 
@@ -47,22 +43,22 @@ const AuthenticatedApp = () => {
   // pages set their own titles and canonical links.
   useEffect(() => {
     if (isAuthenticated && window.location.pathname === '/login') window.history.replaceState(null, '', '/');
-    if (isAuthenticated && !isPricingPath()) document.title = 'Aiware Os · Lead Console';
-    else if (!isAuthenticated && !landing && !isPricingPath() && !bootstrapping) document.title = 'Sign in · Aiware Os';
+    const publicPage = isFullPagePath(window.location.pathname);
+    if (isAuthenticated && !publicPage) document.title = 'Aiware Os · Lead Console';
+    else if (!isAuthenticated && !landing && !publicPage && !bootstrapping) document.title = 'Sign in · Aiware Os';
   }, [isAuthenticated, landing, bootstrapping]);
 
-  // The homepage, unless the link points at a section that lives on the full site. The address
-  // only becomes /pricing once the visitor is known to be signed out: a signed-in user whose session
-  // is still being restored must still fall through to the CRM at "/".
+  // The homepage, unless the link points at a section that lives on /pricing or /demo. The address
+  // only moves once the visitor is known to be signed out: a signed-in user whose session is still
+  // being restored must still fall through to the CRM at "/".
   const publicHome = (signedOut: boolean) => {
-    if (!HOME_SECTIONS.has(window.location.hash.slice(1))) {
-      if (signedOut) moveToPricing();
-      return <LandingPage />;
-    }
-    return <HomePage />;
+    const target = publicPageFor(HOME_PATH, window.location.hash) ?? HOME_PATH;
+    if (target === HOME_PATH) return <HomePage />;
+    if (signedOut) moveTo(target);
+    return fullPage(target);
   };
 
-  if (isPricingPath()) return <LandingPage />;
+  if (isFullPagePath(window.location.pathname)) return fullPage(window.location.pathname);
 
   if (bootstrapping) {
     // No hint of a session: show the public site at once instead of a spinner.
@@ -85,7 +81,11 @@ const AuthenticatedApp = () => {
 };
 
 const App = () => {
-  if (window.location.pathname === LEGACY_PRICING_PATH) moveToPricing();
+  // /product, and a section link that belongs on the other page, move before anything renders.
+  if (isFullPagePath(window.location.pathname)) {
+    const target = publicPageFor(window.location.pathname, window.location.hash);
+    if (target && target !== window.location.pathname) moveTo(target);
+  }
   return (
     <ThemeProvider>
       <Suspense fallback={<main><BrandLoader fullScreen /></main>}>

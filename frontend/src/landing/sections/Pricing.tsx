@@ -7,7 +7,8 @@ import { type CSSProperties, Fragment, useMemo, useState } from 'react';
 import { askForPricing, registerHref, requestAccess, signupOpen } from '../access';
 import { scrollToSection } from '../motion';
 import { addedOver, bestYearlySaving, includes, offersYearly, planPrice, PRICING_FINE_PRINT, rupees } from '../pricing/engine';
-import type { LimitKey, PlanKey, PublicPlan } from '../pricing/plans';
+import { LIMIT_ROWS } from '../pricing/limits';
+import type { PlanKey, PublicPlan } from '../pricing/plans';
 import { landingStore, useLanding } from '../store';
 import { Arrow, Counter, Icon, Segmented, Words } from '../ui';
 import { cx } from '../util';
@@ -27,12 +28,6 @@ export function BillingToggle() {
     </div>
   );
 }
-
-const LIMIT_ROWS: { key: LimitKey; label: string; unit: (n: number) => string }[] = [
-  { key: 'users', label: 'Team members', unit: (n) => `${n.toLocaleString('en-IN')} team member${n === 1 ? '' : 's'}` },
-  { key: 'whatsappAccounts', label: 'WhatsApp numbers', unit: (n) => `${n.toLocaleString('en-IN')} WhatsApp number${n === 1 ? '' : 's'}` },
-  { key: 'aiRequests', label: 'AI requests a month', unit: (n) => `${n.toLocaleString('en-IN')} AI requests a month` },
-];
 
 function PlanCard({ plan, previous, index, featured }: { plan: PublicPlan; previous?: PublicPlan; index: number; featured: boolean }) {
   const billing = useLanding((s) => s.billing);

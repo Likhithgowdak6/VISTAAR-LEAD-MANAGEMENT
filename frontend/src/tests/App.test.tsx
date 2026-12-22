@@ -14,12 +14,12 @@ const endpoints = endpointsApi as any;
 vi.mock('../api/endpoints');
 
 // The signed-in CRM is a lazy chunk; load it once up front so the first render is not a cold load.
-// The public pages are lazy chunks too, and a hash link waits for the demo and pricing chunks.
+// The public pages are lazy chunks too, and a /demo hash link waits for the demo chunk.
 beforeAll(async () => {
   await import('../pages/AppShell');
   await Promise.all([
-    import('../landing/HomePage'), import('../landing/LandingPage'),
-    import('../landing/sections/Demo'), import('../landing/sections/PricingGroup'),
+    import('../landing/HomePage'), import('../landing/LandingPage'), import('../landing/PricingPage'),
+    import('../landing/sections/Demo'),
   ]);
 }, 60_000);
 
@@ -34,7 +34,9 @@ const signedIn = () => {
   } });
   endpoints.listConversations.mockResolvedValue({ data: [] });
 };
-const fullSite = () => screen.findByRole('heading', { level: 1, name: /Every lead/ }, { timeout: 8000 });
+const demoPage = () => screen.findByRole('heading', { level: 1, name: /Every lead/ }, { timeout: 8000 });
+const pricingPage = () => screen.findByRole('heading', { level: 1, name: /Basic CRM/ }, { timeout: 8000 });
+const address = () => window.location.pathname + window.location.search + window.location.hash;
 
 beforeEach(() => {
   endpoints.getSignupOptions.mockResolvedValue({ data: { enabled: false, inviteRequired: false } });
@@ -123,62 +125,92 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it.each(['how-it-works', 'closer-look', 'choose-plan'])('keeps the homepage link /#%s on the homepage', async (section) => {
-    visit(`/#${section}`);
+  it('keeps the homepage link /#how-it-works on the homepage', async () => {
+    visit('/#how-it-works');
     signedOut();
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: /Manage leads and follow-ups/ })).toBeInTheDocument();
-    expect(window.location.pathname + window.location.hash).toBe(`/#${section}`);
+    expect(address()).toBe('/#how-it-works');
   });
 
-  it('serves the full site at /pricing to a signed-out visitor', { timeout: SLOW }, async () => {
+  it('serves the pricing page at /pricing to a signed-out visitor', async () => {
     visit('/pricing');
     signedOut();
     render(<App />);
-    expect(await fullSite()).toBeInTheDocument();
+    expect(await pricingPage()).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: /Every lead/ })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/pricing');
-  });
-
-  it('serves the full site at /pricing to a signed-in user too', async () => {
-    visit('/pricing');
-    signedIn();
-    render(<App />);
-    expect(await fullSite()).toBeInTheDocument();
-    // Only meaningful once the session is restored: a signed-in user must not be swapped to the CRM.
-    await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
-    await waitFor(() => expect(document.title).toBe('Pricing, plans and product tour · Aiware Os'));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(screen.getByRole('heading', { level: 1, name: /Every lead/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Inbox' })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Pricing · Aiware Os'));
   }, SLOW);
 
-  it('moves /product to /pricing, keeping the query and the section', { timeout: SLOW }, async () => {
-    visit('/product?ref=newsletter#faq');
+  it('serves the product tour at /demo to a signed-out visitor', async () => {
+    visit('/demo');
     signedOut();
     render(<App />);
-    expect(await fullSite()).toBeInTheDocument();
-    await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/pricing?ref=newsletter#faq'));
-  });
-
-  it.each(['pricing', 'demo', 'contact', 'faq'])('opens an old /#%s link on /pricing', async (section) => {
-    visit(`/#${section}`);
-    signedOut();
-    render(<App />);
-    expect(await fullSite()).toBeInTheDocument();
-    // Once the visitor is known to be signed out, the address follows.
-    await waitFor(() => expect(window.location.pathname + window.location.hash).toBe(`/pricing#${section}`));
+    expect(await demoPage()).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/demo');
+    await waitFor(() => expect(document.title).toBe('Product tour and interactive demo · Aiware Os'));
   }, SLOW);
 
   it.each([
-    ['request-access', 'registration'],
-    ['book-demo', 'demo'],
-  ])('opens the enquiry form for /#%s in the right mode', async (section, kind) => {
+    ['/pricing', pricingPage, 'Pricing · Aiware Os'],
+    ['/demo', demoPage, 'Product tour and interactive demo · Aiware Os'],
+  ] as const)('serves %s to a signed-in user too', async (path, page, title) => {
+    visit(path);
+    signedIn();
+    render(<App />);
+    expect(await page()).toBeInTheDocument();
+    // Only meaningful once the session is restored: a signed-in user must not be swapped to the CRM.
+    await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
+    await waitFor(() => expect(document.title).toBe(title));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Inbox' })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe(path);
+  }, SLOW);
+
+  it.each([
+    ['/product?ref=newsletter#faq', '/demo?ref=newsletter#faq', demoPage],
+    ['/product#demo', '/demo#demo', demoPage],
+    ['/product', '/demo', demoPage],
+    ['/product?utm=x#pricing', '/pricing?utm=x#pricing', pricingPage],
+    ['/pricing#demo', '/demo#demo', demoPage],
+    ['/pricing?ref=mail#features', '/demo?ref=mail#features', demoPage],
+    ['/demo#builder', '/pricing#builder', pricingPage],
+  ] as const)('moves %s to %s', async (from, to, page) => {
+    visit(from);
+    signedOut();
+    render(<App />);
+    expect(await page()).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe(to));
+  }, SLOW);
+
+  it.each([
+    ['pricing', '/pricing', pricingPage],
+    ['choose-plan', '/pricing', pricingPage],
+    ['demo', '/demo', demoPage],
+    ['contact', '/demo', demoPage],
+    ['faq', '/demo', demoPage],
+    ['closer-look', '/demo', demoPage],
+  ] as const)('opens an old /#%s link on %s', async (section, path, page) => {
+    visit(`/#${section}`);
+    signedOut();
+    render(<App />);
+    expect(await page()).toBeInTheDocument();
+    // Once the visitor is known to be signed out, the address follows.
+    await waitFor(() => expect(address()).toBe(`${path}#${section}`));
+  }, SLOW);
+
+  it.each([
+    ['request-access', '/pricing', 'registration', pricingPage],
+    ['book-demo', '/demo', 'demo', demoPage],
+  ] as const)('opens the enquiry form for /#%s on %s in the right mode', async (section, path, kind, page) => {
     landingStore.prefillContact({ kind: 'general', plan: 'undecided', attachPlan: false });
     visit(`/#${section}`);
     signedOut();
     render(<App />);
-    expect(await fullSite()).toBeInTheDocument();
-    await waitFor(() => expect(window.location.pathname).toBe('/pricing'));
+    expect(await page()).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe(path));
     await waitFor(() => expect(landingStore.get().contact.kind).toBe(kind), { timeout: 8000 });
   }, SLOW);
 

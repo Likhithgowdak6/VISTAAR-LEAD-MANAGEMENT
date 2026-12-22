@@ -1,7 +1,7 @@
 /**
- * The public homepage at "/", for signed-out web visitors: six sections and the footer.
- * Loaded as its own small chunk. The full site - demo, plans and prices, FAQs and the enquiry
- * form - is LandingPage at /pricing, loaded only when a visitor goes there.
+ * The public homepage at "/", for signed-out web visitors: hero, benefits, how it works, a closing
+ * call to action and the footer. Loaded as its own small chunk. Prices are PricingPage at /pricing
+ * and the full product tour is LandingPage at /demo, each loaded only when a visitor goes there.
  *
  * Everything is scoped under `.vl`; nothing here touches the signed-in CRM's styles or state.
  */
@@ -13,10 +13,9 @@ import { scrollToSection, useRevealAll } from './motion';
 import { useLightDocument, useMotionArmed, usePageMeta, useSignupStatus } from './page';
 import PAGE_META from './pageMeta.json';
 import Footer from './sections/Footer';
-import { Benefits, CloserLook, HomeCta, HomeHeader, HomeHero, HowItWorks, PlanGuide } from './sections/Home';
+import { HOME_SECTIONS } from './routes';
+import { Benefits, HomeCta, HomeHeader, HomeHero, HowItWorks } from './sections/Home';
 
-/** Homepage sections a link can point at. Any other "/#section" opens on /pricing (App.tsx). */
-const HOME_LINKS = new Set(['benefits', 'closer-look', 'how-it-works', 'choose-plan', 'get-started']);
 
 export default function HomePage() {
   const root = useRef<HTMLDivElement>(null);
@@ -29,7 +28,8 @@ export default function HomePage() {
   // A shared link to a homepage section (/#how-it-works) lands on it once the page has laid out.
   useEffect(() => {
     const hash = window.location.hash.slice(1);
-    if (!HOME_LINKS.has(hash)) return undefined;
+    // Any other "/#section" opens on /pricing or /demo (App.tsx, landing/routes.ts).
+    if (!hash || !HOME_SECTIONS.has(hash)) return undefined;
     const frame = requestAnimationFrame(() => scrollToSection(hash));
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -41,12 +41,10 @@ export default function HomePage() {
       <main id="main">
         <HomeHero />
         <Benefits />
-        <CloserLook />
         <HowItWorks />
-        <PlanGuide />
         <HomeCta />
       </main>
-      <Footer home />
+      <Footer page="home" />
     </div>
   );
 }

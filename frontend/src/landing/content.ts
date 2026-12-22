@@ -12,12 +12,8 @@ export const NAV = [
   { id: 'features', label: 'Features' },
   { id: 'solutions', label: 'Solutions' },
   { id: 'integrations', label: 'Integrations' },
-  { id: 'pricing', label: 'Pricing', children: [
-    { id: 'pricing', label: 'Plans', hint: 'Basic, Mid and Max' },
-    { id: 'builder', label: 'Build your plan', hint: 'Pick only what you need' },
-    { id: 'finder', label: 'Plan finder', hint: 'Seven questions, one answer' },
-    { id: 'roi', label: 'Time saved', hint: 'Estimate your return' },
-  ] },
+  // Prices are on their own page; the product tour links there instead of scrolling.
+  { id: 'pricing', label: 'Pricing', href: '/pricing' },
   { id: 'demo', label: 'Interactive Demo' },
   { id: 'faq', label: 'FAQ' },
 ] as const;
@@ -157,21 +153,27 @@ export const WORKFLOW = [
   { id: 'analyze', title: 'Analyze', text: 'See where leads come from, how fast you answer, what the AI handled and which sources turn into sales.' },
 ] as const;
 
+/** The product tour's questions (/demo). Questions about prices are on /pricing. */
 export const FAQS: { q: string; a: string }[] = [
   { q: 'What is Aiware Os?', a: 'A CRM built around WhatsApp. It brings leads from Facebook Lead Ads, WhatsApp, Instagram, your website and spreadsheets into one place, helps you answer them with AI, reminds your team to follow up, and tracks every lead through your pipeline to a sale.' },
   { q: 'Who is it designed for?', a: 'Businesses that sell through conversations: event venues, real estate, education, automotive, agencies, travel, retail and service businesses - from a single owner to sales teams with several WhatsApp numbers.' },
-  { q: 'How is pricing decided?', a: 'There are three plans - Basic, Mid and Max - each with its own features and limits on team members, WhatsApp numbers and AI requests. Where a plan shows a price, that is its current price; where it says Contact us, tell us about your business and we will send it. The plan builder shows which plan covers what you need.' },
-  { q: 'Can I choose the features I need?', a: 'Yes. Pick them in the plan builder and it shows the smallest plan that includes all of them - and why the smaller plans fall short. A few features need others (AI follow-ups need WhatsApp, quotes need bookings and billing), and the builder adds those for you. If you need more than Max, we can set up a custom plan.' },
-  { q: 'Can I upgrade my subscription later?', a: 'Yes. Plans and capacity can be changed as your team grows. Your leads, conversations, invoices and team stay exactly as they are when you move between plans.' },
   { q: 'Does Aiware Os support WhatsApp?', a: 'Yes. You can link a WhatsApp number by QR code or connect the official WhatsApp Cloud API, and work several numbers from one shared inbox.' },
   { q: 'Can I connect Facebook Lead Ads?', a: 'Yes. Connect your Facebook Page and choose which lead forms to bring in. New submissions arrive as leads within seconds, with fields mapped and duplicates matched by phone number.' },
   { q: 'How does the AI assistant work?', a: 'It writes replies from the knowledge base you control - your services, prices and policies. You decide whether it sends on its own or waits for your approval, and you can take over any conversation at any time. It also summarises threads and helps classify leads.' },
-  { q: 'Are WhatsApp messaging charges included?', a: 'No. If you use the official WhatsApp Cloud API, Meta charges for some conversations separately from your subscription.' },
-  { q: 'Are AI usage charges included?', a: 'Each plan includes a monthly allowance of AI requests, shown on the plan. If you need more, a larger plan or a custom limit can be arranged.' },
   { q: 'Can multiple team members use the CRM?', a: 'Yes. Invite your team with owner, admin, manager or staff roles, assign leads, and limit who can see which WhatsApp numbers.' },
-  { q: 'Is yearly billing available?', a: 'Where a plan shows a yearly price, yes. Otherwise ask us about it when you enquire.' },
   { q: 'Can I request a personalised demonstration?', a: 'Yes. Book a demo below and we will walk you through the CRM with your own use case.' },
   { q: 'Can my business request custom integrations?', a: 'Yes - tell us what you need in the contact form. A public API and webhooks are planned but not available yet.' },
+];
+
+/** Questions about prices, billing and charges (/pricing). */
+export const PRICING_FAQS: { q: string; a: string }[] = [
+  { q: 'How is pricing decided?', a: 'There are three plans - Basic, Mid and Max - each with its own features and limits on team members, WhatsApp numbers and AI requests. Where a plan shows a price, that is its current price; where it says Contact us, tell us about your business and we will send it. The plan builder shows which plan covers what you need.' },
+  { q: 'Do prices include GST?', a: 'No. Prices exclude GST and are confirmed during setup. A plan with a one-time implementation fee shows it beside the price.' },
+  { q: 'Can I choose the features I need?', a: 'Yes. Pick them in the plan builder and it shows the smallest plan that includes all of them - and why the smaller plans fall short. A few features need others (AI follow-ups need WhatsApp, quotes need bookings and billing), and the builder adds those for you. If you need more than Max, we can set up a custom plan.' },
+  { q: 'Can I upgrade my subscription later?', a: 'Yes. Plans and capacity can be changed as your team grows. Your leads, conversations, invoices and team stay exactly as they are when you move between plans.' },
+  { q: 'Are WhatsApp messaging charges included?', a: 'No. If you use the official WhatsApp Cloud API, Meta charges for some conversations separately from your subscription.' },
+  { q: 'Are AI usage charges included?', a: 'Each plan includes a monthly allowance of AI requests, shown on the plan. If you need more, a larger plan or a custom limit can be arranged.' },
+  { q: 'Is yearly billing available?', a: 'Where a plan shows a yearly price, yes. Otherwise ask us about it when you enquire.' },
 ];
 
 export const BUSINESS_TYPES = [
