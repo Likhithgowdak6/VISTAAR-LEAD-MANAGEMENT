@@ -26,6 +26,7 @@ describe('a reply superseding a silence follow-up', () => {
     const sessionService = { sendTextMessage: vi.fn() };
     const service = createOutboundDeliveryService({ messageRepository, sessionService,
       contactRepository: { findContactPrivatePiiForInternalUse: vi.fn().mockResolvedValue({ phone: '919999999999' }) },
+      hasStaffReplySince: vi.fn().mockResolvedValue(false),
       findConversationById: find, publishEvent: vi.fn().mockResolvedValue(null), now: () => now,
     } as never);
     expect(await service.deliverNext({ organizationId: 'org', whatsappAccountId: 'account' }))

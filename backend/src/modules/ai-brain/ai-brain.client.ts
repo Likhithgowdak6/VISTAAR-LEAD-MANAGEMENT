@@ -217,6 +217,43 @@ export const sendLeadMessage = (
     category_options: params.categoryOptions ?? [],
   });
 
+export interface AiBrainGreetingResult {
+  message: string;
+}
+
+/**
+ * A short welcome for somebody who has said hello, or something too vague to act on.
+ *
+ * NOT the sales conversation. It has no graph thread, extracts no facts and qualifies nobody: it
+ * says hello in this workspace's own name and asks how it can help. `returning` is for a contact
+ * we have already spoken to, who must not be introduced to the business a second time.
+ */
+export const getGreeting = (
+  conversationId: string,
+  params: {
+    text: string;
+    transcript: readonly AiBrainIntentTurn[];
+    returning: boolean;
+    leadName?: string;
+    businessName?: string;
+    knowledgeText?: string;
+    rulesText?: string;
+    styleExamples?: string;
+    today?: string;
+  },
+): Promise<AiBrainGreetingResult> =>
+  request(`/v1/conversations/${conversationId}/greeting`, {
+    text: params.text,
+    transcript: params.transcript,
+    returning: params.returning,
+    lead_name: params.leadName ?? '',
+    business_name: params.businessName ?? '',
+    knowledge_text: params.knowledgeText ?? '',
+    rules_text: params.rulesText ?? '',
+    style_examples: params.styleExamples ?? '',
+    today: params.today ?? '',
+  });
+
 /**
  * One turn of context for the intent gate. Bounded by the caller, and again by the service.
  *

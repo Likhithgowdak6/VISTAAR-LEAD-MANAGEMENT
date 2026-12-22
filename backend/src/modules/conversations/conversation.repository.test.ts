@@ -173,7 +173,8 @@ describe('markConversationCold', () => {
     });
 
     expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'conv-1', organizationId },
+      // Never over a pause somebody else made: silence is the one that undoes itself.
+      { _id: 'conv-1', organizationId, aiAutomationEnabled: true },
       {
         $set: {
           aiAutomationEnabled: false,

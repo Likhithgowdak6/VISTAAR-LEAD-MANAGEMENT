@@ -9,7 +9,7 @@ All queries respect tenancy, soft-deletion, and type safety:
 - `ObjectId != str` handling: every id parameter is converted via `_to_object_id`.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from typing import Any
 
@@ -1026,10 +1026,125 @@ async def find_most_recently_escalated_conversation(
             "ownerLastTypedAt": None,
             "optedOutAt": None,
             "channel": {"$ne": "instagram"},
-            "isDeleted": {"$ne": True},
+            "deletedAt": None,
         },
         sort=[("updatedAt", -1)],
     )
+
+
+# Somebody worth chasing. Saying hello is not enough: a contact who was welcomed and never said what
+# they wanted has made no enquiry, and messaging them the next day would be cold outreach.
+GENUINE_ENQUIRY: list[dict[str, Any]] = [
+    {"aiIntent": "sales_lead"},
+    {"aiIntent": {"$ne": "non_lead"}, "leadQualificationStatus": "confirmed"},
+    {"aiIntent": {"$ne": "non_lead"}, "stage": {"$in": ["qualified", "proposal"]}},
+]
+
+
+
+def is_genuine_enquiry(conversation: dict[str, Any]) -> bool:
+    """GENUINE_ENQUIRY for a conversation already in hand. tests/test_follow_ups.py holds the two together."""
+    intent = conversation.get("aiIntent")
+    if intent == "sales_lead":
+        return True
+    return intent != "non_lead" and (
+        conversation.get("leadQualificationStatus") == "confirmed"
+        or conversation.get("stage") in ("qualified", "proposal")
+    )
+
+
+FOLLOW_UP_LEASE = timedelta(minutes=10)
+
+
+def follow_up_attempts(conversation: dict[str, Any], key: str) -> int:
+    """How often this exact follow-up has been tried."""
+    state = conversation.get("followUp") or {}
+    return int(state.get("attempts") or 0) if state.get("key") == key else 0
+
+
+async def claim_follow_up(
+    *, conversation: dict[str, Any], key: str, step: int, due_at: datetime, now: datetime,
+) -> dict[str, Any] | None:
+    """
+    Takes one follow-up for this worker, or returns None.
+
+    ONE CONDITIONAL WRITE THAT IS ALSO THE LAST ELIGIBILITY CHECK. Everything that could have changed
+    since the sweep read this conversation is in the filter: the customer replying, an opt-out, a
+    person taking over, the lead being closed. The state in `followUp` settles the rest: the same
+    follow-up cannot be taken while another worker holds it, before a retry is due, or once it has
+    been sent, skipped or given up on. A lease that runs out belongs to a worker that died.
+    """
+    attempts = follow_up_attempts(conversation, key)
+    return await db.get_database()[CONVERSATIONS].find_one_and_update(
+        {
+            "_id": conversation["_id"],
+            "organizationId": conversation.get("organizationId"),
+            "lastInboundAt": conversation.get("lastInboundAt"),
+            "lastOutboundAt": conversation.get("lastOutboundAt"),
+            "nurtureResumedAt": conversation.get("nurtureResumedAt"),
+            "aiAutomationEnabled": True,
+            "aiMode": {"$ne": "off"},
+            "nurtureEnabled": {"$ne": False},
+            "optedOutAt": None,
+            "salesRejectedAt": None,
+            "promisedFollowUpAt": None,
+            "deletedAt": None,
+            "stage": {"$in": ACTIVE_PIPELINE_STAGES},
+            "$or": [
+                {"followUp": None},
+                {"followUp.key": {"$ne": key}},
+                {"followUp.status": "blocked"},
+                {"followUp.status": "retry", "followUp.nextAttemptAt": {"$lte": now}},
+                {"followUp.status": "claimed", "followUp.leaseUntil": {"$lte": now}},
+            ],
+        },
+        {"$set": {"followUp": {
+            "key": key, "step": step, "status": "claimed", "reason": None, "attempts": attempts + 1,
+            "dueAt": due_at, "leaseUntil": now + FOLLOW_UP_LEASE, "nextAttemptAt": None, "updatedAt": now,
+        }}},
+        return_document=ReturnDocument.AFTER,
+    )
+
+
+async def finish_follow_up(
+    *, conversation_id: Any, organization_id: Any, key: str, status: str, reason: str | None = None,
+    next_attempt_at: datetime | None = None, now: datetime,
+) -> bool:
+    """Records how a claimed follow-up ended. A no-op once a newer one has taken its place."""
+    result = await db.get_database()[CONVERSATIONS].update_one(
+        {"_id": conversation_id, "organizationId": organization_id, "followUp.key": key},
+        {"$set": {"followUp.status": status, "followUp.reason": reason, "followUp.leaseUntil": None,
+                  "followUp.nextAttemptAt": next_attempt_at, "followUp.updatedAt": now}},
+    )
+    return result.modified_count == 1
+
+
+async def block_follow_up(
+    *, conversation: dict[str, Any], key: str, step: int, due_at: datetime, reason: str, now: datetime,
+) -> bool:
+    """
+    Says why a due follow-up is not going out, without giving it up: it is tried again next sweep.
+
+    True only the first time a reason is recorded, so the timeline gets one line and not one per
+    sweep. Never overwrites a follow-up another worker is in the middle of sending.
+    """
+    result = await db.get_database()[CONVERSATIONS].update_one(
+        {
+            "_id": conversation["_id"],
+            "organizationId": conversation.get("organizationId"),
+            "$or": [
+                {"followUp": None},
+                {"followUp.key": {"$ne": key}},
+                {"followUp.status": {"$in": ["blocked", "retry"]}, "followUp.reason": {"$ne": reason}},
+            ],
+        },
+        {"$set": {"followUp": {
+            "key": key, "step": step, "status": "blocked", "reason": reason,
+            "attempts": follow_up_attempts(conversation, key), "dueAt": due_at, "leaseUntil": None,
+            "nextAttemptAt": None, "updatedAt": now,
+        }}},
+    )
+    return result.modified_count == 1
 
 
 async def find_nurturable_conversations(
@@ -1038,21 +1153,31 @@ async def find_nurturable_conversations(
     after_id: Any = None,
     limit: int = 200,
     now: datetime | None = None,
+    contacted_since: datetime | None = None,
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
-    """Conversations eligible for silence nurture sweep."""
+    """
+    Conversations eligible for silence nurture sweep.
+
+    `contacted_since` leaves out threads we last wrote in so long ago that no step could still be
+    due, which keeps a large, old inbox from being read in full every few minutes.
+    """
     database = db_override if db_override is not None else db.get_database()
     now_dt = now or datetime.now(timezone.utc)
     query: dict[str, Any] = {
-        "isDeleted": {"$ne": True},
+        "deletedAt": None,
         "stage": {"$in": ACTIVE_PIPELINE_STAGES},
         "aiAutomationEnabled": True,
+        "aiMode": {"$ne": "off"},
         "nurtureEnabled": {"$ne": False},
-        "lastOutboundAt": {"$ne": None},
-        "aiIntent": {"$ne": "non_lead"},
+        "lastOutboundAt": {"$gt": contacted_since} if contacted_since else {"$ne": None},
         "optedOutAt": None,
         "salesRejectedAt": None,
-        "$or": [{"eventDate": None}, {"eventDate": {"$gte": now_dt}}],
+        "channel": {"$ne": "instagram"},
+        "$and": [
+            {"$or": GENUINE_ENQUIRY},
+            {"$or": [{"eventDate": None}, {"eventDate": {"$gte": now_dt}}]},
+        ],
     }
     if organization_id:
         query["organizationId"] = _to_object_id(organization_id) or organization_id
@@ -1122,7 +1247,7 @@ async def set_nurture_enabled(
 
 def build_conversation_query_filter(params: dict[str, Any]) -> dict[str, Any]:
     """Builds MongoDB query filter for conversation matching."""
-    filter_doc: dict[str, Any] = {"isDeleted": {"$ne": True}}
+    filter_doc: dict[str, Any] = {"deletedAt": None}
 
     org_id = params.get("organizationId") or params.get("organization_id")
     if org_id:
@@ -1239,7 +1364,7 @@ async def find_conversations_due_for_auto_greet(
     database = db_override or db.get_database()
     due_dt = due_before or datetime.now(timezone.utc)
     query: dict[str, Any] = {
-        "isDeleted": {"$ne": True},
+        "deletedAt": None,
         "autoGreetDueAt": {"$ne": None, "$lte": due_dt},
         "autoGreetSentAt": None,
         "optedOutAt": None,
@@ -1396,14 +1521,15 @@ async def set_ai_intent(
     session: Any = None,
     db_override: Any = None,
 ) -> dict[str, Any] | None:
-    """Updates aiIntent on conversation."""
+    """Updates aiIntent on conversation. "unclear" about one message never undoes an open enquiry."""
     database = db_override or db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = datetime.now(timezone.utc)
 
     return await database[CONVERSATIONS].find_one_and_update(
-        {"_id": cid, "organizationId": oid},
+        {"_id": cid, "organizationId": oid,
+         **({"aiIntent": {"$ne": "sales_lead"}} if intent == "unclear" else {})},
         {"$set": {"aiIntent": intent, "updatedAt": now_dt}},
         return_document=True,
         session=session,
@@ -1453,11 +1579,14 @@ async def mark_conversation_cold(
     """Marks a conversation cold by pausing AI automation with the given reason.
 
     A direct port of markConversationCold in conversation.repository.ts.
+
+    Already off means a person stepped in since the sweep read this lead. Their pause must not be
+    relabelled as silence, which is the one kind that undoes itself when the lead writes again.
     """
     database = db_override if db_override is not None else db.get_database()
     return await database[CONVERSATIONS].find_one_and_update(
         {"_id": _to_object_id(conversation_id), "organizationId": _to_object_id(organization_id),
-         **(expected_cycle or {})},
+         "aiAutomationEnabled": True, **(expected_cycle or {})},
         {"$set": {"aiAutomationEnabled": False, "aiAutomationPausedReason": paused_reason,
                   "updatedAt": datetime.now(timezone.utc)}},
         return_document=ReturnDocument.AFTER, session=session,

@@ -204,7 +204,7 @@ class SalesRejectionService:
             if hasattr(self._logger, "error"):
                 self._logger.error(
                     "REJECTION_CHECK: classifier failed; the lead is left active.",
-                    extra={"code": code, "name": name, "conversationId": str(conversation_id)},
+                    extra={"code": code, "errorName": name, "conversationId": str(conversation_id)},
                 )
             return {"rejected": False, "reason": "classifier_failed"}
 
@@ -310,7 +310,7 @@ class SalesRejectionService:
                     "REJECTION_CHECK: failed safely; the lead is left active and ingestion continues.",
                     extra={
                         "code": code,
-                        "name": name,
+                        "errorName": name,
                         "conversationId": str(conversation_id) if conversation_id else None,
                     },
                 )

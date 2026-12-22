@@ -24,7 +24,7 @@ import {
   getSalesRejectionService,
   type SalesRejectionService,
 } from '../../followups/sales-rejection.service.js';
-import { SALES_REJECTION_PAUSED_REASON } from '../../../constants/sales-rejection.js';
+import { AI_TURN_REASONS } from '../../ai-brain/ai-turn-outcome.js';
 import {
   createCallSchedulingService,
   type CallSchedulingService,
@@ -37,18 +37,28 @@ import { sendNewLeadAlert as defaultSendNewLeadAlert } from '../../ai-brain/new-
 import { sendOptOutAlert as defaultSendOptOutAlert } from '../../ai-brain/owner-approval-card.service.js';
 import {
   attachContactPhoneIfMissing as defaultAttachContactPhoneIfMissing,
+  findContactPrivatePiiForInternalUse,
   findOrCreateContactByProviderKey as defaultFindOrCreateContactByProviderKey,
 } from '../../contacts/contact.repository.js';
 import { type ContactDocument } from '../../contacts/contact.model.js';
 import {
+  claimAiTurn as defaultClaimAiTurn,
+  findDueAiTurns as defaultFindDueAiTurns,
+  finishAiTurn as defaultFinishAiTurn,
+  isLatestInboundMessage as defaultIsLatestInboundMessage,
   markOptedOut as defaultMarkOptedOut,
-  type mergeConversationAiContext as defaultMergeConversationAiContext,
+  mergeConversationAiContext as defaultMergeConversationAiContext,
+  openAiTurn as defaultOpenAiTurn,
+  reviveQuietConversation as defaultReviveQuietConversation,
   updateAutomationState as defaultUpdateAutomationState,
   updateConversationPreview as defaultUpdateConversationPreview,
   upsertConversationForContact as defaultUpsertConversationForContact,
 } from '../../conversations/conversation.repository.js';
 import { recomputeLeadScore as defaultRecomputeLeadScore } from '../../conversations/lead-score.service.js';
-import { type ConversationDocument } from '../../conversations/conversation.model.js';
+import {
+  AI_TURN_STATUSES,
+  type ConversationDocument,
+} from '../../conversations/conversation.model.js';
 import {
   buildLeadFormFacts,
   looksLikeForm as defaultLooksLikeForm,
@@ -57,7 +67,11 @@ import {
 } from '../../lead-sources/lead-field-rules.js';
 import { describeMediaMessage } from '../../messages/message-media-labels.js';
 import { type MessageDocument, type MessageMedia } from '../../messages/message.model.js';
-import { createInboundMessage as defaultCreateInboundMessage } from '../../messages/message.repository.js';
+import {
+  createInboundMessage as defaultCreateInboundMessage,
+  findMessageByProviderId as defaultFindMessageByProviderId,
+  findMessagesByConversationCursor as defaultFindRecentMessages,
+} from '../../messages/message.repository.js';
 import {
   computeContactProviderKey as defaultComputeContactProviderKey,
   computeContactProviderKeyFromPhone as defaultComputeContactProviderKeyFromPhone,
@@ -71,7 +85,15 @@ import {
   OPT_OUT_PAUSED_REASON,
 } from '../automation/opt-out.js';
 import { type NormalizedInboundMessage } from '../providers/whatsapp-provider.interface.js';
+import { resolveProviderTimestamp } from '../providers/provider-timestamp.js';
 import { WhatsAppProviderError } from '../whatsapp.errors.js';
+import {
+  AI_TURN_GRACE_MS,
+  createInboundTurnRecoveryRunner,
+  createInboundTurnService,
+  type CreateInboundTurnServiceOptions,
+  type InboundTurnRepository,
+} from './inbound-turn.service.js';
 
 const MESSAGE_BODY_MAX_LENGTH = 5000;
 const CONVERSATION_PREVIEW_MAX_LENGTH = 500;
@@ -79,6 +101,13 @@ const DISPLAY_NAME_MAX_LENGTH = 160;
 const DEFAULT_DISPLAY_NAME = 'WhatsApp Lead';
 
 const INBOUND_EVENT_TYPE = 'message.received';
+
+/**
+ * How old a duplicate has to be before "already saved" is checked against "actually dealt with".
+ * Two deliveries racing each other land well inside this and the second is simply dropped. Shorter
+ * than the webhook inbox's first retry (two seconds), which is the one that has to be recognised.
+ */
+const INTERRUPTED_DELIVERY_MS = 1_000;
 
 const truncate = (value: string, maxLength: number): string =>
   value.length > maxLength ? value.slice(0, maxLength) : value;
@@ -97,24 +126,6 @@ const resolveProfileName = (pushName: unknown): string | null => {
   const normalizedPushName = typeof pushName === 'string' ? pushName.trim() : '';
 
   return normalizedPushName === '' ? null : truncate(normalizedPushName, DISPLAY_NAME_MAX_LENGTH);
-};
-
-/**
- * Baileys timestamps arrive as seconds (number or Long). Convert to a Date, or
- * null when unusable.
- */
-const resolveProviderTimestamp = (timestamp: unknown): Date | null => {
-  if (timestamp === null || timestamp === undefined) {
-    return null;
-  }
-
-  const seconds = Number(timestamp);
-
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return null;
-  }
-
-  return new Date(seconds * 1000);
 };
 
 const isDuplicateKeyError = (error: unknown): boolean =>
@@ -139,7 +150,7 @@ export interface ContactRepositoryLike {
   }) => Promise<unknown>;
 }
 
-export interface ConversationRepositoryLike {
+export interface ConversationRepositoryLike extends InboundTurnRepository {
   upsertConversationForContact: typeof defaultUpsertConversationForContact;
   updateConversationPreview: typeof defaultUpdateConversationPreview;
   /** Optional so an existing test double without it still works; the pasted-form branch simply
@@ -151,6 +162,10 @@ export interface ConversationRepositoryLike {
   /** Optional for the same reason again. Absent means a non-lead message still gets no AI reply,
    *  the pause just cannot be recorded on the conversation. */
   updateAutomationState?: typeof defaultUpdateAutomationState;
+  /** Optional too. Absent, a turn lives only in the debounce window, as it always used to. */
+  openAiTurn?: typeof defaultOpenAiTurn;
+  /** Switches the AI back on for a lead the system had marked as gone quiet. */
+  reviveQuietConversation?: typeof defaultReviveQuietConversation;
 }
 
 export interface MessageRepositoryLike {
@@ -166,6 +181,10 @@ export interface MessageRepositoryLike {
     receivedAt?: Date;
     providerTimestamp?: Date | null;
   }) => Promise<MessageDocument>;
+  /** Optional. Lets a redelivered webhook finish what an interrupted first delivery started. */
+  findMessageByProviderId?: typeof defaultFindMessageByProviderId;
+  /** Optional. The thread, newest first; without it a turn is only what its window collected. */
+  findRecentMessages?: CreateInboundTurnServiceOptions['findRecentMessages'];
 }
 
 export interface CreateInboundMessageIngestionServiceOptions {
@@ -189,19 +208,7 @@ export interface CreateInboundMessageIngestionServiceOptions {
    * automation turned on and never throws (a stalled or unreachable AI service must never stop
    * a message from being received and shown to the team).
    */
-  handleAutomation?: (options: {
-    organizationId: ObjectIdLike;
-    conversation: HydratedDocument<ConversationDocument>;
-    inboundMessageId: ObjectIdLike;
-    inboundText: string;
-    /** How many inbound messages this one logical turn was assembled from. */
-    inboundMessageCount?: number;
-    /** Called by the gate when, and only when, the turn is judged a genuine service enquiry. */
-    onServiceEnquiry?: () => Promise<void>;
-    messageType?: MessageType;
-    isVoiceNote?: boolean;
-    traceId?: string;
-  }) => Promise<void>;
+  handleAutomation?: CreateInboundTurnServiceOptions['handleAutomation'];
   /**
    * Groups a customer's rapid messages into one turn before the AI judges them. Injected so
    * tests can close the window synchronously instead of waiting out the real debounce.
@@ -310,12 +317,23 @@ export const createInboundMessageIngestionService = ({
   conversationRepository = {
     upsertConversationForContact: defaultUpsertConversationForContact,
     updateConversationPreview: defaultUpdateConversationPreview,
+    // Was missing here, so a pasted lead form was recognised, read, and then thrown away: the AI
+    // went on to ask for the date and the event type the customer had just typed out.
+    mergeConversationAiContext: defaultMergeConversationAiContext,
     markOptedOut: defaultMarkOptedOut,
     updateAutomationState: defaultUpdateAutomationState,
+    openAiTurn: defaultOpenAiTurn,
+    claimAiTurn: defaultClaimAiTurn,
+    finishAiTurn: defaultFinishAiTurn,
+    findDueAiTurns: defaultFindDueAiTurns,
+    isLatestInboundMessage: defaultIsLatestInboundMessage,
+    reviveQuietConversation: defaultReviveQuietConversation,
   },
   messageRepository = {
     createInboundMessage:
       defaultCreateInboundMessage as MessageRepositoryLike['createInboundMessage'],
+    findMessageByProviderId: defaultFindMessageByProviderId,
+    findRecentMessages: defaultFindRecentMessages,
   },
   computeContactProviderKey = defaultComputeContactProviderKey as (jid: unknown) => string | null,
   computeContactProviderKeyFromPhone = defaultComputeContactProviderKeyFromPhone as (
@@ -341,6 +359,20 @@ export const createInboundMessageIngestionService = ({
   logger = defaultLogger,
   now = () => new Date(),
 }: CreateInboundMessageIngestionServiceOptions = {}) => {
+  const { runInboundTurn, recoverDueTurns } = createInboundTurnService({
+    conversationRepository,
+    findRecentMessages: messageRepository.findRecentMessages,
+    handleAutomation,
+    extractLeadCommitment,
+    detectSalesRejection,
+    sendNewLeadAlert,
+    findPhone: async ({ organizationId, contactId }) =>
+      (await findContactPrivatePiiForInternalUse({ organizationId, contactId }))?.phone ?? null,
+    publishEvent,
+    logger,
+    now,
+  });
+
   const ingestInboundMessage = async ({
     organizationId,
     whatsappAccountId,
@@ -510,6 +542,34 @@ export const createInboundMessageIngestionService = ({
 
     let message: MessageDocument;
 
+    /**
+     * The first delivery saved the message and then died before the conversation heard about it.
+     *
+     * WhatsApp sends the message again, and answering "already saved" there is how a customer's
+     * message ends up in the thread with nobody ever told and no reply ever written. Told apart
+     * from an ordinary duplicate by the conversation itself, whose last-inbound time is written
+     * as soon as the message's turn is open.
+     */
+    const findInterruptedDelivery = async (): Promise<MessageDocument | null> => {
+      const saved = inboundMessage.messageId
+        ? await messageRepository.findMessageByProviderId?.({
+            organizationId,
+            whatsappAccountId,
+            providerMessageId: inboundMessage.messageId,
+          })
+        : null;
+
+      if (!saved?.createdAt || !saved.sentAt) {
+        return null;
+      }
+
+      const interrupted =
+        receivedAt.getTime() - saved.createdAt.getTime() > INTERRUPTED_DELIVERY_MS &&
+        (conversation.lastInboundAt?.getTime() ?? 0) < saved.sentAt.getTime();
+
+      return interrupted ? saved : null;
+    };
+
     try {
       message = await messageRepository.createInboundMessage({
         organizationId,
@@ -524,7 +584,11 @@ export const createInboundMessageIngestionService = ({
         providerTimestamp,
       });
     } catch (error: unknown) {
-      if (isDuplicateKeyError(error)) {
+      const interrupted = isDuplicateKeyError(error) ? await findInterruptedDelivery() : null;
+
+      if (interrupted) {
+        message = interrupted;
+      } else if (isDuplicateKeyError(error)) {
         trace.stop(
           PIPELINE_STAGE.INGEST_MESSAGE,
           'WhatsApp delivered this same message id again - already saved, so nothing more happens',
@@ -538,13 +602,13 @@ export const createInboundMessageIngestionService = ({
           conversationId: conversation._id.toString(),
           leadId: conversation.leadId,
         };
+      } else {
+        trace.fail(PIPELINE_STAGE.INGEST_MESSAGE, error, () => ({
+          conversation: conversation._id.toString(),
+        }));
+
+        throw error;
       }
-
-      trace.fail(PIPELINE_STAGE.INGEST_MESSAGE, error, () => ({
-        conversation: conversation._id.toString(),
-      }));
-
-      throw error;
     }
 
     trace.pass(PIPELINE_STAGE.INGEST_MESSAGE, () => ({
@@ -553,6 +617,67 @@ export const createInboundMessageIngestionService = ({
       type: messageType,
       body: tracePreview(body),
     }));
+
+    // The lead asking to stop is enforced here, at the front door, and again in the nurture
+    // sweep's query and at the outbound send gate - three places because they fail differently:
+    // this one cannot help a message already queued, the sweep's cannot help a reply the AI is
+    // about to draft, and the send gate cannot stop the AI from answering "stop" with a sales
+    // question. Note the ordering: the message itself is already persisted above, because their
+    // "stop" is the evidence that they asked. Only the reply to it is suppressed.
+    //
+    // BEFORE THE TURN IS OPENED, because an open turn is one the recovery sweep will answer. If
+    // this process dies in between, the sweep has to find the opt-out already on the conversation.
+    //
+    // `optedOutAt` already set means they asked at some earlier point and nothing has changed.
+    const justOptedOut = !conversation.optedOutAt && isOptOutRequest(body);
+    // Suppressing a reply is free; sending one is not. So this holds even if the write below fails.
+    const optedOut = Boolean(conversation.optedOutAt) || justOptedOut;
+
+    if (justOptedOut) {
+      try {
+        await conversationRepository.markOptedOut?.({
+          conversationId: conversation._id,
+          organizationId,
+          pausedReason: OPT_OUT_PAUSED_REASON,
+          now: receivedAt,
+        });
+      } catch (error: unknown) {
+        const err = error as { code?: unknown; name?: unknown };
+        logger?.error?.(
+          { code: err?.code, name: err?.name, conversationId: conversation._id.toString() },
+          'Opt-out could not be recorded; the message is saved and automation is suppressed for it anyway.',
+        );
+      }
+    }
+
+    // Written down before anything can go wrong with it, and before the media download, which can
+    // take many seconds. The window below is only in memory; this is what lets the message still be
+    // answered if the process holding that window goes away. Ahead of the preview too: a delivery
+    // that fails here leaves the conversation looking untouched, which is how the next one knows
+    // there is something to finish.
+    await conversationRepository.openAiTurn?.({
+      conversationId: conversation._id,
+      organizationId,
+      messageId: message._id,
+      dueAt: new Date(
+        receivedAt.getTime() + (config.WHATSAPP_INBOUND_DEBOUNCE_MS ?? 0) + AI_TURN_GRACE_MS,
+      ),
+      now: receivedAt,
+    });
+
+    // A caption wins over the label - it says more about the message than "📷 Photo" does. Only
+    // a media message with nothing written on it falls back to the label, which is the whole
+    // point: a photo used to leave a blank row in the conversation list.
+    const preview = body.trim() !== '' ? body : (mediaLabel ?? body);
+
+    await conversationRepository.updateConversationPreview({
+      conversationId: conversation._id,
+      organizationId,
+      lastMessageAt: message.sentAt ?? receivedAt,
+      lastMessagePreview: truncate(preview, CONVERSATION_PREVIEW_MAX_LENGTH),
+      unreadCountIncrement: 1,
+      lastInboundAt: message.sentAt ?? receivedAt,
+    });
 
     // Awaited rather than left running: the realtime event below is what makes the thread
     // repaint, and a photo that arrives in the UI a second later as a label and then silently
@@ -577,20 +702,6 @@ export const createInboundMessageIngestionService = ({
         outcome: outcome.stored ? `stored ${outcome.sizeBytes} bytes` : outcome.reason,
       }));
     }
-
-    // A caption wins over the label - it says more about the message than "📷 Photo" does. Only
-    // a media message with nothing written on it falls back to the label, which is the whole
-    // point: a photo used to leave a blank row in the conversation list.
-    const preview = body.trim() !== '' ? body : (mediaLabel ?? body);
-
-    await conversationRepository.updateConversationPreview({
-      conversationId: conversation._id,
-      organizationId,
-      lastMessageAt: message.sentAt ?? receivedAt,
-      lastMessagePreview: truncate(preview, CONVERSATION_PREVIEW_MAX_LENGTH),
-      unreadCountIncrement: 1,
-      lastInboundAt: message.sentAt ?? receivedAt,
-    });
 
     // ANY reply stops the one-hour call-scheduling chase. "Okay", "I'm busy", a thumbs-up -
     // all of them answer the only question that chase was asking, which is whether this person
@@ -648,44 +759,6 @@ export const createInboundMessageIngestionService = ({
       }
     }
 
-    /**
-     * Tells the owner a real lead just arrived - handed to the AI gate rather than called here.
-     *
-     * IT USED TO FIRE ON THE FIRST INBOUND MESSAGE, FULL STOP, and that was wrong twice over.
-     * The owner was pinged `🔔 New lead: … "Hi"` for a message the AI itself then ignored as a
-     * non-lead. Worse, the alert is a once-ever claim (`newLeadAlertSentAt`), so that one ping
-     * was SPENT on the greeting - when the same person wrote "I need a photographer for
-     * December" a minute later, the claim was gone and the owner heard nothing at all. Noise
-     * first, silence when it mattered.
-     *
-     * So the trigger moves from "first message" to "first message that is actually an enquiry",
-     * which is a fact only the gate knows. Passed as a closure instead of imported over there
-     * because `phone` and `body` live in this scope: the conversation document has no phone
-     * field, and re-reading it in ai-brain.service would mean a second trip through the
-     * encryption keyring for something this already has in hand.
-     *
-     * Failure-isolated twice: `sendNewLeadAlert` never throws, and this catches anyway. Nothing
-     * a courtesy ping can do is worth losing a lead's message over.
-     */
-    const alertOwnerOfNewLead = async () => {
-      try {
-        await sendNewLeadAlert?.({
-          organizationId,
-          whatsappAccountId,
-          conversationId: conversation._id,
-          leadDisplayName: conversation.displayName,
-          phone,
-          firstMessage: body,
-        });
-      } catch (error: unknown) {
-        const err = error as { code?: unknown; name?: unknown };
-        logger?.error?.(
-          { code: err?.code, name: err?.name, conversationId: conversation._id.toString() },
-          'New-lead owner alert threw unexpectedly; inbound ingestion continued.',
-        );
-      }
-    };
-
     // Everything that feeds the lead score has now happened: the form they pasted has been read
     // into the facts blob above, this message is on record, and we know whether it answers
     // something we sent. Rescoring here - after the new-lead alert, before the AI is given the
@@ -709,29 +782,8 @@ export const createInboundMessageIngestionService = ({
       );
     }
 
-    // The lead asking to stop is enforced here, at the front door, and again in the nurture
-    // sweep's query and at the outbound send gate - three places because they fail differently:
-    // this one cannot help a message already queued, the sweep's cannot help a reply the AI is
-    // about to draft, and the send gate cannot stop the AI from answering "stop" with a sales
-    // question. Note the ordering: the message itself is already persisted above, because their
-    // "stop" is the evidence that they asked. Only the reply to it is suppressed.
-    //
-    // `optedOutAt` already set means they asked at some earlier point and nothing has changed.
-    let optedOut = Boolean(conversation.optedOutAt);
-
-    if (!optedOut && isOptOutRequest(body)) {
-      // Set before the write, not after: if the update or the owner alert throws, the AI still
-      // must not answer this message. Suppressing a reply is free; sending one is not.
-      optedOut = true;
-
+    if (justOptedOut) {
       try {
-        await conversationRepository.markOptedOut?.({
-          conversationId: conversation._id,
-          organizationId,
-          pausedReason: OPT_OUT_PAUSED_REASON,
-          now: receivedAt,
-        });
-
         // Same failure-isolated, never-throws contract as the new-lead alert above, and guarded
         // again here for the same reason: a courtesy ping is never worth a lead's message.
         await sendOptOutAlert?.({
@@ -745,7 +797,7 @@ export const createInboundMessageIngestionService = ({
         const err = error as { code?: unknown; name?: unknown };
         logger?.error?.(
           { code: err?.code, name: err?.name, conversationId: conversation._id.toString() },
-          'Opt-out handling failed; the message is saved and automation is suppressed for it anyway.',
+          'The owner could not be told about an opt-out; it is recorded and automation is suppressed.',
         );
       }
     }
@@ -771,7 +823,26 @@ export const createInboundMessageIngestionService = ({
         'this lead has opted out, so the message is saved but the AI will not reply to it',
         () => ({ conversation: conversation._id.toString() }),
       );
+      await conversationRepository.finishAiTurn?.({
+        conversationId: conversation._id,
+        organizationId,
+        messageId: message._id,
+        status: AI_TURN_STATUSES.SKIPPED,
+        reason: AI_TURN_REASONS.OPTED_OUT,
+        now: receivedAt,
+      });
     } else {
+      // Someone the system had given up on has just written in. The pause said "it will answer if
+      // they write again"; this is what makes that true. Never undoes a pause a person made.
+      const revived = await conversationRepository.reviveQuietConversation?.({
+        conversationId: conversation._id,
+        organizationId,
+      });
+
+      if (revived) {
+        conversationForAutomation = revived as HydratedDocument<ConversationDocument>;
+      }
+
       // NOT handed straight to the AI: handed to the burst window first, which closes a few
       // seconds after this person stops typing and then passes everything they said as ONE
       // turn. See inbound-burst.ts. A single message is simply a burst of one, so the only
@@ -783,77 +854,23 @@ export const createInboundMessageIngestionService = ({
         conversationId: conversation._id,
         messageId: message._id,
         text: body,
-        flush: async (turn) => {
-          // TWO CONSUMERS OF THE SAME TURN, and the order matters only in that neither may
-          // block the other.
-          //
-          // Reminder extraction runs FIRST and UNGATED. handleAutomation returns at its first
-          // check when automation is paused, which is exactly what manual takeover sets - so
-          // extraction placed inside it would stop working in the one case it matters most:
-          // the owner is typing to this lead by hand and "call me tomorrow at 5" is precisely
-          // what a busy person forgets. It cannot message the lead; the only thing it writes
-          // is a task on the owner's own list.
-          await extractLeadCommitment?.({
-            organizationId,
-            whatsappAccountId,
-            conversationId: conversation._id,
-            text: turn.text,
-            messageId: turn.lastMessageId,
-            optedOut,
-          });
-
-          // THEN: has this lead decided not to go ahead at all?
-          //
-          // Ordered BEFORE handleAutomation deliberately. If the turn is "we booked another
-          // photographer", this turns automation off first, and the eligibility check the sales
-          // agent runs a line below then declines on its own - so the rejection is never
-          // answered with a sales question. Getting this order wrong would send a pitch in
-          // reply to a rejection, which is the single most embarrassing thing this system
-          // could do.
-          //
-          // `optedOut` is false on every path that reaches here - the opt-out branch above
-          // never opens the burst window at all, so an explicit "stop messaging me" is never
-          // put to a model for a second opinion. Passed anyway, so the guarantee survives this
-          // branch being restructured and does not depend on a reader noticing the `else`.
-          const rejection = await detectSalesRejection?.({
-            organizationId,
-            whatsappAccountId,
-            conversationId: conversation._id,
-            text: turn.text,
-            transcript: [],
-            optedOut,
-            alreadyRejected: Boolean(conversation.salesRejectedAt),
-          });
-
-          // THE DATABASE WRITE ALONE WOULD NOT STOP THE PITCH.
-          // `handleInboundMessageForAutomation` reads `aiAutomationEnabled` off the object it
-          // is handed, not from a fresh query - so without these two lines the row would say
-          // "paused" while the sales agent, holding a copy loaded seconds earlier, cheerfully
-          // asked the lead what their budget is. Mutating the in-flight copy is how the owner
-          // self-chat path already keeps the two in step (see ai-brain.service.ts), and the
-          // paused reason is set as well so the trace says why rather than just "off".
-          if (rejection?.rejected) {
-            conversationForAutomation.aiAutomationEnabled = false;
-            conversationForAutomation.aiAutomationPausedReason = SALES_REJECTION_PAUSED_REASON;
-          }
-
-          await handleAutomation?.({
-            organizationId,
+        // Everything that happens to the turn from here on is in inbound-turn.service.ts, because
+        // the recovery sweep has to be able to do exactly the same.
+        flush: (turn) =>
+          runInboundTurn({
             conversation: conversationForAutomation,
-            // The turn's identity, not this message's: it is what the AI's reply is keyed on,
-            // so a burst can only ever produce one reply however many messages were in it.
-            inboundMessageId: turn.lastMessageId,
-            inboundText: turn.text,
-            inboundMessageCount: turn.messageCount,
-            // Fired by the gate, and only for a genuine enquiry. See alertOwnerOfNewLead.
-            onServiceEnquiry: alertOwnerOfNewLead,
+            organizationId,
+            whatsappAccountId,
+            messageId: turn.lastMessageId,
+            text: turn.text,
+            messageCount: turn.messageCount,
             messageType,
             isVoiceNote: inboundMedia?.isVoiceNote ?? false,
+            phone,
             // Hands the AI stages this message's correlation id. They cannot derive it
             // themselves: by then only the Mongo message id is in scope, not the WhatsApp one.
             traceId: trace.id,
-          });
-        },
+          }),
       });
     }
 
@@ -870,5 +887,12 @@ export const createInboundMessageIngestionService = ({
 
   return {
     ingestInboundMessage,
+    recoverDueTurns,
   };
 };
+
+/** Answers the turns a restart or an unavailable model left open. Started by server-lifecycle. */
+export const createInboundTurnRunner = () =>
+  createInboundTurnRecoveryRunner({
+    recoverDueTurns: createInboundMessageIngestionService().recoverDueTurns,
+  });

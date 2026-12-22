@@ -206,7 +206,14 @@ class Settings(BaseSettings):
     # Phase 10. AI Brain & Background Sweeps
     ai_brain_intent_timeout_ms: int = 8_000
     nurture_enabled: bool = False
-    nurture_sweep_interval_ms: int = 1_800_000
+    # Every five minutes. It used to be thirty, which is too coarse for a follow-up that has to go
+    # out before Meta's 24-hour reply window closes.
+    nurture_sweep_interval_ms: int = 300_000
+    # Hours after the customer's last message at which a silent lead is followed up, and the local
+    # hours a follow-up may go out in (start inclusive, end exclusive). See silence_schedule.py.
+    nurture_follow_up_hours: str = "24,72,168"
+    follow_up_window_start: int = 10
+    follow_up_window_end: int = 19
     daily_jobs_enabled: bool = False
     digest_hour: int = 9
     lead_auto_greet_sweep_interval_ms: int = 60_000

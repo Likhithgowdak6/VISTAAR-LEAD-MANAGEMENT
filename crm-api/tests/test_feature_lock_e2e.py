@@ -76,6 +76,8 @@ def world(env, monkeypatch):  # noqa: F811 - pytest fixture injection
             "saasLimits": {"users": 5, "whatsappAccounts": 1, "aiRequests": 50},
             "aiAutomationSettings": {"autoGreet": True},
         }})
+        await database.whatsappaccounts.insert_one({
+            "_id": ids["account"], "organizationId": org, "provider": "baileys", "status": "active"})
         await database.leadsources.insert_one({
             "_id": ids["source"], "organizationId": org, "name": "Wedding enquiry form", "kind": "meta_lead_ads",
             "autoGreetEnabled": True, "callSchedulingEnabled": False, "status": "active"})

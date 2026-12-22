@@ -42,6 +42,7 @@ async def enqueue_outbound_message(
     authored_by: str = "human",
     media: Optional[dict[str, Any]] = None,
     payment_context: Optional[dict[str, Any]] = None,
+    cloud_template: Optional[dict[str, Any]] = None,
     session: Any = None,
 ) -> dict[str, Any]:
     """
@@ -96,6 +97,10 @@ async def enqueue_outbound_message(
 
     if payment_context:
         msg_doc["paymentContext"] = payment_context
+
+    # `body` is then only the preview shown in the inbox; delivery sends the template itself.
+    if cloud_template:
+        msg_doc["cloudTemplate"] = cloud_template
 
     if media:
         msg_doc["type"] = media.get("type", "image")

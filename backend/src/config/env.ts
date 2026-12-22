@@ -441,7 +441,7 @@ export const envSchema = z.object({
   // restart, so it needs this sweep as a backstop anyway - more moving parts for two seconds.
   REMINDER_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5_000).max(900_000).default(5_000),
 
-  // Nurture sweep: the day-2/5/9/15 "still there?" cadence, cold-at-20. Off by default - tests
+  // Nurture sweep: following up a lead who has gone quiet. Off by default - tests
   // and the plain API server never run it, same gating style as WHATSAPP_OUTBOUND_DELIVERY_ENABLED.
   NURTURE_ENABLED: booleanString.default(false),
 
@@ -463,7 +463,13 @@ export const envSchema = z.object({
    */
   PROMISE_FOLLOW_UP_ENABLED: booleanString.default(false),
 
-  NURTURE_SWEEP_INTERVAL_MS: z.coerce.number().int().min(60_000).default(1_800_000),
+  NURTURE_SWEEP_INTERVAL_MS: z.coerce.number().int().min(60_000).default(300_000),
+
+  // Hours after the customer's last message that each follow-up goes out. crm-api reads the same
+  // three settings; see ai-brain/silence-schedule.ts for the rules on top of them.
+  NURTURE_FOLLOW_UP_HOURS: z.string().default('24,72,168'),
+  FOLLOW_UP_WINDOW_START: z.coerce.number().int().min(0).max(23).default(10),
+  FOLLOW_UP_WINDOW_END: z.coerce.number().int().min(1).max(24).default(19),
 
   // Prepended to a manually typed number that has no country code. A ten-digit Indian number is
   // what an owner actually types, and storing it un-prefixed hashes to a different blind index

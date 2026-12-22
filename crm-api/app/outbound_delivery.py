@@ -65,6 +65,16 @@ AUTHOR_HUMAN = "human"
 BASE_BACKOFF_MS = 30_000
 MAX_BACKOFF_MS = 15 * 60_000
 
+# An answer to something the customer asked. If WhatsApp was down when it was written, it is still
+# worth sending once the number is back, as long as they have said nothing since (which the
+# superseded check covers). A follow-up is only worth sending on time, so it keeps the short limit.
+DIRECT_REPLY_KEY_PREFIXES = ("ai-brain-asked:", "ai-brain-approved:", "ai-greeting:")
+DIRECT_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000
+
+
+def is_direct_reply(idempotency_key: Any) -> bool:
+    return str(idempotency_key or "").startswith(DIRECT_REPLY_KEY_PREFIXES)
+
 
 def default_compute_backoff_ms(attempts: int) -> int:
     return min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * (2 ** max(0, attempts - 1)))
@@ -469,7 +479,10 @@ class OutboundDeliveryService:
             sched_at = message.get("scheduledAt")
             if sched_at:
                 sched_ts = sched_at.timestamp() if isinstance(sched_at, datetime) else 0
-                if (now.timestamp() - sched_ts) * 1000 > self.stale_after_ms:
+                stale_after_ms = (
+                    DIRECT_REPLY_STALE_AFTER_MS if is_direct_reply(message.get("idempotencyKey")) else self.stale_after_ms
+                )
+                if (now.timestamp() - sched_ts) * 1000 > stale_after_ms:
                     await self.mark_failed_fn(
                         message_id=msg_id,
                         organization_id=org_id,
@@ -593,7 +606,8 @@ class OutboundDeliveryService:
 
             await self.echo_guard.remember(acct_id, provider_msg_id)
 
-            if authored_by == AUTHOR_AI:
+            # A welcome qualifies nobody: they have said hello, not what they want.
+            if authored_by == AUTHOR_AI and not str(message.get("idempotencyKey") or "").startswith("ai-greeting:"):
                 try:
                     await self.confirm_qualification_fn(conversation_id=conv_id, organization_id=org_id)
                 except Exception as exc:

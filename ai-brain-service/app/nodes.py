@@ -44,7 +44,18 @@ BLANK_VALUES = {"", "-", "--", "?", "n/a", "na", "none", "null"}
 # phone, a false negative costs margin or a promise the business has to honour.
 DISCOUNT_PRESSURE_MARKERS = (
     "discount",
-    "budget",
+    # Pushing, not answering. A bare "budget" or "within" is somebody telling us their budget or
+    # their timing - often because we asked - and two of those used to end the conversation.
+    "out of budget",
+    "out of my budget",
+    "over budget",
+    "over my budget",
+    "beyond my budget",
+    "low budget",
+    "tight budget",
+    "budget is less",
+    "budget is low",
+    "budget kam",
     "too much",
     "too costly",
     "too expensive",
@@ -52,7 +63,9 @@ DISCOUNT_PRESSURE_MARKERS = (
     "cheaper",
     "cheap",
     "reduce",
-    "lower",
+    "lower price",
+    "lower the price",
+    "lower rate",
     "less price",
     "best price",
     "final price",
@@ -67,7 +80,6 @@ DISCOUNT_PRESSURE_MARKERS = (
     "negotiate",
     "afford",
     "out of my range",
-    "within",
 )
 
 # Escalate once this many lead turns have pushed on price. 2 = hold once, then hand over.
@@ -139,11 +151,25 @@ QUALIFY_SCHEMA = """{
 }"""
 
 
-def _transcript_text(transcript: list, limit: int = 20) -> str:
+def _transcript_text(transcript: list, limit: int = 30) -> str:
     rows = transcript[-limit:]
     return "\n".join(
         f"{'Lead' if r.get('role') == 'lead' else 'Us'}: {r.get('text', '')}" for r in rows
     )
+
+
+def _what_they_saw(state: ConversationState, count) -> int:
+    """
+    A count over the conversation that ignores what only this service thinks happened.
+
+    The graph keeps its own transcript, and it holds drafts that were never sent (they wrote again
+    first) and turns that were run twice (a retry after a timeout). The CRM's transcript holds what
+    was really said, but also what staff typed. Something the AI did is in both, so the lower of
+    the two counts is the honest one.
+    """
+    counted = count(state.get("transcript", []))
+    recent = state.get("recent_transcript")
+    return min(counted, count(recent)) if recent else counted
 
 
 # --------------------------------------------------------------------------
@@ -183,7 +209,7 @@ def qualify(state: ConversationState) -> dict:
     if decision == "ready" and still_missing:
         decision = "ask"
 
-    asked = sum(1 for r in transcript if r.get("role") == "us")
+    asked = _what_they_saw(state, lambda rows: sum(1 for r in rows if r.get("role") == "us"))
     if decision == "ask" and asked >= MAX_QUALIFYING_QUESTIONS:
         log.info(
             "conversation %s: %s questions asked, %s still missing - moving on",
@@ -213,6 +239,11 @@ def qualify(state: ConversationState) -> dict:
 
     if decision == "ask":
         question_key = normalize_question(result.get("message", ""))
+        if question_key in attempts and state.get("recent_transcript"):
+            # A draft that was dropped because they wrote again is a question they never saw.
+            seen = sum(1 for r in reply_transcript
+                       if r.get("role") == "us" and normalize_question(r.get("text")) == question_key)
+            attempts[question_key] = min(attempts[question_key], seen)
         # A turn with no new lead message is wam-crm-ai re-running the graph on current facts,
         # not the lead ignoring us - so it may be blocked by the count, but never adds to it.
         new_lead_turn = not transcript or transcript[-1].get("role") == "lead"
@@ -228,7 +259,7 @@ def qualify(state: ConversationState) -> dict:
 
     # Price pressure backstop. Holding once is right; holding twice is arguing with someone about
     # money we have no authority to move, so hand it to the owner whatever the model chose.
-    pushes = count_discount_pushes(transcript)
+    pushes = _what_they_saw(state, count_discount_pushes)
     if decision != "escalate" and pushes >= DISCOUNT_PUSHES_BEFORE_ESCALATION:
         log.info(
             "conversation %s: %s price pushes from the lead - escalating (model said %r)",

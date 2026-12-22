@@ -11,7 +11,8 @@ Endpoints:
   POST /v1/conversations/{id}/owner-decision - a human approved/edited/skipped
   GET  /v1/conversations/{id}/pending        - what (if anything) is waiting on a human
   POST /v1/conversations/{id}/outcome        - AI opinion on won/lost/needs-attention
-  POST /v1/conversations/{id}/followup       - draft a day-2/5/9/15 "still there?" nudge
+  POST /v1/conversations/{id}/followup       - draft a "still there?" follow-up, or keep a promise
+  POST /v1/conversations/{id}/greeting       - welcome somebody who has only said hello
   POST /v1/rejection                         - has this customer decided not to go ahead?
   POST /v1/conversations/{id}/summary        - the owner's catch-up read of the whole thread
   POST /v1/intent                            - is this inbound a prospective customer at all?
@@ -220,17 +221,38 @@ def _result_to_response(conversation_id: str, result: dict, fallback_facts: dict
     )
 
 
+# Enough to hold a whole enquiry: what they asked, what we quoted, and what is still open.
+REPLY_TRANSCRIPT_TURNS = 30
+
+
 def _reply_transcript(body: LeadMessageIn) -> list[dict[str, str]] | None:
     if body.recent_transcript is None:
         return None
-    recent = body.recent_transcript[-20:]
-    if body.text and (
-        not recent
-        or recent[-1].get("role") != "lead"
-        or recent[-1].get("text", "").strip() != body.text.strip()
-    ):
+    recent = body.recent_transcript[-REPLY_TRANSCRIPT_TURNS:]
+    if body.text and not _ends_with(recent, body.text):
         recent = [*recent, {"role": "lead", "text": body.text}]
-    return recent[-20:]
+    return recent[-REPLY_TRANSCRIPT_TURNS:]
+
+
+def _ends_with(transcript: list[dict[str, str]], text: str) -> bool:
+    """
+    Whether the thread already ends with this turn, so it is not shown to the model twice.
+
+    Several messages sent together arrive as one text but as separate rows in the transcript, so
+    the closing run of lead rows is compared as a whole and not just the last one.
+    """
+    wanted = " ".join(text.split())
+    said: list[str] = []
+    for row in reversed(transcript):
+        if row.get("role") != "lead":
+            break
+        said.insert(0, " ".join(str(row.get("text", "")).split()))
+        joined = " ".join(part for part in said if part)
+        if joined == wanted:
+            return True
+        if len(joined) > len(wanted):
+            break
+    return False
 
 
 @app.post("/v1/conversations/{conversation_id}/lead-message", dependencies=[Depends(require_service_key)])
@@ -320,10 +342,17 @@ class FollowupIn(BaseModel):
     # entirely - see draft_promise_followup. Defaulting to "" keeps every existing nurture
     # caller byte-identical, including ones that never send the field.
     promise_context: str = ""
+    # All optional, so a caller from before they existed still works.
+    business_name: str = ""
+    rules_text: str = ""
+    today: str = ""
 
 
 class FollowupOut(BaseModel):
     message: str
+    # Set when the model read the thread and chose not to write. An empty message without it is a
+    # failure the caller should try again.
+    skip_reason: str = ""
 
 
 @app.post("/v1/conversations/{conversation_id}/followup", dependencies=[Depends(require_service_key)])
@@ -339,6 +368,9 @@ def conversation_followup(conversation_id: str, body: FollowupIn) -> FollowupOut
             promise=body.promise_context,
             knowledge_text=body.knowledge_text,
             style_examples=body.style_examples,
+            business_name=body.business_name,
+            rules_text=body.rules_text,
+            today=body.today,
         )
     else:
         message = followup.draft_followup(
@@ -349,8 +381,37 @@ def conversation_followup(conversation_id: str, body: FollowupIn) -> FollowupOut
             days_silent=body.days_silent,
             knowledge_text=body.knowledge_text,
             style_examples=body.style_examples,
+            business_name=body.business_name,
+            rules_text=body.rules_text,
+            today=body.today,
         )
+        if not message:
+            return FollowupOut(message="", skip_reason="nothing_to_follow_up")
     return FollowupOut(message=message)
+
+
+# --------------------------------------------------------------------------
+class GreetingIn(BaseModel):
+    text: str
+    transcript: list[dict[str, str]] = Field(default_factory=list)
+    returning: bool = False
+    lead_name: str = ""
+    business_name: str = ""
+    knowledge_text: str = ""
+    rules_text: str = ""
+    style_examples: str = ""
+    today: str = ""
+
+
+class GreetingOut(BaseModel):
+    message: str
+
+
+@app.post("/v1/conversations/{conversation_id}/greeting", dependencies=[Depends(require_service_key)])
+def conversation_greeting(conversation_id: str, body: GreetingIn) -> GreetingOut:
+    # No graph thread: a hello has no facts to learn and must not count towards the qualifying
+    # questions this lead gets once they say what they want.
+    return GreetingOut(message=followup.draft_greeting(**body.model_dump()))
 
 
 # --------------------------------------------------------------------------

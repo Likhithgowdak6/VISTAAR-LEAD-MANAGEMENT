@@ -73,6 +73,7 @@ const createHarness = (overrides: Record<string, unknown> = {}) => {
     messageRepository: messageRepository as never,
     contactRepository: contactRepository as never,
     findConversationById,
+    hasStaffReplySince: vi.fn().mockResolvedValue(false),
     publishEvent,
     echoGuardService: echoGuardService as never,
     confirmLeadQualification: confirmLeadQualification as never,
@@ -932,5 +933,109 @@ describe('a long quiet window does not make messages stale', () => {
 
     expect(sessionService.sendTextMessage).not.toHaveBeenCalled();
     expect(result).toMatchObject({ reason: 'stale_ai_message_dropped', permanent: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ANSWERS, WELCOMES AND COLLEAGUES. A reply the customer is waiting for is worth sending late; a
+// welcome says nothing about who they are; and nobody should be answered twice.
+// ---------------------------------------------------------------------------
+
+describe('replies to a waiting customer', () => {
+  const HOUR = 3_600_000;
+  const sentAgo = (ms: number) => new Date(new Date('2026-08-25T10:00:00.000Z').getTime() - ms);
+  const aiReply = (overrides: Record<string, unknown> = {}) =>
+    baseMessage({
+      authoredBy: 'ai',
+      idempotencyKey: 'ai-brain-asked:msg-1',
+      createdAt: sentAgo(HOUR),
+      ...overrides,
+    });
+  const deliver = async (message: unknown, overrides: Record<string, unknown> = {}) => {
+    const harness = createHarness(overrides);
+    harness.messageRepository.claimNextOutboundMessage.mockResolvedValue(message);
+    const result = await harness.service.deliverNext({
+      organizationId: 'org-1',
+      whatsappAccountId: 'account-1',
+    });
+    return { ...harness, result };
+  };
+
+  it.each(['ai-brain-asked:msg-1', 'ai-brain-approved:a-1', 'ai-greeting:msg-1'])(
+    'still sends %s after the number was disconnected for five hours',
+    async (idempotencyKey) => {
+      const { result } = await deliver(aiReply({ idempotencyKey, scheduledAt: sentAgo(5 * HOUR) }));
+
+      expect(result).toMatchObject({ delivered: true });
+    },
+  );
+
+  it('gives up on an answer after six hours', async () => {
+    const { result } = await deliver(aiReply({ scheduledAt: sentAgo(6 * HOUR + 1) }));
+
+    expect(result).toMatchObject({ permanent: true, reason: 'stale_ai_message_dropped' });
+  });
+
+  it('does not extend a follow-up the same patience', async () => {
+    const { result } = await deliver(
+      aiReply({ idempotencyKey: 'follow-up:1', scheduledAt: sentAgo(HOUR) }),
+    );
+
+    expect(result).toMatchObject({ permanent: true, reason: 'stale_ai_message_dropped' });
+  });
+
+  it('does not call somebody a lead because we said hello back', async () => {
+    const greeting = await deliver(aiReply({ idempotencyKey: 'ai-greeting:msg-1' }));
+    expect(greeting.result).toMatchObject({ delivered: true });
+    expect(greeting.confirmLeadQualification).not.toHaveBeenCalled();
+
+    const answer = await deliver(aiReply());
+    expect(answer.confirmLeadQualification).toHaveBeenCalled();
+  });
+
+  it('drops the AI reply when a colleague answered while it was waiting', async () => {
+    const hasStaffReplySince = vi.fn().mockResolvedValue(true);
+    const { result, sessionService, messageRepository } = await deliver(aiReply(), {
+      hasStaffReplySince,
+    });
+
+    expect(result).toMatchObject({ permanent: true, reason: 'superseded_by_staff' });
+    expect(sessionService.sendTextMessage).not.toHaveBeenCalled();
+    expect(messageRepository.markOutboundMessageFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'superseded_by_staff', permanent: true }),
+    );
+    // Since the draft was written, not since for ever: an older reply is what it was written after.
+    expect(hasStaffReplySince).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-1', since: sentAgo(HOUR) }),
+    );
+  });
+
+  it('counts what a colleague sent while a follow-up was still being written', async () => {
+    const hasStaffReplySince = vi.fn().mockResolvedValue(true);
+    const { result } = await deliver(
+      aiReply({ idempotencyKey: 'promise:conv-1:1797960000000' }),
+      { hasStaffReplySince },
+    );
+
+    expect(result).toMatchObject({ permanent: true, reason: 'superseded_by_staff' });
+    expect(hasStaffReplySince).toHaveBeenCalledWith(
+      expect.objectContaining({ since: new Date(sentAgo(HOUR).getTime() - 5 * 60_000) }),
+    );
+  });
+
+  it('still sends a reply a person approved, whoever else has written', async () => {
+    const { result } = await deliver(aiReply({ idempotencyKey: 'ai-brain-approved:a-1' }), {
+      hasStaffReplySince: vi.fn().mockResolvedValue(true),
+    });
+
+    expect(result).toMatchObject({ delivered: true });
+  });
+
+  it('teaches the echo guard our message before anything else is written', async () => {
+    const { echoGuardService, messageRepository } = await deliver(aiReply());
+
+    expect(echoGuardService.remember.mock.invocationCallOrder[0]!).toBeLessThan(
+      messageRepository.markOutboundMessageSent.mock.invocationCallOrder[0]!,
+    );
   });
 });

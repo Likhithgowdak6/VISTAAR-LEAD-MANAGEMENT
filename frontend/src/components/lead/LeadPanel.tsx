@@ -10,6 +10,7 @@ import CallDetailDialog from '../calls/CallDetailDialog';
 import ActivitySection from './ActivitySection';
 import CallAction from './CallAction';
 import AiAutomationSection from './AiAutomationSection';
+import AiStatusSection from './AiStatusSection';
 import NurtureSection from './NurtureSection';
 import AssignmentControl from './AssignmentControl';
 import DeleteChatSection from './DeleteChatSection';
@@ -165,6 +166,9 @@ const LeadPanel = ({
                   aiCategory={conversation.aiCategory ?? null}
                   onCategoryChange={handleCategoryChange}
                 />
+              </Pane>
+              <Pane>
+                <AiStatusSection conversationId={conversation.id} refreshKey={activityKey} />
               </Pane>
               <Pane>
                 <AiAutomationSection
@@ -323,6 +327,10 @@ const LeadPanel = ({
                 tagIds={conversation.tags}
                 onTagsChange={bumpActivity}
               />
+            </Pane>
+
+            <Pane>
+              <AiStatusSection conversationId={conversation.id} refreshKey={activityKey} />
             </Pane>
 
             <Pane>

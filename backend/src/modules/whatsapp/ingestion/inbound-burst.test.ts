@@ -126,6 +126,20 @@ describe('one turn per burst', () => {
     expect(h.flush).toHaveBeenCalledWith(expect.objectContaining({ lastMessageId: 'msg-2' }));
   });
 
+  it('keeps the newest message as the identity when an older one is collected late', async () => {
+    // The photo was sent first and saved first, but its download held it up.
+    const photo = '6765f00000000000000000a1';
+    const question = '6765f00000000000000000a2';
+    const { scheduler, flush, send } = createCollector();
+
+    send('How much for 15 December?', question);
+    send('', photo);
+    scheduler.tick();
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledTimes(1));
+
+    expect(flush).toHaveBeenCalledWith(expect.objectContaining({ lastMessageId: question }));
+  });
+
   it('restarts the window on every new message, rather than running from the first', async () => {
     const h = createCollector();
 

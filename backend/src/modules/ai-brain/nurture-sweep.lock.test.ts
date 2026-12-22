@@ -23,8 +23,8 @@ const conversation = (id: string, organizationId = 'org-1') => ({
   aiFacts: {},
   nurtureStep: 0,
   createdAt: hoursAgo(24 * 14),
-  lastInboundAt: hoursAgo(5),
-  lastOutboundAt: hoursAgo(4),
+  lastInboundAt: hoursAgo(26),
+  lastOutboundAt: hoursAgo(25),
 });
 
 const harness = (rows: unknown[]) => {

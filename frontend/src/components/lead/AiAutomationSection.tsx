@@ -176,8 +176,8 @@ const AiAutomationSection = ({
       />
 
       <p className="text-meta text-fg-subtle">
-        Auto-sends qualifying questions only. Every sales reply and proposal still needs your
-        approval below.
+        Auto-sends greetings and qualifying questions only. Every sales reply and proposal still
+        needs your approval below.
       </p>
 
       {optedOut ? (

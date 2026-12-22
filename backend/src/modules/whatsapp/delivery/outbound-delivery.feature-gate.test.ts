@@ -128,6 +128,7 @@ describe('deliverNext with the production gate', () => {
         findContactPrivatePiiForInternalUse: vi.fn().mockResolvedValue({ phone: '919999999999' }),
       } as never,
       findConversationById: vi.fn().mockResolvedValue({ aiAutomationEnabled: true, assignedTo: null }),
+      hasStaffReplySince: vi.fn().mockResolvedValue(false),
       publishEvent: vi.fn().mockResolvedValue(true),
       echoGuardService: { remember: vi.fn(), isOwnMessage: vi.fn() } as never,
       confirmLeadQualification: vi.fn().mockResolvedValue({ _id: 'conv-1' }) as never,

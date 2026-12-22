@@ -121,7 +121,7 @@ class InboundMediaService:
             code = getattr(err, "code", None)
             name = type(err).__name__
             if hasattr(self.logger, "error"):
-                self.logger.error("Could not download inbound media.", extra={"code": code, "name": name})
+                self.logger.error("Could not download inbound media.", extra={"code": code, "errorName": name})
             await self._mark_failed(organization_id=organization_id, message_id=message_id)
             return {"stored": False, "reason": "download_failed"}
 
@@ -163,7 +163,7 @@ class InboundMediaService:
             code = getattr(err, "code", None)
             name = type(err).__name__
             if hasattr(self.logger, "error"):
-                self.logger.error("Could not store inbound media.", extra={"code": code, "name": name})
+                self.logger.error("Could not store inbound media.", extra={"code": code, "errorName": name})
             await self._mark_failed(organization_id=organization_id, message_id=message_id)
             return {"stored": False, "reason": "download_failed"}
 

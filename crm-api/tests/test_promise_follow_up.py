@@ -13,6 +13,7 @@ from bson import ObjectId
 from mongomock_motor import AsyncMongoMockClient
 import pytest
 
+from app.follow_up_channel import FollowUpChannel
 from app.promise_follow_up import (
     PROMISE_MAX_LATENESS_MS,
     PROMISE_SWEEP_INTERVAL_MS,
@@ -26,6 +27,7 @@ from app.promise_follow_up import (
 FIXTURES_PATH = Path(__file__).parent / "fixtures" / "promise_follow_up.json"
 NOW = datetime.fromisoformat("2026-10-21T17:00:00.000Z")
 DUE = datetime.fromisoformat("2026-10-21T16:58:00.000Z")
+DAYTIME = datetime.fromisoformat("2026-10-21T08:00:00.000Z")  # 13:30 in India
 
 
 def minutes_ago(minutes: int) -> datetime:
@@ -52,7 +54,7 @@ def conversation_fixture(**overrides):
     return base
 
 
-def create_harness(conversation=None):
+def create_harness(conversation=None, now=NOW):
     conv = conversation if conversation is not None else conversation_fixture()
 
     find_due_mock = AsyncMock(side_effect=[[conv], []])
@@ -68,6 +70,7 @@ def create_harness(conversation=None):
     # Entitled: the feature-lock cases live in test_feature_lock_promise.py, and the default
     # resolver would read a database these unit tests deliberately do not have.
     feature_enabled_mock = AsyncMock(return_value=True)
+    release_mock = AsyncMock(return_value=True)
     mock_logger = MagicMock()
 
     service = create_promise_follow_up_service(
@@ -80,8 +83,11 @@ def create_harness(conversation=None):
         get_followup=get_followup_mock,
         create_activity=create_activity_mock,
         feature_enabled=feature_enabled_mock,
+        release_promised_follow_up=release_mock,
+        # A connected number. The other answers are covered in test_follow_ups.py.
+        resolve_channel=AsyncMock(return_value=FollowUpChannel()),
         logger=mock_logger,
-        now=lambda: NOW,
+        now=lambda: now,
     )
 
     return {
@@ -297,8 +303,27 @@ async def test_drops_promise_half_day_late():
 @pytest.mark.asyncio
 async def test_sends_promise_just_inside_lateness_window():
     h = create_harness(conversation_fixture(
-        promisedFollowUpAt=NOW - timedelta(milliseconds=PROMISE_MAX_LATENESS_MS - 1000)
-    ))
+        promisedFollowUpAt=DAYTIME - timedelta(milliseconds=PROMISE_MAX_LATENESS_MS - 1000)
+    ), now=DAYTIME)
+    await h["service"].sweep_once()
+
+    h["outbound_message_service"].enqueue_outbound_message.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_a_promise_held_up_until_the_night_waits_and_is_still_owed():
+    midnight = DAYTIME.replace(hour=18, minute=30)  # 00:00 in India
+    h = create_harness(conversation_fixture(promisedFollowUpAt=midnight - timedelta(hours=5)), now=midnight)
+    await h["service"].sweep_once()
+
+    h["claim_promised_follow_up"].assert_not_called()
+    h["outbound_message_service"].enqueue_outbound_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_promise_made_for_the_evening_is_kept_in_the_evening():
+    evening = DAYTIME.replace(hour=15, minute=30)  # 21:00 in India, as they asked
+    h = create_harness(conversation_fixture(promisedFollowUpAt=evening - timedelta(minutes=1)), now=evening)
     await h["service"].sweep_once()
 
     h["outbound_message_service"].enqueue_outbound_message.assert_called_once()

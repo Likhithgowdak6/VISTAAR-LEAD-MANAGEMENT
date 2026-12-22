@@ -113,8 +113,8 @@ const NurtureSection = ({
         <p className="mt-1 flex items-start gap-1.5 text-meta text-fg-subtle">
           <Icon name="info" size={13} className="mt-[2px] shrink-0" />
           <span>
-            Turning this back on starts the sequence again from two hours’ time — it won’t send
-            the messages it skipped.
+            Turning this back on starts the sequence again from the next day — it won’t send the
+            messages it skipped.
           </span>
         </p>
       ) : null}

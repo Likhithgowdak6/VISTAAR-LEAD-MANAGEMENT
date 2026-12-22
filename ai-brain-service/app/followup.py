@@ -1,6 +1,7 @@
 """
-Drafts the day-2/5/9/15 "still there?" nurture nudge for a lead who has gone
-quiet since our last outbound message.
+Drafts the "still there?" follow-up for a lead who has gone quiet since our
+last outbound message, the message that keeps a promise, and the short welcome
+for somebody who has only said hello.
 
 Mirrors outcome.py's shape: one pure function, no state of its own -
 wam-crm-ai (the source of truth for silence and the schedule) calls this on
@@ -12,6 +13,12 @@ import json
 
 from app import prompts
 from app.llm import complete
+
+# What the model answers when there is nothing to chase. See FOLLOWUP_SYSTEM.
+NO_FOLLOW_UP = "NO_FOLLOW_UP"
+_NO_RULES = "(none supplied - promise nothing at all)"
+_NO_DATE = "(not supplied - do not mention a day)"
+_NO_NAME = "(name not given - do not invent one)"
 
 
 def _transcript_text(transcript: list, limit: int = 20) -> str:
@@ -29,8 +36,15 @@ def draft_followup(
     days_silent: int,
     knowledge_text: str = "",
     style_examples: str = "",
+    business_name: str = "",
+    rules_text: str = "",
+    today: str = "",
 ) -> str:
+    """The message, or "" when the model read the thread and found nothing to follow up."""
     system = prompts.FOLLOWUP_SYSTEM.format(
+        business_name=business_name.strip() or _NO_NAME,
+        rules=rules_text or _NO_RULES,
+        today=today or _NO_DATE,
         step=step,
         total=total,
         knowledge=knowledge_text,
@@ -39,11 +53,44 @@ def draft_followup(
         facts=json.dumps(facts or {}, ensure_ascii=False),
         transcript=_transcript_text(transcript) or "(no messages yet)",
     )
-    return complete(
+    message = complete(
         system=system,
         user="Write the follow-up message now.",
         max_tokens=300,
         temperature=0.6,
+    )
+    # Anywhere in it: a model that explains itself around the marker still means "nothing to send",
+    # and the marker must never reach a customer.
+    return "" if NO_FOLLOW_UP in message else message
+
+
+def draft_greeting(
+    text: str,
+    transcript: list,
+    returning: bool,
+    lead_name: str = "",
+    business_name: str = "",
+    knowledge_text: str = "",
+    rules_text: str = "",
+    style_examples: str = "",
+    today: str = "",
+) -> str:
+    """A welcome and one open question. It qualifies nobody, records nothing and quotes nothing."""
+    system = prompts.GREETING_SYSTEM.format(
+        business_name=business_name.strip() or _NO_NAME,
+        rules=rules_text or _NO_RULES,
+        relationship=prompts.GREETING_RETURNING if returning else prompts.GREETING_NEW,
+        lead_name=lead_name.strip() or "(not known - do not guess it)",
+        knowledge=knowledge_text or "(nothing supplied)",
+        style=style_examples or "(none saved - use your own judgement)",
+        today=today or _NO_DATE,
+        transcript=_transcript_text(transcript, limit=10) or "(no earlier messages)",
+    )
+    return complete(
+        system=system,
+        user=f"They just wrote: {text}\n\nWrite the reply now.",
+        max_tokens=120,
+        temperature=0.5,
     )
 
 
@@ -53,6 +100,9 @@ def draft_promise_followup(
     promise: str,
     knowledge_text: str = "",
     style_examples: str = "",
+    business_name: str = "",
+    rules_text: str = "",
+    today: str = "",
 ) -> str:
     """
     The message a lead was PROMISED, at the time they were told.
@@ -69,6 +119,9 @@ def draft_promise_followup(
     behave identically on knowledge, style and transcript handling.
     """
     system = prompts.PROMISE_FOLLOWUP_SYSTEM.format(
+        business_name=business_name.strip() or _NO_NAME,
+        rules=rules_text or _NO_RULES,
+        today=today or _NO_DATE,
         promise=promise or "We said we would follow up around now.",
         knowledge=knowledge_text,
         style=style_examples,

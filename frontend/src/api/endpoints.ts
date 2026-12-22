@@ -33,6 +33,7 @@ import {
   type CallStatus,
   type ClearTestDataResult,
   type Conversation,
+  type ConversationAiStatus,
   type ConversationAiSummary,
   type ConversationDetail,
   type ConversationTagsResult,
@@ -213,6 +214,13 @@ export const getConversationSummary = ({
   conversationId,
 }: ConversationIdParams): Promise<ApiSuccessResponse<ConversationAiSummary | null>> =>
   apiFetch(`/conversations/${conversationId}/summary`, { token });
+
+/** Is the AI on, what did it last do, when is the next follow-up, and why is it waiting. */
+export const getConversationAiStatus = ({
+  token,
+  conversationId,
+}: ConversationIdParams): Promise<ApiSuccessResponse<ConversationAiStatus>> =>
+  apiFetch(`/conversations/${conversationId}/ai-status`, { token });
 
 export interface RegenerateConversationSummaryParams extends ConversationIdParams {
   /** Re-read the same messages anyway. Without it, a summary that is still current is served

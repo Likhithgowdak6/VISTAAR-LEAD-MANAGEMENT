@@ -97,6 +97,7 @@ const createHarness = (overrides: Record<string, unknown> = {}) => {
     findConversationById: overrides.findConversationById ?? vi
       .fn()
       .mockResolvedValue({ aiAutomationEnabled: true, assignedTo: null }),
+    hasStaffReplySince: vi.fn().mockResolvedValue(false),
     publishEvent: vi.fn().mockResolvedValue(true),
     echoGuardService: { remember: vi.fn(), isOwnMessage: vi.fn() } as never,
     confirmLeadQualification: vi.fn().mockResolvedValue({ _id: 'conv-1' }) as never,

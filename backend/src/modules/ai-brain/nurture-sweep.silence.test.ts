@@ -25,7 +25,8 @@ vi.mock('../../config/logger.js', () => ({
 }));
 
 const { createNurtureSweepService } = await import('./nurture-sweep.service.js');
-const { SILENCE_MAX_FOLLOW_UPS } = await import('./silence-schedule.js');
+const { DEFAULT_FOLLOW_UP_HOURS } = await import('./silence-schedule.js');
+const { WENT_QUIET_PAUSED_REASONS } = await import('../../constants/automation-pauses.js');
 
 const NOW = new Date('2026-08-25T10:00:00.000Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
@@ -36,7 +37,7 @@ const eventIn = (days: number) =>
   new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate() + days));
 
 /**
- * The shape the silence cadence reads: the customer wrote five hours ago, we answered, and
+ * The shape the silence cadence reads: the customer wrote a day ago, we answered, and
  * nothing has come back. The anchor is THEIR message - ours cannot move it - so this
  * conversation is past due for its first nudge.
  */
@@ -48,8 +49,8 @@ const conversationFixture = (overrides: Record<string, unknown> = {}) => ({
   aiFacts: {},
   nurtureStep: 0,
   createdAt: daysAgo(14),
-  lastInboundAt: hoursAgo(5),
-  lastOutboundAt: hoursAgo(4),
+  lastInboundAt: hoursAgo(26),
+  lastOutboundAt: hoursAgo(25),
   eventDate: null,
   ...overrides,
 });
@@ -131,11 +132,11 @@ describe('when a nudge must NOT go out', () => {
   });
 
   it('refuses to nudge in the same breath as a delayed reply', async () => {
-    // We answered four hours late, so the two-hour mark had already passed. Without the floor
-    // the nudge fires the instant the reply lands.
+    // We answered a day late, so their 24 hours had already passed. Without the gap after our own
+    // message the nudge fires the instant the reply lands.
     const { service, conversationRepository, outboundMessageService } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [
-      conversationFixture({ lastInboundAt: hoursAgo(4), lastOutboundAt: hoursAgo(0.25) }),
+      conversationFixture({ lastInboundAt: hoursAgo(26), lastOutboundAt: hoursAgo(0.25) }),
     ]);
 
     const result = await service.sweepOnce({});
@@ -158,7 +159,7 @@ describe('when a nudge must NOT go out', () => {
 });
 
 describe('the cadence', () => {
-  it('fires the first nudge once two hours have passed', async () => {
+  it('fires the first nudge once a day has passed', async () => {
     const { service, conversationRepository, getFollowup } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [conversationFixture()]);
 
@@ -168,46 +169,37 @@ describe('the cadence', () => {
     expect(result).toMatchObject({ nudged: 1 });
   });
 
-  it('sends the second nudge a day after the first, not two', async () => {
-    // THE REGRESSION AT THE CENTRE OF THIS CHANGE. The old cadence measured from our own
-    // outbound, which the nudge re-stamped on its way out, so the clock reset every time and
-    // `NURTURE_CADENCE=daily` really sent about every other day. The anchor below is the
-    // customer's message, which our sending cannot touch.
+  it('sends the second nudge on day three, timed from their message and not from our first nudge', async () => {
     const { service, conversationRepository, getFollowup } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [
-      conversationFixture({
-        nurtureStep: 1,
-        lastInboundAt: hoursAgo(27),
-        lastOutboundAt: hoursAgo(20),
-      }),
+      conversationFixture({ nurtureStep: 1, lastInboundAt: hoursAgo(73), lastOutboundAt: hoursAgo(48) }),
     ]);
 
     const result = await service.sweepOnce({});
 
-    expect(getFollowup).toHaveBeenCalledWith('conv-1', expect.objectContaining({ step: 2 }));
+    expect(getFollowup).toHaveBeenCalledWith('conv-1', expect.objectContaining({ step: 2, total: 3 }));
     expect(result).toMatchObject({ nudged: 1 });
   });
 
-  it('advances one step per sweep rather than firing a burst to catch up', async () => {
-    const { service, conversationRepository, outboundMessageService, getFollowup } =
-      createHarness();
+  it('sends nothing for a silence from weeks ago, so a deployment releases no backlog', async () => {
+    const { service, conversationRepository, outboundMessageService } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [
-      conversationFixture({ lastInboundAt: daysAgo(3), lastOutboundAt: hoursAgo(71) }),
+      conversationFixture({ lastInboundAt: daysAgo(30), lastOutboundAt: daysAgo(29) }),
     ]);
 
-    await service.sweepOnce({});
+    const result = await service.sweepOnce({});
 
-    expect(outboundMessageService.enqueueOutboundMessage).toHaveBeenCalledTimes(1);
-    expect(getFollowup).toHaveBeenCalledWith('conv-1', expect.objectContaining({ step: 1 }));
+    expect(outboundMessageService.enqueueOutboundMessage).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ skipped: 1, nudged: 0, markedCold: 0 });
   });
 });
 
 describe('stopping', () => {
-  it('marks a lead cold once the follow-up ceiling is reached', async () => {
+  it('stops once every follow-up has been sent, with a reason a reply will clear', async () => {
     const { service, conversationRepository, outboundMessageService } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [
       conversationFixture({
-        nurtureStep: SILENCE_MAX_FOLLOW_UPS,
+        nurtureStep: DEFAULT_FOLLOW_UP_HOURS.length,
         lastInboundAt: daysAgo(40),
         lastOutboundAt: daysAgo(30),
       }),
@@ -216,30 +208,14 @@ describe('stopping', () => {
     const result = await service.sweepOnce({});
 
     expect(conversationRepository.markConversationCold).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: 'conv-1', organizationId: 'org-1' }),
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        organizationId: 'org-1',
+        pausedReason: WENT_QUIET_PAUSED_REASONS[0],
+      }),
     );
     expect(outboundMessageService.enqueueOutboundMessage).not.toHaveBeenCalled();
     expect(result).toMatchObject({ markedCold: 1 });
-  });
-
-  it('keeps going past seven days when the lead HAS given an event date', async () => {
-    // The window exists only for leads with nothing to aim at. A wedding five weeks out is
-    // still worth following up in week two.
-    const { service, conversationRepository, outboundMessageService } = createHarness();
-    withOneBatch(conversationRepository.findNurturableConversations, [
-      conversationFixture({
-        nurtureStep: 7,
-        lastInboundAt: hoursAgo(182),
-        lastOutboundAt: hoursAgo(175),
-        eventDate: eventIn(35),
-      }),
-    ]);
-
-    const result = await service.sweepOnce({});
-
-    expect(conversationRepository.markConversationCold).not.toHaveBeenCalled();
-    expect(outboundMessageService.enqueueOutboundMessage).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ nudged: 1 });
   });
 });
 
@@ -342,9 +318,9 @@ describe('duplicate prevention', () => {
     // swallowed. The lead would write in, go quiet, and never be followed up again.
     const { service, conversationRepository, outboundMessageService } = createHarness();
     conversationRepository.findNurturableConversations
-      .mockResolvedValueOnce([conversationFixture({ lastInboundAt: daysAgo(3), lastOutboundAt: hoursAgo(71) })])
+      .mockResolvedValueOnce([conversationFixture({ lastInboundAt: hoursAgo(40), lastOutboundAt: hoursAgo(39) })])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([conversationFixture({ lastInboundAt: hoursAgo(3), lastOutboundAt: hoursAgo(2.5) })])
+      .mockResolvedValueOnce([conversationFixture({ lastInboundAt: hoursAgo(27), lastOutboundAt: hoursAgo(26) })])
       .mockResolvedValueOnce([]);
 
     await service.sweepOnce({});
@@ -355,7 +331,7 @@ describe('duplicate prevention', () => {
     );
 
     expect(keys[0]).not.toBe(keys[1]);
-    expect(keys[1]).toContain(String(hoursAgo(3).getTime()));
+    expect(keys[1]).toContain(String(hoursAgo(27).getTime()));
   });
 });
 
@@ -448,7 +424,9 @@ describe('reply versus an in-flight sweep', () => {
   it('does not pause a restarted conversation from an expired-cycle snapshot', async () => {
     const { service, conversationRepository, createActivity } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [
-      conversationFixture({ nurtureStep: SILENCE_MAX_FOLLOW_UPS }),
+      conversationFixture({
+        nurtureStep: DEFAULT_FOLLOW_UP_HOURS.length, lastInboundAt: daysAgo(9), lastOutboundAt: daysAgo(2),
+      }),
     ]);
     conversationRepository.markConversationCold.mockResolvedValue(null);
     expect(await service.sweepOnce({})).toMatchObject({ skipped: 1, markedCold: 0 });

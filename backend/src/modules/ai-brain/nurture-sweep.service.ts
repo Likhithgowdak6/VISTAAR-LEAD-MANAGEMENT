@@ -1,4 +1,8 @@
 /**
+ * NOT THE SWEEP THAT RUNS IN PRODUCTION. There, Node holds the WhatsApp connections
+ * (WHATSAPP_GATEWAY_ONLY) and crm-api/app/nurture_sweep.py does this job. This one serves a
+ * deployment that runs Node on its own. The two share their timing - see silence-schedule.ts.
+ *
  * The nurture cadence. Two shapes, chosen by NURTURE_CADENCE:
  *
  *   - `staged` (the original): day 2/5/9/15, cold at 20. Four touches, widening gaps.
@@ -31,6 +35,7 @@
 import { type HydratedDocument } from 'mongoose';
 
 import { ACTIVITY_EVENTS } from '../../constants/activity-events.js';
+import { WENT_QUIET_PAUSED_REASONS } from '../../constants/automation-pauses.js';
 import { MESSAGE_AUTHORS } from '../../constants/message-authors.js';
 import { MESSAGE_DIRECTIONS } from '../../constants/message-directions.js';
 import { env, type Env } from '../../config/env.js';
@@ -51,22 +56,11 @@ import { type UserDocument } from '../users/user.model.js';
 import * as defaultAiBrainClient from './ai-brain.client.js';
 import { BANQUET_FOLLOW_UP_HOURS, banquetAppliedAt } from './banquet-setup.js';
 import { buildAiBrainContext as defaultBuildAiBrainContext } from './ai-brain-context.service.js';
-import {
-  SILENCE_MAX_FOLLOW_UPS,
-  decideSilenceFollowUp,
-  silenceAnchor,
-} from './silence-schedule.js';
+import { decideSilenceFollowUp, parseFollowUpHours, silenceAnchor } from './silence-schedule.js';
 import { getOrCreateAiSystemUser as defaultGetOrCreateAiSystemUser } from './ai-brain-system-user.service.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/**
- * The ceiling, for the prompt's "step N of M".
- *
- * Presentational only - nothing schedules off it. It used to be the seven-day window expressed
- * in days; the bound is now a follow-up COUNT, so the figure the prompt sees is that count.
- */
-const SILENCE_WINDOW_DAYS = SILENCE_MAX_FOLLOW_UPS;
 const NURTURABLE_BATCH_SIZE = 200;
 
 /**
@@ -231,7 +225,11 @@ export interface SweepOnceResult {
   failed: number;
 }
 
-const COLD_PAUSED_REASON = 'Gone quiet for 20+ days — marked cold.';
+const [WENT_QUIET_PAUSED_REASON, , BANQUET_COMPLETED_PAUSED_REASON] = WENT_QUIET_PAUSED_REASONS as [
+  string,
+  string,
+  string,
+];
 
 /** Not a new state: the same "stop chasing this" pause as going cold, with the reason that
  *  actually applies. A human can still revive it, exactly as with any other cold lead. */
@@ -239,9 +237,7 @@ export const eventPassedPausedReason = (eventDate: Date): string =>
   `Their event on ${formatEventDate(eventDate)} has passed — stopped following up.`;
 
 export const createNurtureSweepService = ({
-  // Still accepted so every existing caller and test compiles unchanged, but the silence
-  // cadence reads nothing from it - see the note below. Renamed binding, not renamed option.
-  config: _config = env,
+  config = env,
   conversationRepository = {
     findNurturableConversations: defaultFindNurturableConversations,
     bumpNurtureStep: defaultBumpNurtureStep,
@@ -263,13 +259,9 @@ export const createNurtureSweepService = ({
    * NO LONGER CONSULTED BY THE SILENCE PATH: NURTURE_CADENCE, NURTURE_FOLLOWUP_DAYS,
    * NURTURE_MAX_FOLLOWUPS, NURTURE_COLD_AFTER_DAYS and NURTURE_LOW_INTENT_MULTIPLIER.
    *
-   * The cadence is now fixed - 2 hours, then every 24 - and bounded either by the lead's event
-   * day or by a seven-day window, so there is no day-list to configure and no separate cold
-   * threshold. The env vars and the pure helpers below (parseNurtureFollowupDays,
-   * buildDailySchedule, scheduleForBand, compressScheduleForEvent, furthestEarnedBump) are left
-   * in place and still unit-tested rather than deleted in the same change that moves the
-   * cadence: removing them is a separate, wider edit touching env.ts and .env.example, and
-   * keeping them costs nothing while the new schedule settles.
+   * The cadence is NURTURE_FOLLOW_UP_HOURS inside FOLLOW_UP_WINDOW_START/END. The env vars above
+   * and the pure helpers that read them (parseNurtureFollowupDays, buildDailySchedule,
+   * scheduleForBand, compressScheduleForEvent, furthestEarnedBump) are left in place and tested.
    */
 
   const daysSince = (date: Date, reference: Date): number =>
@@ -314,15 +306,10 @@ export const createNurtureSweepService = ({
     const eventDate = conversation.eventDate ?? null;
     const daysUntilEvent = eventDate ? daysUntilEventDate(eventDate, reference) : null;
 
-    /**
-     * THE WHOLE CADENCE DECISION, in one pure call.
-     *
-     * Anchored on the CUSTOMER's last message rather than our own last outbound. That is the
-     * substantive change: the old anchor was re-stamped by the nudge itself, so the clock reset
-     * on every touch and `NURTURE_CADENCE=daily` really sent about every two days. Our sends
-     * cannot move this anchor, so the schedule is cumulative - 2h, then 26h, then 50h - and
-     * every due time is a pure function of (anchor, step). See ai-brain/silence-schedule.ts.
-     */
+    // Anchored on the customer's last message, never on our own sends. See silence-schedule.ts.
+    const followUpHours = banquet
+      ? BANQUET_FOLLOW_UP_HOURS
+      : parseFollowUpHours(config.NURTURE_FOLLOW_UP_HOURS);
     const decision = decideSilenceFollowUp({
       lastInboundAt: conversation.lastInboundAt ?? null,
       lastOutboundAt: conversation.lastOutboundAt ?? null,
@@ -331,7 +318,9 @@ export const createNurtureSweepService = ({
       // pause does not come back as a backlog of overdue nudges. See silenceAnchor.
       nurtureResumedAt: conversation.nurtureResumedAt ?? null,
       nurtureStep: currentStep,
-      followUpHours: banquet ? BANQUET_FOLLOW_UP_HOURS : undefined,
+      followUpHours,
+      sendWindow: [config.FOLLOW_UP_WINDOW_START ?? 10, config.FOLLOW_UP_WINDOW_END ?? 19],
+      timeZone: config.WHATSAPP_BUSINESS_TIMEZONE,
       eventDate,
       now: reference,
     });
@@ -383,15 +372,12 @@ export const createNurtureSweepService = ({
       return 'skipped';
     }
 
-    // THE SEQUENCE HAS RUN ITS COURSE. With no event date to aim at, the window is a fixed
-    // seven days from the anchor - deterministic across retries and restarts, because it is a
-    // function of the anchor alone and not of when a sweep happened to run. This replaces the
-    // old `daysSilent >= coldAfterDays` cold rule for the silence path.
+    // Every follow-up has gone out and had its day to be answered.
     if (!decision.send && decision.reason === 'window_expired') {
       const marked = await conversationRepository.markConversationCold({
         conversationId: conversation._id,
         organizationId,
-        pausedReason: banquet ? 'Banquet follow-up schedule completed.' : COLD_PAUSED_REASON,
+        pausedReason: banquet ? BANQUET_COMPLETED_PAUSED_REASON : WENT_QUIET_PAUSED_REASON,
         expectedCycle,
       });
       if (marked === null) return 'skipped';
@@ -401,7 +387,7 @@ export const createNurtureSweepService = ({
         whatsappAccountId: conversation.whatsappAccountId,
         conversationId: conversation._id,
         eventType: ACTIVITY_EVENTS.AI_BRAIN_NURTURE_MARKED_COLD,
-        summary: `Marked cold after ${daysSilent} day(s) of silence with no event date to aim at.`,
+        summary: `Stopped following up after ${daysSilent} day(s) without a reply. The AI will answer if they write again.`,
         metadata: { daysSilent, nurtureStep: currentStep },
       });
 
@@ -416,13 +402,7 @@ export const createNurtureSweepService = ({
 
     const earnedStep = decision.step;
 
-    // How many touches the sequence can still fit, for the prompt's "step N of M". With an
-    // event date it is the days left; otherwise the seven-day window. Presentational only -
-    // nothing schedules off it.
-    const total = banquet ? BANQUET_FOLLOW_UP_HOURS.length : Math.max(
-      earnedStep,
-      daysUntilEvent === null ? SILENCE_WINDOW_DAYS : Math.max(1, daysUntilEvent),
-    );
+    const total = followUpHours.length;
 
     const recentMessages = await messageRepository.findMessagesByConversationCursor({
       organizationId,

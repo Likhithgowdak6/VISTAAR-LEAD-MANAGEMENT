@@ -3,6 +3,11 @@
 Implemented locally on 19 November 2026. This repairs general sales nurture, separately from
 invoice payment reminders. The existing follow-up cadence and enablement settings are retained.
 
+> Since 22 December 2026 the two-hour/four-hour/local-slot cadence described below is replaced by
+> one follow-up about 24 hours after our unanswered message, then on day 3 and day 7, between 10:00
+> and 19:00 business time (`NURTURE_FOLLOW_UP_HOURS`, `FOLLOW_UP_WINDOW_START`/`_END`). The restart
+> and cancellation rules still apply.
+
 ## Behavior
 
 A new customer reply resets `nurtureStep` to zero atomically with `lastInboundAt` and clears the

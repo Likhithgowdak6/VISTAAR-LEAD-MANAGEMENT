@@ -63,12 +63,20 @@ import { REALTIME_REASONS } from '../realtime/realtime.events.js';
 import { enqueueConversationChanged } from '../realtime/realtime-outbox.repository.js';
 import { type UserDocument } from '../users/user.model.js';
 import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
+import { findOrganizationById } from '../organizations/organization.repository.js';
 import * as aiBrainClient from './ai-brain.client.js';
 import { aiPauseCode, runWithAiAction } from './ai-action-context.js';
 import { type AiBrainProposalContent } from './ai-brain.client.js';
 import { buildAiBrainContext } from './ai-brain-context.service.js';
 import { CATEGORY_PLAYBOOKS } from './category-playbooks.js';
 import { AI_MODES } from '../../constants/call-outcomes.js';
+import {
+  AI_TURN_REASONS,
+  isRetryableAiError,
+  turnOutcome,
+  type AiTurnOutcome,
+} from './ai-turn-outcome.js';
+import { describeInboundHistory, GREETING_KEY_PREFIX } from './inbound-history.js';
 import { buildPostBookingDirective } from './post-booking-directive.js';
 import { buildTranscript } from './ai-brain-transcript.js';
 import {
@@ -129,6 +137,14 @@ export interface HandleInboundForAutomationParams {
    * below, the only caller that sets this today. Absent for every ordinary lead message.
    */
   ownerInstruction?: string;
+  /**
+   * False once the customer has written something newer. Asked again after the model has answered,
+   * because that takes seconds and people keep typing: a draft that no longer answers the latest
+   * message is discarded and the newer turn, which can see both messages, replies once.
+   */
+  isStillLatest?: () => Promise<boolean>;
+  /** Whether a colleague has answered since the message arrived. Asked at the same moment. */
+  hasStaffReplied?: () => Promise<boolean>;
   /** Entitlement check, injectable for tests. Defaults to the real resolver. */
   featureEnabled?: (organizationId: ObjectIdLike, key: 'whatsapp') => Promise<boolean>;
 }
@@ -154,39 +170,48 @@ export const buildUnreadableMediaReason = ({
   return `They sent ${label} with nothing written with it, and the AI can't open it.`;
 };
 
-/** How many earlier messages travel with an intent call. Enough to read a terse follow-up. */
-const INTENT_TRANSCRIPT_MESSAGE_LIMIT = 8;
+/** How many earlier turns travel with an intent call. Enough to read a terse follow-up. */
+const INTENT_TRANSCRIPT_TURN_LIMIT = 8;
 
+/**
+ * How much of the thread the reply is written from.
+ *
+ * This was the intent gate's eight, and a real enquiry runs past that in an afternoon - so the AI
+ * would forget the date and the venue it had been told that morning and ask again.
+ */
+const REPLY_TRANSCRIPT_MESSAGE_LIMIT = 30;
 
 /**
  * One inbound turn is one billable AI action per kind of work (screening, the reply), keyed by
  * the message: a redelivered webhook joins the action already charged instead of paying again.
  */
-export const handleInboundMessageForAutomation = async (params: HandleInboundForAutomationParams): Promise<void> => {
+export const handleInboundMessageForAutomation = async (params: HandleInboundForAutomationParams): Promise<AiTurnOutcome> => {
   // An Instagram DM is never answered by the brain: no action is opened and nothing is charged.
   if (channelOf(params.conversation) === CONVERSATION_CHANNELS.INSTAGRAM) {
-    return;
+    return turnOutcome('skipped', AI_TURN_REASONS.UNSUPPORTED_CHANNEL);
   }
 
   // The workspace's CURRENT WhatsApp entitlement, before any action opens. A locked workspace's
   // inbound message is still filed for a person; the AI just does not answer it (or spend
-  // credits drafting a reply the delivery gate would refuse). A failed read counts as locked.
+  // credits drafting a reply the delivery gate would refuse). A failed read answers nothing now and
+  // is tried again.
   const featureEnabled = params.featureEnabled ?? workspaceFeatureEnabled;
-  let whatsappOn = false;
+  let whatsappOn: boolean;
   try {
     whatsappOn = await featureEnabled(params.organizationId, 'whatsapp');
   } catch (error: unknown) {
     logger.error(
       { err: error, conversationId: params.conversation._id.toString() },
-      'WhatsApp entitlement check failed; treated as locked and the AI left this turn alone.',
+      'WhatsApp entitlement check failed; the AI will try this turn again.',
     );
+    return turnOutcome('retry', AI_TURN_REASONS.AI_UNAVAILABLE);
   }
   if (!whatsappOn) {
     logger.info(
       { conversationId: params.conversation._id.toString() },
       'WhatsApp is locked for this workspace; the AI did not answer this message.',
     );
-    return;
+    return turnOutcome('skipped', AI_TURN_REASONS.WHATSAPP_LOCKED);
   }
 
   return runWithAiAction(
@@ -210,7 +235,9 @@ const handleInboundMessageTurn = async ({
   isVoiceNote,
   traceId,
   ownerInstruction,
-}: HandleInboundForAutomationParams): Promise<void> => {
+  isStillLatest,
+  hasStaffReplied,
+}: HandleInboundForAutomationParams): Promise<AiTurnOutcome> => {
   // Stages 10-12.
   const trace = createPipelineTrace({ id: traceId, seed: inboundMessageId.toString() });
 
@@ -223,7 +250,7 @@ const handleInboundMessageTurn = async ({
       () => ({ conversation: conversation._id.toString() }),
     );
 
-    return;
+    return turnOutcome('skipped', AI_TURN_REASONS.UNSUPPORTED_CHANNEL);
   }
 
   if (!env.AI_BRAIN_ENABLED) {
@@ -233,7 +260,7 @@ const handleInboundMessageTurn = async ({
       () => ({ conversation: conversation._id.toString() }),
     );
 
-    return;
+    return turnOutcome('skipped', AI_TURN_REASONS.BRAIN_DISABLED);
   }
 
   if (!conversation.aiAutomationEnabled) {
@@ -245,7 +272,7 @@ const handleInboundMessageTurn = async ({
       () => ({ conversation: conversation._id.toString() }),
     );
 
-    return;
+    return turnOutcome('waiting', AI_TURN_REASONS.AUTOMATION_OFF);
   }
 
   /*
@@ -266,7 +293,7 @@ const handleInboundMessageTurn = async ({
       () => ({ conversation: conversation._id.toString() }),
     );
 
-    return;
+    return turnOutcome('waiting', AI_TURN_REASONS.AI_MODE_OFF);
   }
 
   /*
@@ -308,7 +335,7 @@ const handleInboundMessageTurn = async ({
         () => ({ conversation: conversation._id.toString() }),
       );
 
-      return;
+      return turnOutcome('waiting', AI_TURN_REASONS.AWAITING_APPROVAL);
     }
 
     // A photo, a voice note, or a PDF with no caption: there is no text to reason about, and
@@ -375,7 +402,7 @@ const handleInboundMessageTurn = async ({
         lastLeadMessage: null,
       });
 
-      return;
+      return turnOutcome('waiting', AI_TURN_REASONS.ESCALATED);
     }
 
     // ---- Is this conversation an established lead? -----------------------
@@ -437,19 +464,23 @@ const handleInboundMessageTurn = async ({
     // ---- The service-enquiry gate ----------------------------------------
     //
     // Everything above asks whether we MAY answer. This asks the only question that matters:
-    // is the message in front of us an actual enquiry about this business? If it is not, the
-    // AI says nothing at all - and, just as importantly, nothing is written that would stop it
-    // answering the NEXT message. Someone who opens with "hi" gets silence; when they follow it
-    // with "I need a photographer for December", that one is judged on its own and answered.
+    // is the message in front of us an enquiry about this business, or a person saying hello to
+    // it? If it is neither, the AI says nothing at all - and, just as importantly, nothing is
+    // written that would stop it answering the NEXT message.
     //
     // The whole decision lives in ai-eligibility.ts. Do not add a second opinion here.
     const recentMessages = await findMessagesByConversationCursor({
       organizationId,
       conversationId: conversation._id,
-      limit: INTENT_TRANSCRIPT_MESSAGE_LIMIT,
+      limit: REPLY_TRANSCRIPT_MESSAGE_LIMIT,
     });
 
     const transcript = buildTranscript(recentMessages);
+    const history = describeInboundHistory(recentMessages, {
+      inboundMessageId,
+      messageType,
+      openEnquiry: conversation.aiIntent === AI_INTENTS.SALES_LEAD,
+    });
     const eligibility = await canAiRespondToInbound({
       inboundText,
       ownerInstruction: effectiveOwnerInstruction,
@@ -458,7 +489,8 @@ const handleInboundMessageTurn = async ({
       // "hi". Only those two things change; the empty-text check and every other deterministic
       // reason inside the gate still run.
       leadQualified,
-      transcript,
+      transcript: transcript.slice(-INTENT_TRANSCRIPT_TURN_LIMIT),
+      history,
       classifyIntent: (({ message, transcript }) =>
         aiBrainClient.classifyIntent({
           conversationId: conversation._id.toString(),
@@ -475,6 +507,7 @@ const handleInboundMessageTurn = async ({
         intent: eligibility.intent,
         decision: eligibility.respond ? 'RESPOND' : 'IGNORE',
         reason: eligibility.reason,
+        mode: eligibility.mode,
         messageCount: inboundMessageCount,
       },
       'AI_ELIGIBILITY',
@@ -547,7 +580,20 @@ const handleInboundMessageTurn = async ({
         }),
       );
 
-      return;
+      if (eligibility.reason === AI_ELIGIBILITY_REASONS.CLASSIFIER_UNAVAILABLE) {
+        // Not a decision about the message, only a failure to make one. Out of credits waits for
+        // a person; anything that might pass is tried again.
+        if (aiPauseCode(eligibility.error)) {
+          return turnOutcome('waiting', AI_TURN_REASONS.AI_PAUSED_FOR_WORKSPACE);
+        }
+
+        return turnOutcome(
+          isRetryableAiError(eligibility.error) ? 'retry' : 'failed',
+          AI_ELIGIBILITY_REASONS.CLASSIFIER_UNAVAILABLE,
+        );
+      }
+
+      return turnOutcome('skipped', eligibility.reason);
     }
 
     trace.pass(PIPELINE_STAGE.AI_ELIGIBILITY, () => ({
@@ -557,6 +603,66 @@ const handleInboundMessageTurn = async ({
     }));
 
     const context = await buildAiBrainContext({ organizationId, category: conversation.aiCategory });
+
+    // HELLO GETS A WELCOME, NOT A SALES PITCH. Separate from the qualifying loop below because
+    // nothing that loop does belongs here: no facts to merge, no stage to move, no approval, no
+    // lead score - and the key prefix tells delivery not to call this person a qualified lead.
+    if (eligibility.mode === 'greeting') {
+      brainCallStartedAt = Date.now();
+      const organization = await findOrganizationById(organizationId);
+      const greeting = await aiBrainClient.getGreeting(conversation._id.toString(), {
+        text: inboundText,
+        transcript,
+        returning: history.everReplied === true,
+        leadName: conversation.displayName ?? '',
+        businessName: organization?.name ?? '',
+        knowledgeText: context.knowledgeText,
+        rulesText: context.rulesText,
+        styleExamples: context.styleExamples,
+        today: context.today,
+      });
+
+      if ((greeting.message ?? '').trim() === '') {
+        return turnOutcome('retry', AI_TURN_REASONS.AI_UNAVAILABLE);
+      }
+
+      if (isStillLatest && !(await isStillLatest())) {
+        return turnOutcome('skipped', AI_TURN_REASONS.OVERTAKEN);
+      }
+
+      if (await hasStaffReplied?.()) {
+        return turnOutcome('skipped', AI_TURN_REASONS.ANSWERED_BY_STAFF);
+      }
+
+      const systemUser = await getOrCreateAiSystemUser({ organizationId });
+      const queued = await outboundMessageService.enqueueOutboundMessage({
+        organizationId,
+        conversation,
+        actor: systemUser as HydratedDocument<UserDocument>,
+        body: greeting.message,
+        idempotencyKey: `${GREETING_KEY_PREFIX}${inboundMessageId.toString()}`,
+        authoredBy: MESSAGE_AUTHORS.AI,
+      });
+
+      if (queued?.created !== false) {
+        await createActivity({
+          organizationId,
+          whatsappAccountId: conversation.whatsappAccountId,
+          conversationId: conversation._id,
+          eventType: ACTIVITY_EVENTS.AI_BRAIN_MESSAGE_SENT,
+          summary: 'AI answered a greeting and asked how it can help.',
+          metadata: { reason: eligibility.reason },
+        });
+      }
+
+      trace.pass(PIPELINE_STAGE.AI_DECISION, () => ({
+        decision: 'greeted',
+        ms: Date.now() - brainCallStartedAt!,
+        reply: tracePreview(greeting.message),
+      }));
+
+      return turnOutcome('replied', AI_TURN_REASONS.GREETED);
+    }
 
     trace.pass(PIPELINE_STAGE.AI_CONTEXT, () => ({
       category: conversation.aiCategory || '(none)',
@@ -600,6 +706,29 @@ const handleInboundMessageTurn = async ({
         : {}),
       reply: tracePreview(result.message),
     }));
+
+    // Read after the model has answered, which took seconds. If they have said more since, this
+    // draft answers half of it: dropped before anything is written, and the newer turn - already
+    // open, and able to see both messages - replies to the whole thing once.
+    if (isStillLatest && !(await isStillLatest())) {
+      trace.stop(
+        PIPELINE_STAGE.AI_DECISION,
+        'the customer wrote again while this was being drafted, so the newer message will be answered instead',
+        () => ({ conversation: conversation._id.toString() }),
+      );
+
+      return turnOutcome('skipped', AI_TURN_REASONS.OVERTAKEN);
+    }
+
+    if (await hasStaffReplied?.()) {
+      trace.stop(
+        PIPELINE_STAGE.AI_DECISION,
+        'a colleague answered while this was being drafted, so it is dropped rather than sent as a second answer',
+        () => ({ conversation: conversation._id.toString() }),
+      );
+
+      return turnOutcome('skipped', AI_TURN_REASONS.ANSWERED_BY_STAFF);
+    }
 
     let escalated = false;
 
@@ -780,11 +909,22 @@ const handleInboundMessageTurn = async ({
         lastLeadMessage: inboundText,
       });
     }
+
+    switch (result.status) {
+      case AI_BRAIN_RESULT_STATUSES.ASKED:
+        return turnOutcome('replied', AI_TURN_REASONS.REPLIED);
+      case AI_BRAIN_RESULT_STATUSES.AWAITING_APPROVAL:
+        return turnOutcome('waiting', AI_TURN_REASONS.AWAITING_APPROVAL);
+      case AI_BRAIN_RESULT_STATUSES.ESCALATED:
+        return turnOutcome('waiting', AI_TURN_REASONS.ESCALATED);
+      default:
+        return turnOutcome('skipped', AI_TURN_REASONS.NO_REPLY_NEEDED);
+    }
   } catch (error: unknown) {
     trace.fail(PIPELINE_STAGE.AI_DECISION, error, () => ({
       conversation: conversation._id.toString(),
       ms: brainCallStartedAt === null ? undefined : Date.now() - brainCallStartedAt,
-      outcome: 'conversation left unautomated for this turn',
+      outcome: 'no reply this time',
     }));
 
     const paused = aiPauseCode(error);
@@ -796,12 +936,20 @@ const handleInboundMessageTurn = async ({
         { code: paused, conversationId: conversation._id.toString() },
         'AI is paused for this workspace; conversation left for a person this turn.',
       );
-    } else {
-      logger.error(
-        { err: error, conversationId: conversation._id.toString() },
-        'ai-brain-service call failed while handling an inbound message; conversation left unautomated for this turn.',
-      );
+
+      return turnOutcome('waiting', AI_TURN_REASONS.AI_PAUSED_FOR_WORKSPACE);
     }
+
+    logger.error(
+      { err: error, conversationId: conversation._id.toString() },
+      'The AI could not answer an inbound message this time.',
+    );
+
+    // Trying the same message again is safe: the reply is keyed on the message id, so a first
+    // attempt that got as far as queueing one cannot produce a second.
+    return isRetryableAiError(error)
+      ? turnOutcome('retry', AI_TURN_REASONS.AI_UNAVAILABLE)
+      : turnOutcome('failed', AI_TURN_REASONS.AI_REFUSED);
   }
 };
 

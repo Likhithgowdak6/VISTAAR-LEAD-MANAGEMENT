@@ -38,10 +38,12 @@ async def context(monkeypatch):
     database = AsyncMongoMockClient()['nurture_restart']
     monkeypatch.setattr(db, 'get_database', lambda: database)
     org, cid = ObjectId(), ObjectId()
-    conversation = {'_id': cid, 'organizationId': org, 'whatsappAccountId': ObjectId(),
+    account = ObjectId()
+    await database.whatsappaccounts.insert_one({'_id': account, 'organizationId': org, 'status': 'active'})
+    conversation = {'_id': cid, 'organizationId': org, 'whatsappAccountId': account,
         'stage': 'contacted', 'aiAutomationEnabled': True, 'nurtureEnabled': True,
         'createdAt': NOW-timedelta(days=15), 'lastInboundAt': NOW-timedelta(days=5),
-        'lastOutboundAt': NOW-timedelta(days=4), 'nurtureStep': 4}
+        'lastOutboundAt': NOW-timedelta(days=4), 'nurtureStep': 1}
     await database.conversations.insert_one(conversation)
     return database, org, cid, conversation
 
@@ -73,7 +75,7 @@ async def test_reply_does_not_override_owner_pause_or_opt_out(context):
 async def test_our_own_reply_does_not_reset_silence_step(context):
     _, org, cid, _ = context
     updated = await update_conversation_preview(cid, org, last_message_at=NOW, unread_count_increment=0)
-    assert updated['nurtureStep'] == 4
+    assert updated['nurtureStep'] == 1
 
 
 @pytest.mark.asyncio
@@ -87,19 +89,23 @@ async def test_reply_then_ai_answer_then_silence_restarts_step_one(context, monk
         queued.append(kwargs)
         return {'_id':ObjectId()}
     monkeypatch.setattr(nurture_sweep, 'enqueue_outbound_message', enqueue)
+    delivered = [{'direction': 'out', 'status': 'sent', 'body': 'Synthetic answer'}]
     service = nurture_sweep.NurtureSweepService(
-        message_repo=type('Messages', (), {'find_messages_by_conversation_cursor':AsyncMock(return_value=[])})(),
+        message_repo=type('Messages', (), {'find_messages_by_conversation_cursor':AsyncMock(return_value=delivered)})(),
         get_followup_fn=followup, create_activity_fn=AsyncMock(),
         # process_conversation re-checks Follow-ups before the AI call; this synthetic org is entitled.
         feature_enabled_fn=AsyncMock(return_value=True))
+    third_day = NOW - timedelta(days=5) + timedelta(hours=73)
+    await database.conversations.update_one({'_id':cid}, {'$set':{'lastOutboundAt':NOW-timedelta(days=4)}})
     old = await database.conversations.find_one({'_id':cid})
-    assert await service.process_conversation(old, NOW) == 'nudged'
-    reply = NOW+timedelta(minutes=10)
+    assert await service.process_conversation(old, third_day) == 'nudged'
+    assert followup.call_args.kwargs['step'] == 2
+    reply = third_day+timedelta(minutes=10)
     await update_conversation_preview(cid, org, last_inbound_at=reply, last_message_at=reply)
     await database.conversations.update_one({'_id':cid}, {'$set':{'lastOutboundAt':reply+timedelta(minutes=1)}})
     restarted = await database.conversations.find_one({'_id':cid})
-    assert await service.process_conversation(restarted, reply+timedelta(hours=1)) == 'skipped'
-    assert await service.process_conversation(restarted, reply+timedelta(hours=2, minutes=1)) == 'nudged'
+    assert await service.process_conversation(restarted, reply+timedelta(hours=3)) == 'skipped'
+    assert await service.process_conversation(restarted, reply+timedelta(hours=24, minutes=1)) == 'nudged'
     assert followup.call_args.kwargs['step'] == 1
     assert queued[0]['idempotency_key'] != queued[1]['idempotency_key']
     assert (await database.conversations.find_one({'_id':cid}))['nurtureStep'] == 1
@@ -123,6 +129,19 @@ async def test_old_expired_cycle_cannot_pause_new_conversation(context):
         expected_cycle={'lastInboundAt':old['lastInboundAt'], 'nurtureResumedAt':None})
     assert result is None
     assert (await database.conversations.find_one({'_id':cid}))['aiAutomationEnabled'] is True
+
+
+@pytest.mark.asyncio
+async def test_a_pause_made_by_a_person_is_never_relabelled_as_silence(context):
+    """Silence undoes itself when the lead writes again. A person stepping in must not."""
+    database, org, cid, old = context
+    took_over = 'You replied here, so the AI stepped back.'
+    await database.conversations.update_one({'_id': cid}, {'$set': {
+        'aiAutomationEnabled': False, 'aiAutomationPausedReason': took_over}})
+    result = await mark_conversation_cold(cid, org, 'went quiet',
+        expected_cycle={'lastInboundAt':old['lastInboundAt'], 'nurtureResumedAt':None})
+    assert result is None
+    assert (await database.conversations.find_one({'_id':cid}))['aiAutomationPausedReason'] == took_over
 
 
 @pytest.mark.asyncio

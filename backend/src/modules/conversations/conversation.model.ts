@@ -304,6 +304,17 @@ export interface ConversationDocument {
    *  human-written CRM note and the two must not overwrite each other. Null until someone asks
    *  for one: it is generated on demand, never on every inbound message. */
   aiSummary: ConversationAiSummary | null;
+  /**
+   * What became of the customer's latest message, as far as the AI is concerned. Null until a
+   * message arrives after this field existed.
+   *
+   * TWO JOBS. It is the durable half of the inbound turn: the debounce window that groups a
+   * customer's messages lives in memory, so a restart (or a brain call that failed) used to lose
+   * the turn and the customer was never answered. A turn that is still open past `dueAt` is
+   * picked up again. And it is the answer to "why has nobody replied?", which staff otherwise
+   * had to read server logs for. See whatsapp/ingestion/inbound-turn.service.ts.
+   */
+  aiTurn: ConversationAiTurn | null;
   /** When `aiSummary` was written. */
   aiSummaryGeneratedAt: Date | null;
   /** How many messages the thread held when `aiSummary` was written. A summary is stale - and
@@ -312,6 +323,47 @@ export interface ConversationDocument {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** Where one inbound turn stands. `pending`, `processing` and `retry` are open; the rest are final. */
+export const AI_TURN_STATUSES = Object.freeze({
+  PENDING: 'pending',
+  PROCESSING: 'processing',
+  RETRY: 'retry',
+  /** A reply was queued for the customer. */
+  REPLIED: 'replied',
+  /** A person has to act first: an approval, an escalation, a paused workspace. */
+  WAITING: 'waiting',
+  /** The AI looked and deliberately said nothing. */
+  SKIPPED: 'skipped',
+  /** It should have answered and could not, after every retry. */
+  FAILED: 'failed',
+} as const);
+
+export type AiTurnStatus = (typeof AI_TURN_STATUSES)[keyof typeof AI_TURN_STATUSES];
+
+export interface ConversationAiTurn {
+  /** The inbound message this turn answers - the last one, when several arrived together. */
+  messageId: Types.ObjectId;
+  status: AiTurnStatus;
+  attempts: number;
+  /** When an open turn may be picked up again. Null once it is final. */
+  dueAt: Date | null;
+  /** A code, never customer text. crm-api/app/ai_status.py puts it into words. */
+  reason: string | null;
+  updatedAt: Date;
+}
+
+const conversationAiTurnSchema = new mongoose.Schema<ConversationAiTurn>(
+  {
+    messageId: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', required: true },
+    status: { type: String, enum: Object.values(AI_TURN_STATUSES), required: true },
+    attempts: { type: Number, default: 0, min: 0 },
+    dueAt: { type: Date, default: null },
+    reason: { type: String, trim: true, maxlength: 80, default: null },
+    updatedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
 
 const conversationSchema = new mongoose.Schema<ConversationDocument>(
   {
@@ -765,6 +817,11 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
     // Stored as a nested object rather than five flat columns because it is written and read as
     // one thing - the AI produces all five fields in a single call, and a half-updated summary
     // would be worse than none. `_id: false`: it is a value, not a sub-document with identity.
+    aiTurn: {
+      type: conversationAiTurnSchema,
+      default: null,
+    },
+
     aiSummary: {
       type: new mongoose.Schema<ConversationAiSummary>(
         {
@@ -793,6 +850,13 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
   {
     timestamps: true,
   },
+);
+
+// The recovery sweep's own query: open turns whose time has come. Partial, so the index holds only
+// the handful of turns in flight rather than every conversation ever answered.
+conversationSchema.index(
+  { 'aiTurn.dueAt': 1 },
+  { name: 'ai_turn_due', partialFilterExpression: { 'aiTurn.dueAt': { $type: 'date' } } },
 );
 
 conversationSchema.index(

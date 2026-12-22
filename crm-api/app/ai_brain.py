@@ -72,6 +72,8 @@ _BRAIN_FEATURES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"/v1/proposals/(generate|revise)"), "proposal"),
     (re.compile(r"/v1/conversations/[^/]+/outcome"), "outcome_check"),
     (re.compile(r"/v1/conversations/[^/]+/followup"), "follow_up"),
+    # A hello from a new contact, priced like the other first message to a lead.
+    (re.compile(r"/v1/conversations/[^/]+/greeting"), "lead_greeting"),
     (re.compile(r"/v1/conversations/[^/]+/summary"), "summary"),
 )
 
@@ -403,8 +405,27 @@ async def get_followup(
         "knowledge_text": params.get("knowledgeText", params.get("knowledge_text", "")),
         "style_examples": params.get("styleExamples", params.get("style_examples", "")),
         "promise_context": params.get("promiseContext", params.get("promise_context", "")),
+        "business_name": params.get("businessName", params.get("business_name", "")),
+        "rules_text": params.get("rulesText", params.get("rules_text", "")),
+        "today": params.get("today", ""),
     }
     return await _post(f"/v1/conversations/{conversation_id}/followup", body)
+
+
+async def get_greeting(conversation_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """`getGreeting`. POST /v1/conversations/{conversation_id}/greeting. Returns { message }."""
+    body = {
+        "text": params.get("text", ""),
+        "transcript": params.get("transcript", []),
+        "returning": bool(params.get("returning")),
+        "lead_name": params.get("leadName", ""),
+        "business_name": params.get("businessName", ""),
+        "knowledge_text": params.get("knowledgeText", ""),
+        "rules_text": params.get("rulesText", ""),
+        "style_examples": params.get("styleExamples", ""),
+        "today": params.get("today", ""),
+    }
+    return await _post(f"/v1/conversations/{conversation_id}/greeting", body)
 
 
 async def send_lead_message(

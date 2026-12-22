@@ -74,7 +74,7 @@ describe('turning chasing off', () => {
   it('warns that re-enabling restarts rather than catches up', async () => {
     render({ nurtureEnabled: false });
 
-    expect(screen.getByText(/starts the sequence again from two hours/)).toBeInTheDocument();
+    expect(screen.getByText(/starts the sequence again from the next day/)).toBeInTheDocument();
     expect(screen.getByText(/won’t send the messages it skipped/)).toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import { env, type Env } from '../../../config/env.js';
 import { paymentMessageStopReason } from './payment-message.guard.js';
+import { GREETING_KEY_PREFIX } from '../../ai-brain/inbound-history.js';
 import { nurtureMessageStopReason } from '../../ai-brain/silence-schedule.js';
 import { MESSAGE_AUTHORS } from '../../../constants/message-authors.js';
 import {
@@ -15,6 +16,7 @@ import { findConversationById as defaultFindConversationById } from '../../conve
 import { type MessageDocument } from '../../messages/message.model.js';
 import {
   claimNextOutboundMessage as defaultClaimNextOutboundMessage,
+  hasStaffReplySince as defaultHasStaffReplySince,
   markOutboundMessageFailed as defaultMarkOutboundMessageFailed,
   markOutboundMessageSent as defaultMarkOutboundMessageSent,
   rescheduleOutboundMessage as defaultRescheduleOutboundMessage,
@@ -55,6 +57,30 @@ const sanitizeDeliveryError = (error: unknown): string => {
   const err = error as { code?: unknown; name?: unknown } | null | undefined;
   return (err?.code ?? err?.name ?? 'send_failed') as string;
 };
+
+/** An answer to something the customer asked, as opposed to a follow-up we decided to send. */
+const DIRECT_REPLY_KEY_PREFIXES = ['ai-brain-asked:', 'ai-brain-approved:', GREETING_KEY_PREFIX];
+/** Matches DIRECT_REPLY_STALE_AFTER_MS in crm-api/app/outbound_delivery.py. */
+export const DIRECT_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000;
+
+export const isDirectReply = (idempotencyKey: string | null | undefined): boolean =>
+  DIRECT_REPLY_KEY_PREFIXES.some((prefix) => idempotencyKey?.startsWith(prefix) === true);
+
+const PERMANENT_FAILURE_EXPLANATIONS: Readonly<Record<string, string>> = {
+  media_missing: 'the attachment is recorded as stored but is not on disk, so there is nothing to send',
+  media_unsupported: 'this WhatsApp session cannot send attachments',
+  template_unsupported: 'this WhatsApp session cannot send approved templates',
+  window_closed: 'the 24-hour reply window closed while this was waiting, and it is not a template',
+  superseded_by_staff: 'a colleague answered after this was written, so it is dropped rather than sent',
+};
+
+const STAFF_APPROVED_KEY_PREFIX = 'ai-brain-approved:';
+
+/**
+ * A follow-up is written by the sweep, which does not look again before queueing it. Anything a
+ * colleague sent in the minutes it took to write counts as well. (A reply is checked by its turn.)
+ */
+const FOLLOW_UP_DRAFTING_MS = 5 * 60_000;
 
 export interface ContactPrivatePii {
   phone?: string | null;
@@ -152,6 +178,8 @@ export interface CreateOutboundDeliveryServiceOptions {
   /** Stamps the delivered/failed timestamps the inbox and analytics read. */
   recordOutboundDeliveryOutcome?: typeof defaultRecordOutboundDeliveryOutcome;
   findConversationById?: typeof defaultFindConversationById;
+  /** Whether a person has answered since a draft was written; see the guard that uses it. */
+  hasStaffReplySince?: typeof defaultHasStaffReplySince;
   publishEvent?: (options: {
     organizationId?: ObjectIdLike;
     conversationId?: ObjectIdLike;
@@ -228,6 +256,7 @@ export const createOutboundDeliveryService = ({
   mediaStorage = defaultMediaStorage,
   recordOutboundDeliveryOutcome = defaultRecordOutboundDeliveryOutcome,
   findConversationById = defaultFindConversationById,
+  hasStaffReplySince = defaultHasStaffReplySince,
   publishEvent = defaultPublishConversationChanged as CreateOutboundDeliveryServiceOptions['publishEvent'],
   computeBackoffMs = defaultComputeBackoffMs,
   now = () => new Date(),
@@ -276,10 +305,8 @@ export const createOutboundDeliveryService = ({
   }) => {
     trace.stop(
       PIPELINE_STAGE.OUTBOUND_DELIVERY,
-      reason === 'media_missing'
-        ? 'the attachment is recorded as stored but is not on disk, so there is nothing to send'
-        : 'this WhatsApp session cannot send attachments',
-      () => ({ step: 'media', message: message._id.toString() }),
+      PERMANENT_FAILURE_EXPLANATIONS[reason] ?? 'this message can never be sent',
+      () => ({ step: reason, message: message._id.toString() }),
     );
 
     await messageRepository.markOutboundMessageFailed({
@@ -531,10 +558,15 @@ export const createOutboundDeliveryService = ({
       // reply that goes out this wildly late reads worse than silence, so it is dropped rather
       // than sent. NURTURE_STALE_AFTER_MS is reused here rather than a duplicate env var - this
       // guard is conceptually general to any AI-authored send, not nurture-specific.
-      if (
-        message.scheduledAt &&
-        now().getTime() - message.scheduledAt.getTime() > config.NURTURE_STALE_AFTER_MS
-      ) {
+      //
+      // An ANSWER gets longer. When the number was disconnected for an hour, dropping what the
+      // customer asked for leaves them waiting for good, and the superseded check below already
+      // drops it if they have written again since.
+      const staleAfterMs = isDirectReply(message.idempotencyKey)
+        ? DIRECT_REPLY_STALE_AFTER_MS
+        : config.NURTURE_STALE_AFTER_MS;
+
+      if (message.scheduledAt && now().getTime() - message.scheduledAt.getTime() > staleAfterMs) {
         trace.stop(
           PIPELINE_STAGE.OUTBOUND_DELIVERY,
           'this reply sat in the queue past NURTURE_STALE_AFTER_MS - sending it now would read worse than silence, so it is dropped',
@@ -601,6 +633,25 @@ export const createOutboundDeliveryService = ({
           permanent: true,
           reason: 'superseded_by_inbound',
         };
+      }
+
+      // (c3) SUPERSEDED BY A COLLEAGUE. Somebody answered from the dashboard while this draft was
+      // waiting out its "typing" delay, or a retry. Sending it as well answers the customer twice,
+      // seconds apart, and the two may not agree. A reply a person approved is that person's own
+      // answer, so it is not held to this.
+      if (
+        message.createdAt &&
+        !message.idempotencyKey?.startsWith(STAFF_APPROVED_KEY_PREFIX) &&
+        (await hasStaffReplySince({
+          organizationId,
+          conversationId: message.conversationId,
+          since: isAiFollowUpMessage(message.idempotencyKey)
+            ? new Date(message.createdAt.getTime() - FOLLOW_UP_DRAFTING_MS)
+            : message.createdAt,
+        }))
+      ) {
+        await failPermanently({ organizationId, message, reason: 'superseded_by_staff', trace });
+        return { delivered: false, failed: true, permanent: true, reason: 'superseded_by_staff' };
       }
 
       if (
@@ -750,6 +801,16 @@ export const createOutboundDeliveryService = ({
               text: message.body,
             });
 
+      // FIRST, before any database write. WhatsApp reflects our own send back within a tenth of a
+      // second, and a reflection the echo guard does not know yet reads as the owner typing: the AI
+      // steps back from a lead nobody took over. It never throws.
+      if (message.whatsappAccountId) {
+        await echoGuardService.remember({
+          accountId: message.whatsappAccountId,
+          providerMessageId: result?.providerMessageId ?? null,
+        });
+      }
+
       await messageRepository.markOutboundMessageSent({
         messageId: message._id,
         organizationId,
@@ -775,8 +836,6 @@ export const createOutboundDeliveryService = ({
         });
       });
 
-      // Every successful send is remembered so the echo guard can recognize our own message
-      // when Baileys reflects it back as a `fromMe` inbound event.
       trace.pass(PIPELINE_STAGE.OUTBOUND_DELIVERY, () => ({
         step: 'sent',
         message: message._id.toString(),
@@ -784,22 +843,6 @@ export const createOutboundDeliveryService = ({
         providerMessageId: result?.providerMessageId ?? '(none returned)',
         body: tracePreview(message.body),
       }));
-
-      // `whatsappAccountId` became nullable when messages gained a channel, and an Instagram
-      // message legitimately has none - but this is the WhatsApp delivery path, reached only for
-      // a message that named an account. Narrowed rather than asserted with `!`, because the
-      // echo guard is what stops Baileys reflecting this send back as a new inbound message:
-      // skipping it silently would duplicate the message in the customer's thread.
-      const echoAccountId = message.whatsappAccountId;
-
-      if (!echoAccountId) {
-        throw new Error('OUTBOUND_MESSAGE_MISSING_ACCOUNT');
-      }
-
-      await echoGuardService.remember({
-        accountId: echoAccountId,
-        providerMessageId: result?.providerMessageId ?? null,
-      });
 
       // THE CONVERSATION IS NOW AN ESTABLISHED LEAD - and this is the only place that can
       // honestly say so. The eligibility gate's verdict was a classifier's guess; a draft that
@@ -813,7 +856,12 @@ export const createOutboundDeliveryService = ({
       // Idempotent and atomic in the repository, so a retried delivery cannot re-stamp it, and
       // failure-isolated here: a conversation that cannot be marked must not turn a message that
       // WAS delivered into a failed one, which would resend it.
-      if (message.authoredBy === MESSAGE_AUTHORS.AI) {
+      //
+      // NOT FOR A WELCOME. Answering "hi" says nothing about whether this is a customer.
+      if (
+        message.authoredBy === MESSAGE_AUTHORS.AI &&
+        !message.idempotencyKey?.startsWith(GREETING_KEY_PREFIX)
+      ) {
         await confirmLeadQualification({
           conversationId: message.conversationId,
           organizationId,

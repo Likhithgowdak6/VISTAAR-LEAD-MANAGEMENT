@@ -1,3 +1,13 @@
+# crm-worker sends the follow-ups and crm-api tells staff when the next one is due, so both have to
+# read the same settings.
+x-follow-up-settings: &follow-up-settings
+  NURTURE_ENABLED: ${NURTURE_ENABLED:-true}
+  NURTURE_FOLLOW_UP_HOURS: ${NURTURE_FOLLOW_UP_HOURS:-24,72,168}
+  NURTURE_SWEEP_INTERVAL_MS: ${NURTURE_SWEEP_INTERVAL_MS:-300000}
+  FOLLOW_UP_WINDOW_START: ${FOLLOW_UP_WINDOW_START:-10}
+  FOLLOW_UP_WINDOW_END: ${FOLLOW_UP_WINDOW_END:-19}
+  PROMISE_FOLLOW_UP_ENABLED: ${PROMISE_FOLLOW_UP_ENABLED:-true}
+
 services:
   mongo:
     image: mongo:8
@@ -91,6 +101,7 @@ services:
     volumes:
       - ./var/media:/app/var/media
     environment:
+      <<: *follow-up-settings
       # Core
       MONGODB_URI: ${MONGODB_URI:?pass --env-file .env --env-file backend/.env}
       REDIS_URL: ${REDIS_URL:?pass --env-file .env --env-file backend/.env}
@@ -201,6 +212,7 @@ services:
     volumes:
       - ./var/media:/app/var/media
     environment:
+      <<: *follow-up-settings
       # Core
       MONGODB_URI: ${MONGODB_URI:?pass --env-file .env --env-file backend/.env}
       REDIS_URL: ${REDIS_URL:?pass --env-file .env --env-file backend/.env}
@@ -295,8 +307,6 @@ services:
       WHATSAPP_OUTBOUND_DELIVERY_ENABLED: ${WHATSAPP_OUTBOUND_DELIVERY_ENABLED:-true}
       LEAD_IMPORT_ENABLED: ${LEAD_IMPORT_ENABLED:-true}
       REMINDERS_ENABLED: ${REMINDERS_ENABLED:-true}
-      NURTURE_ENABLED: ${NURTURE_ENABLED:-true}
-      PROMISE_FOLLOW_UP_ENABLED: ${PROMISE_FOLLOW_UP_ENABLED:-true}
       DAILY_JOBS_ENABLED: ${DAILY_JOBS_ENABLED:-true}
       EVENT_REMINDERS_ENABLED: ${EVENT_REMINDERS_ENABLED:-true}
       OWNER_CALL_ESCALATION_ENABLED: ${OWNER_CALL_ESCALATION_ENABLED:-false}

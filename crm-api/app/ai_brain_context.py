@@ -15,7 +15,9 @@ from zoneinfo import ZoneInfo
 from app.ai_knowledge_common import AI_KNOWLEDGE_CATEGORIES
 from app.ai_knowledge_repository import find_active_knowledge_for_organization
 from app.category_playbooks import required_fields_for_category, service_brief_for_category
+from app import db
 from app.config import settings
+from app.message_direction import is_inbound, is_outbound
 from app.sales_setup import BANQUET_FIELDS, BANQUET_SERVICE_BRIEF
 
 NO_CATALOG = "(no plans configured - do not quote any price)"
@@ -61,10 +63,26 @@ def _join_knowledge(items: list[dict[str, Any]]) -> str:
 DEFAULT_RULES_TEXT = _join_knowledge(DEFAULT_AI_RULES)
 
 
+def _never_reached_customer(message: dict[str, Any]) -> bool:
+    """
+    Something we wrote that the customer never saw: a failed send, or an AI draft still queued.
+
+    The draft matters most. When somebody adds a line while the AI is "typing", that draft is
+    dropped and a new reply is written; left in the transcript, the AI would believe it had already
+    answered. A person's queued message stays in: it will be sent, and the AI should know of it.
+    """
+    if not is_outbound(message):
+        return False
+    status = message.get("status")
+    return status in ("failed", "failed_permanent") or (
+        message.get("authoredBy") == "ai" and status in ("queued", "created")
+    )
+
+
 def build_transcript(recent_messages: list[dict[str, Any]]) -> list[dict[str, str]]:
     """
     Transforms stored messages into [{'role': 'lead'|'us', 'text': '...'}] array.
-    Oldest-first, blank-bodied messages dropped.
+    Oldest-first, blank-bodied and undelivered messages dropped.
     """
     transcript: list[dict[str, str]] = []
     # If messages are newest-first, reverse to oldest-first
@@ -72,9 +90,9 @@ def build_transcript(recent_messages: list[dict[str, Any]]) -> list[dict[str, st
 
     for msg in messages_copy:
         body = (msg.get("body") or "").strip()
-        if not body:
+        if not body or _never_reached_customer(msg):
             continue
-        role = "lead" if msg.get("direction") == "in" else "us"
+        role = "lead" if is_inbound(msg) else "us"
         transcript.append({"role": role, "text": msg.get("body") or ""})
 
     return transcript
@@ -124,7 +142,9 @@ async def build_ai_brain_context(
     if banquet:
         rules_text = DEFAULT_RULES_TEXT + "\n" + rules_text
 
+    organization = await db.get_database()["organizations"].find_one({"_id": organization_id}, {"name": 1})
     return {
+        "businessName": (organization or {}).get("name") or "",
         "requiredFields": list(BANQUET_FIELDS if banquet else required_fields_for_category(category)),
         "serviceBrief": BANQUET_SERVICE_BRIEF if banquet else service_brief_for_category(category),
         "catalogText": _join_knowledge(pricing) if pricing else NO_CATALOG,

@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from app import ai_draft, db
 from app.instagram_send import InstagramSendUnavailable, send_instagram_reply
 from app.cloud_templates import validate_send as validate_cloud_send
+from app.ai_status import describe_ai_status
 from app.activity import create_activity, find_activity_for_conversation, serialize_activity_log
 from app.category_playbooks import CATEGORY_PLAYBOOKS, SELECTABLE_AI_CATEGORIES
 from app.conversation_access import (
@@ -448,6 +449,30 @@ async def get_lead_submissions(
         "data": serialized,
         "meta": {"count": len(serialized)},
     }
+
+
+@router.get("/{conversationId}/ai-status")
+async def get_ai_status(
+    conversationId: str,
+    auth: AuthContext = Depends(_require_read),
+) -> dict[str, Any]:
+    """What the AI is doing on this conversation and why it is waiting, for the lead panel."""
+    validate_object_id(conversationId)
+
+    try:
+        conv = await load_visible_conversation_for_actor(
+            conversation_id=conversationId,
+            organization_id=auth.organization_id,
+            actor_id=auth.user_id,
+            permissions=auth.permissions,
+        )
+    except ConversationNotFound:
+        raise _error(404, "CONVERSATION_NOT_FOUND", "Conversation not found.")
+    except ConversationAccessDenied:
+        raise _error(403, "CONVERSATION_ACCESS_DENIED", "You do not have access to this conversation.")
+
+    await _channel_guard(auth, conv)
+    return {"data": await describe_ai_status(conv)}
 
 
 @router.get("/{conversationId}/summary")
@@ -1014,6 +1039,9 @@ async def post_message(
             "$set": {
                 "lastMessageAt": now_dt,
                 "lastMessagePreview": msg_doc["body"] or (body.media.get("mimeType") if body.media else "Media"),
+                # Follow-ups are timed from our last message, and one typed here is ours too.
+                # Without it a customer could be chased an hour after staff had written to them.
+                "lastOutboundAt": now_dt,
                 "lastHandledBy": _to_object_id(auth.user_id),
                 "lastHandledAt": now_dt,
                 "updatedAt": now_dt,

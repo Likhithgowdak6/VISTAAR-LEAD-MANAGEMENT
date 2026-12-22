@@ -26,6 +26,7 @@ import {
 import { createRealtimeOutboxRunner } from './modules/realtime/realtime-outbox.runner.js';
 import { createDeliveryRunner } from './modules/whatsapp/delivery/delivery-runner.js';
 import { createCloudWebhookInboxRunner } from './modules/whatsapp/cloud/cloud-webhook.inbox.js';
+import { createInboundTurnRunner } from './modules/whatsapp/ingestion/inbound-message.service.js';
 import { getSessionManager } from './modules/whatsapp/sessions/session-manager.instance.js';
 
 interface BackgroundRunnerHandle {
@@ -35,6 +36,7 @@ interface BackgroundRunnerHandle {
 
 let deliveryRunner: BackgroundRunnerHandle | null = null;
 let cloudInboxRunner: BackgroundRunnerHandle | null = null;
+let inboundTurnRunner: BackgroundRunnerHandle | null = null;
 let realtimeOutboxRunner: BackgroundRunnerHandle | null = null;
 let leadImportRunner: BackgroundRunnerHandle | null = null;
 let nurtureRunner: BackgroundRunnerHandle | null = null;
@@ -115,6 +117,7 @@ export interface StartServerParams {
   createRealtimeOutboxRunnerFn?: () => BackgroundRunnerHandle;
   createDeliveryRunnerFn?: () => BackgroundRunnerHandle;
   createCloudWebhookInboxRunnerFn?: () => BackgroundRunnerHandle;
+  createInboundTurnRunnerFn?: () => BackgroundRunnerHandle;
   createLeadImportRunnerFn?: () => BackgroundRunnerHandle;
   createNurtureRunnerFn?: () => BackgroundRunnerHandle;
   createPromiseFollowUpRunnerFn?: () => BackgroundRunnerHandle;
@@ -143,6 +146,7 @@ export const startServer = async ({
   createRealtimeOutboxRunnerFn = createRealtimeOutboxRunner,
   createDeliveryRunnerFn = createDeliveryRunner,
   createCloudWebhookInboxRunnerFn = createCloudWebhookInboxRunner,
+  createInboundTurnRunnerFn = createInboundTurnRunner,
   createLeadImportRunnerFn = createLeadImportRunner,
   createNurtureRunnerFn = createNurtureRunner,
   createPromiseFollowUpRunnerFn = createPromiseFollowUpRunner,
@@ -192,6 +196,18 @@ export const startServer = async ({
     cloudInboxRunner = inboxRunner;
     rollbackSteps.push(() => { inboxRunner.stop(); if (cloudInboxRunner === inboxRunner) cloudInboxRunner = null; });
     inboxRunner.start();
+
+    // Outside the block below on purpose: inbound messages are answered in this process whichever
+    // one runs the business sweeps, so this is also where an unanswered one is picked up again.
+    const turnRunner = createInboundTurnRunnerFn();
+    inboundTurnRunner = turnRunner;
+    rollbackSteps.push(() => {
+      turnRunner.stop();
+      if (inboundTurnRunner === turnRunner) {
+        inboundTurnRunner = null;
+      }
+    });
+    turnRunner.start();
 
     // Python owns business sweeps in the SaaS deployment; Node retains Baileys and delivery.
     if (!gatewayOnly) {
@@ -383,6 +399,8 @@ export const stopServer = async ({
     deliveryRunner?.stop();
     cloudInboxRunner?.stop();
     cloudInboxRunner = null;
+    inboundTurnRunner?.stop();
+    inboundTurnRunner = null;
     deliveryRunner = null;
     realtimeOutboxRunner?.stop();
     realtimeOutboxRunner = null;

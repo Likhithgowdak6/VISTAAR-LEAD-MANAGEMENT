@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import CallDetailDialog from '../components/calls/CallDetailDialog';
 import ActivitySection from '../components/lead/ActivitySection';
 import AiAutomationSection from '../components/lead/AiAutomationSection';
+import AiStatusSection from '../components/lead/AiStatusSection';
 import AssignmentControl from '../components/lead/AssignmentControl';
 import CallAction from '../components/lead/CallAction';
 import DeleteChatSection from '../components/lead/DeleteChatSection';
@@ -288,6 +289,7 @@ const LeadDetailPage = ({ conversationId, onMessage, onBack, onChanged, onDelete
                     setConversation((current) => current && { ...current, aiCategory });
                     bumpActivity();
                   }} /></Block>
+                  <Block><AiStatusSection conversationId={conversation.id} refreshKey={activityKey} /></Block>
                   <Block>
                     <AiAutomationSection conversationId={conversation.id} aiAutomationEnabled={conversation.aiAutomationEnabled ?? false}
                       aiAutomationPausedReason={conversation.aiAutomationPausedReason ?? null} optedOutAt={conversation.optedOutAt ?? null} onAutomationChange={refresh} />

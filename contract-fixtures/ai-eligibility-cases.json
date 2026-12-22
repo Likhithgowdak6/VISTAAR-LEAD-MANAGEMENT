@@ -1,0 +1,388 @@
+{
+  "about": "May the AI answer this message, and how? Run by backend ai-eligibility.test.ts and crm-api test_ai_eligibility_contract.py. `history` fields default to a contact we know nothing about; `model` is what the intent classifier answers.",
+  "cases": [
+    {
+      "name": "new customer says Hi",
+      "text": "Hi",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "new customer says Hello",
+      "text": "Hello",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "elongated and shouted",
+      "text": "HIIII!!",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "only a wave",
+      "text": "👋",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "Good morning sir",
+      "text": "Good morning sir",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "Namaskara in Kannada",
+      "text": "ನಮಸ್ಕಾರ",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "Namaste in Hindi",
+      "text": "नमस्ते",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "folded hands from somebody new",
+      "text": "🙏",
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "folded hands in a conversation we have already answered",
+      "text": "🙏",
+      "history": {
+        "everReplied": true
+      },
+      "expect": {
+        "respond": false,
+        "reason": "no_text",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "a returning customer says Hi days later",
+      "text": "Hi",
+      "history": {
+        "everReplied": true
+      },
+      "expect": {
+        "respond": true,
+        "reason": "greeting",
+        "mode": "greeting",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "a second hello after ours",
+      "text": "Hello",
+      "history": {
+        "everReplied": true,
+        "greetedRecently": true
+      },
+      "expect": {
+        "respond": false,
+        "reason": "greeting_already_answered",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "hello delivered hours late after a reconnect",
+      "text": "Hi",
+      "history": {
+        "messageAgeMs": 25200000
+      },
+      "expect": {
+        "respond": false,
+        "reason": "message_too_old",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "two bots greeting each other",
+      "text": "Hi",
+      "history": {
+        "everReplied": true,
+        "unqualifiedReplies": 3
+      },
+      "expect": {
+        "respond": false,
+        "reason": "unqualified_reply_limit",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "a good morning picture is not a hello",
+      "text": "Good morning",
+      "history": {
+        "isTextMessage": false
+      },
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "hello? from somebody whose enquiry is unanswered",
+      "text": "hello?",
+      "history": {
+        "openEnquiry": true
+      },
+      "expect": {
+        "respond": true,
+        "reason": "open_enquiry",
+        "mode": "reply",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "Hi from an established lead",
+      "text": "Hi",
+      "leadQualified": true,
+      "expect": {
+        "respond": true,
+        "reason": "confirmed_lead",
+        "mode": "reply",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "greeting and enquiry in one turn",
+      "text": "Hi\nI need a photographer for 15 December",
+      "model": "sales_lead",
+      "expect": {
+        "respond": true,
+        "reason": "service_enquiry",
+        "mode": "reply",
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "greeting and something vague",
+      "text": "Hi, can I ask something",
+      "model": "unclear",
+      "expect": {
+        "respond": true,
+        "reason": "engaged_contact",
+        "mode": "greeting",
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "a stranger's vague message",
+      "text": "hmm not sure about that one",
+      "model": "unclear",
+      "expect": {
+        "respond": false,
+        "reason": "intent_not_sales_lead",
+        "mode": null,
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "yes, answering our question",
+      "text": "yes",
+      "model": "unclear",
+      "history": {
+        "everReplied": true,
+        "answeringAi": true,
+        "answeringQuestion": true
+      },
+      "expect": {
+        "respond": true,
+        "reason": "engaged_contact",
+        "mode": "greeting",
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "yes, with nothing asked",
+      "text": "yes",
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "okay from an established lead",
+      "text": "okay",
+      "leadQualified": true,
+      "expect": {
+        "respond": true,
+        "reason": "confirmed_lead",
+        "mode": "reply",
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "okay in an open enquiry the model finds unclear",
+      "text": "okay",
+      "model": "unclear",
+      "history": {
+        "openEnquiry": true
+      },
+      "expect": {
+        "respond": true,
+        "reason": "open_enquiry",
+        "mode": "reply",
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "thanks ends a conversation even after a question",
+      "text": "thanks",
+      "history": {
+        "everReplied": true,
+        "answeringAi": true,
+        "answeringQuestion": true
+      },
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "wrong number replying to our hello",
+      "text": "who gave you my number, this is a school office",
+      "model": "non_lead",
+      "history": {
+        "everReplied": true,
+        "answeringAi": true
+      },
+      "expect": {
+        "respond": false,
+        "reason": "intent_not_sales_lead",
+        "mode": null,
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "one-time password",
+      "text": "Your OTP is 123456",
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "one-time password to an established lead",
+      "text": "Your OTP is 123456",
+      "leadQualified": true,
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "one-time password that opens with a greeting",
+      "text": "Hi, your OTP is 123456",
+      "expect": {
+        "respond": false,
+        "reason": "deterministic_non_lead",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "empty body, as a broadcast arrives",
+      "text": "",
+      "expect": {
+        "respond": false,
+        "reason": "no_text",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "empty body on an established lead",
+      "text": "",
+      "leadQualified": true,
+      "expect": {
+        "respond": false,
+        "reason": "no_text",
+        "mode": null,
+        "modelAsked": false
+      }
+    },
+    {
+      "name": "enquiry typed in Kannada is readable",
+      "text": "ಮದುವೆಗೆ ಫೋಟೋಗ್ರಾಫರ್ ಬೇಕು",
+      "model": "sales_lead",
+      "expect": {
+        "respond": true,
+        "reason": "service_enquiry",
+        "mode": "reply",
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "the classifier is down",
+      "text": "I need a photographer",
+      "model": "error",
+      "expect": {
+        "respond": false,
+        "reason": "classifier_unavailable",
+        "mode": null,
+        "modelAsked": true
+      }
+    },
+    {
+      "name": "a person told the AI to speak",
+      "text": "",
+      "ownerInstruction": "Ask about the venue",
+      "expect": {
+        "respond": true,
+        "reason": "owner_directed",
+        "mode": "reply",
+        "modelAsked": false
+      }
+    }
+  ]
+}

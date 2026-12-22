@@ -23,6 +23,7 @@ describe('payment cancellation at the real outbound boundary', () => {
       messageRepository, sessionService,
       contactRepository: { findContactPrivatePiiForInternalUse: vi.fn().mockResolvedValue({ phone: '919999999999' }) },
       findConversationById: vi.fn().mockResolvedValue({ aiAutomationEnabled: true }),
+      hasStaffReplySince: vi.fn().mockResolvedValue(false),
       publishEvent: vi.fn().mockResolvedValue(null),
       now: () => new Date('2026-11-20T12:00:00Z'),
     } as never);

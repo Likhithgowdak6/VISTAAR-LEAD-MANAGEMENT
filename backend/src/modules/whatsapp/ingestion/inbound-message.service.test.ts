@@ -80,6 +80,8 @@ const createHarness = (
   conversationRepositoryOverrides: Record<string, unknown> = {},
   /** Swap the pass-through collector for a real window, in the burst tests. */
   burstCollectorOverride: unknown = immediateBurstCollector,
+  /** Extra message-repository doubles, e.g. looking up an already saved delivery. */
+  messageRepositoryOverrides: Record<string, unknown> = {},
 ) => {
   const conversation = {
     _id: 'conv-1',
@@ -107,9 +109,12 @@ const createHarness = (
     _id: 'msg-1',
     sentAt: new Date('2026-08-25T03:00:00.000Z'),
   });
+  const storeInboundMedia = vi.fn().mockResolvedValue({ stored: false, reason: 'disabled' });
   const logger = { error: vi.fn() };
 
   const service = createInboundMessageIngestionService({
+    config: { WHATSAPP_INBOUND_DEBOUNCE_MS: 3_000, MEDIA_INBOUND_DOWNLOAD_ENABLED: true } as never,
+    inboundMediaService: { storeInboundMedia } as never,
     burstCollector: burstCollectorOverride as never,
     contactRepository: {
       findOrCreateContactByProviderKey: vi.fn().mockResolvedValue({
@@ -131,6 +136,7 @@ const createHarness = (
     } as never,
     messageRepository: {
       createInboundMessage,
+      ...messageRepositoryOverrides,
     } as never,
     computeContactProviderKey: () => 'provider-key-1',
     // Injected for the same reason as the line above: the real one reaches the encryption keyring,
@@ -162,6 +168,7 @@ const createHarness = (
     updateAutomationState,
     updateConversationPreview,
     createInboundMessage,
+    storeInboundMedia,
     logger,
     run: async (perCall: Record<string, unknown> = {}) => {
       const result = await service.ingestInboundMessage({
@@ -1166,5 +1173,147 @@ describe('ingestInboundMessage - firm rejection', () => {
 
     expect(h.markOptedOut).toHaveBeenCalled();
     expect(h.sendOptOutAlert).toHaveBeenCalled();
+  });
+});
+
+describe('ingestInboundMessage - a message is owed an answer until it gets one', () => {
+  const NOW = new Date('2026-08-25T03:00:00.000Z');
+  const duplicateKey = Object.assign(new Error('E11000'), { code: 11000 });
+
+  it('writes the turn down before the burst window opens, with a time to recover it', async () => {
+    const openAiTurn = vi.fn().mockResolvedValue(undefined);
+    const collect = vi.fn();
+    const h = createHarness({}, {}, { openAiTurn }, { ...(immediateBurstCollector as object), collect });
+
+    await h.run();
+
+    expect(openAiTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-1', organizationId: 'org-1', messageId: 'msg-1' }),
+    );
+    const { dueAt } = openAiTurn.mock.calls[0]![0] as { dueAt: Date };
+    // Late enough that the ordinary path always gets there first.
+    expect(dueAt.getTime()).toBeGreaterThan(NOW.getTime() + 3_000);
+    expect(openAiTurn.mock.invocationCallOrder[0]!).toBeLessThan(collect.mock.invocationCallOrder[0]!);
+  });
+
+  it('does nothing more for a message WhatsApp delivers twice', async () => {
+    const openAiTurn = vi.fn();
+    const findMessageByProviderId = vi.fn().mockResolvedValue({
+      _id: 'msg-1',
+      createdAt: new Date(NOW.getTime() - 60_000),
+      sentAt: new Date(NOW.getTime() - 61_000),
+    });
+    const h = createHarness(
+      // The first delivery got as far as the conversation, so it was dealt with.
+      { lastInboundAt: new Date(NOW.getTime() - 61_000) },
+      {},
+      { openAiTurn },
+      undefined,
+      { findMessageByProviderId },
+    );
+    h.createInboundMessage.mockRejectedValueOnce(duplicateKey);
+
+    expect(await h.run()).toMatchObject({ persisted: false, duplicate: true });
+    expect(openAiTurn).not.toHaveBeenCalled();
+    expect(h.handleAutomation).not.toHaveBeenCalled();
+  });
+
+  it('leaves two deliveries racing each other to the one that won', async () => {
+    const h = createHarness({}, {}, {}, undefined, {
+      findMessageByProviderId: vi.fn().mockResolvedValue({
+        _id: 'msg-1', createdAt: new Date(NOW.getTime() - 200), sentAt: new Date(NOW.getTime() - 900),
+      }),
+    });
+    h.createInboundMessage.mockRejectedValueOnce(duplicateKey);
+
+    expect(await h.run()).toMatchObject({ duplicate: true });
+    expect(h.handleAutomation).not.toHaveBeenCalled();
+  });
+
+  it('opens the turn before the photo that came with it has been downloaded', async () => {
+    const openAiTurn = vi.fn().mockResolvedValue(undefined);
+    const downloadMedia = vi.fn();
+    const h = createHarness({}, { messageType: 'image', media: { mimeType: 'image/jpeg' }, downloadMedia }, { openAiTurn });
+    h.storeInboundMedia.mockImplementation(async () => {
+      expect(openAiTurn).toHaveBeenCalledTimes(1);
+      expect(h.updateConversationPreview).toHaveBeenCalledTimes(1);
+      return { stored: false, reason: 'download_failed' };
+    });
+
+    await h.run();
+
+    expect(h.storeInboundMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the conversation looking untouched when the turn could not be opened, so a retry finishes it', async () => {
+    const openAiTurn = vi.fn().mockRejectedValueOnce(new Error('primary stepped down')).mockResolvedValue(undefined);
+    const h = createHarness({ lastInboundAt: null }, {}, { openAiTurn }, undefined, {
+      // What the webhook inbox finds two seconds later.
+      findMessageByProviderId: vi.fn().mockResolvedValue({
+        _id: 'msg-1', createdAt: new Date(NOW.getTime() - 2_000), sentAt: new Date(NOW.getTime() - 3_000),
+      }),
+    });
+
+    await expect(h.run()).rejects.toThrow('primary stepped down');
+    expect(h.updateConversationPreview).not.toHaveBeenCalled();
+
+    h.createInboundMessage.mockRejectedValueOnce(duplicateKey);
+    expect(await h.run()).toMatchObject({ persisted: true, messageId: 'msg-1' });
+    expect(h.handleAutomation).toHaveBeenCalledTimes(1);
+  });
+
+  it('records "stop" before the turn exists for anything to pick up', async () => {
+    const openAiTurn = vi.fn().mockResolvedValue(undefined);
+    const h = createHarness({}, { text: 'STOP' }, { openAiTurn });
+
+    await h.run();
+
+    expect(h.markOptedOut.mock.invocationCallOrder[0]!).toBeLessThan(openAiTurn.mock.invocationCallOrder[0]!);
+  });
+
+  it('finishes a message whose first delivery was saved and then interrupted', async () => {
+    const openAiTurn = vi.fn();
+    const h = createHarness({ lastInboundAt: null }, {}, { openAiTurn }, undefined, {
+      findMessageByProviderId: vi.fn().mockResolvedValue({
+        _id: 'msg-saved', createdAt: new Date(NOW.getTime() - 60_000), sentAt: new Date(NOW.getTime() - 61_000),
+      }),
+    });
+    h.createInboundMessage.mockRejectedValueOnce(duplicateKey);
+
+    expect(await h.run()).toMatchObject({ persisted: true, messageId: 'msg-saved' });
+    expect(h.updateConversationPreview).toHaveBeenCalledTimes(1);
+    expect(openAiTurn).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'msg-saved' }));
+    expect(h.handleAutomation).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the turn at once when they asked us to stop', async () => {
+    const finishAiTurn = vi.fn().mockResolvedValue(undefined);
+    const reviveQuietConversation = vi.fn();
+    const h = createHarness({}, { text: 'STOP' }, { finishAiTurn, reviveQuietConversation });
+
+    await h.run();
+
+    expect(finishAiTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: 'msg-1', status: 'skipped', reason: 'opted_out' }),
+    );
+    expect(reviveQuietConversation).not.toHaveBeenCalled();
+    expect(h.handleAutomation).not.toHaveBeenCalled();
+  });
+
+  it('answers a customer the system had marked cold when they come back', async () => {
+    const reviveQuietConversation = vi.fn().mockImplementation(async () => ({
+      _id: 'conv-1', organizationId: 'org-1', leadId: 'LEAD-1', aiAutomationEnabled: true,
+    }));
+    const h = createHarness(
+      { aiAutomationEnabled: false, lastInboundAt: new Date('2026-08-01T00:00:00.000Z') },
+      {},
+      { reviveQuietConversation },
+    );
+
+    await h.run();
+
+    expect(h.handleAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: expect.objectContaining({ aiAutomationEnabled: true }) }),
+    );
   });
 });

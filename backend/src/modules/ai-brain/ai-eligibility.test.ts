@@ -11,6 +11,7 @@
  * minute later by "I need a photographer for December" has to be answered, and that only holds
  * if ignoring the first message wrote nothing at all.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env.js', () => ({
@@ -18,6 +19,12 @@ vi.mock('../../config/env.js', () => ({
 }));
 
 const { canAiRespondToInbound, AI_ELIGIBILITY_REASONS } = await import('./ai-eligibility.js');
+const { ALL_AI_TURN_REASONS } = await import('./ai-turn-outcome.js');
+
+const readContract = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../../../../contract-fixtures/${name}`, import.meta.url), 'utf8'),
+  ) as unknown;
 
 const silentLogger = { error: vi.fn() };
 
@@ -71,7 +78,7 @@ describe('messages with nothing readable in them', () => {
 });
 
 describe('generic messages that are not enquiries', () => {
-  it.each(['Hi', 'Hello', 'hey', 'Good morning', 'Good evening', 'Thanks', 'Thank you', 'Okay', 'ok', 'Who is this?', "What's up"])(
+  it.each(['Thanks', 'Thank you', 'Okay', 'ok', 'Who is this?', "What's up"])(
     'stays silent on %p without asking the model',
     async (text) => {
       const classifyIntent = classifierSaying('sales_lead');
@@ -87,6 +94,52 @@ describe('generic messages that are not enquiries', () => {
       expect(classifyIntent).not.toHaveBeenCalled();
     },
   );
+});
+
+interface EligibilityCase {
+  name: string;
+  text: string;
+  model?: string;
+  leadQualified?: boolean;
+  ownerInstruction?: string;
+  history?: Record<string, number | boolean>;
+  expect: { respond: boolean; reason: string; mode: string | null; modelAsked: boolean };
+}
+
+// The same rows run against crm-api/app/ai_eligibility.py, which is what keeps the two in step.
+describe('the shared contract with crm-api', () => {
+  const { cases } = readContract('ai-eligibility-cases.json') as { cases: EligibilityCase[] };
+
+  it.each(cases)('$name', async ({ text, model, leadQualified, ownerInstruction, history, expect: expected }) => {
+    const classifyIntent = vi.fn(async () => {
+      if (model === 'error') {
+        throw new Error('timeout');
+      }
+      return { intent: model ?? 'sales_lead' };
+    });
+
+    const verdict = await canAiRespondToInbound({
+      inboundText: text,
+      leadQualified,
+      ownerInstruction,
+      history,
+      classifyIntent,
+      logger: silentLogger,
+    });
+
+    expect({
+      respond: verdict.respond,
+      reason: verdict.reason,
+      mode: verdict.mode,
+      modelAsked: classifyIntent.mock.calls.length > 0,
+    }).toEqual(expected);
+  });
+
+  it('names every reason a turn can end with', () => {
+    const { reasons } = readContract('ai-turn-reasons.json') as { reasons: string[] };
+
+    expect([...new Set(ALL_AI_TURN_REASONS)].sort()).toEqual(reasons);
+  });
 });
 
 describe('marketing, notifications and bots', () => {

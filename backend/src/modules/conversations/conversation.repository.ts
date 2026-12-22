@@ -27,7 +27,13 @@ import {
 } from '../analytics/conversation-classification.js';
 import { AI_MODES, type AiMode } from '../../constants/call-outcomes.js';
 import {
+  EVENT_PASSED_PAUSED_PREFIX,
+  WENT_QUIET_PAUSED_REASONS,
+} from '../../constants/automation-pauses.js';
+import {
+  AI_TURN_STATUSES,
   Conversation,
+  type AiTurnStatus,
   type ConversationAiSummary,
   type ConversationDocument,
 } from './conversation.model.js';
@@ -941,6 +947,10 @@ export interface SetAiIntentParams {
  * verdict is a judgement that can legitimately be revised - the owner re-enables automation on
  * a thread we called a non-lead, it turns into a real enquiry, and the next classification
  * should stick. A category, by contrast, swaps the whole playbook and must not wobble.
+ *
+ * WITH ONE EXCEPTION: `unclear` never replaces `sales_lead`. "Unclear" is a verdict about one
+ * short message ("hmm", "ok let me see"), not evidence that the enquiry before it was a mistake,
+ * and losing the enquiry here is how the AI used to forget it was talking to a customer.
  */
 export const setAiIntent = ({
   conversationId,
@@ -952,6 +962,7 @@ export const setAiIntent = ({
     {
       _id: conversationId,
       organizationId,
+      ...(intent === AI_INTENTS.UNCLEAR ? { aiIntent: { $ne: AI_INTENTS.SALES_LEAD } } : {}),
     },
     { $set: { aiIntent: intent } } as UpdateQuery<ConversationDocument>,
     {
@@ -1712,6 +1723,9 @@ export const markConversationCold = ({
     {
       _id: conversationId,
       organizationId,
+      // Already off means a person stepped in since the sweep read this lead. Their pause must not
+      // be relabelled as silence, which is the one kind that undoes itself when the lead writes.
+      aiAutomationEnabled: true,
       ...expectedCycle,
     },
     {
@@ -1726,6 +1740,168 @@ export const markConversationCold = ({
       session,
     },
   ).exec();
+
+export interface ReviveQuietConversationParams {
+  conversationId?: ObjectIdLike;
+  organizationId?: ObjectIdLike;
+}
+
+/**
+ * Switches the AI back on for a lead who went quiet, was marked so by the system, and has now
+ * written in again. Returns null when there was nothing to undo, which is nearly always.
+ *
+ * The whole safety argument is in the filter: only a pause the system itself set for silence is
+ * matched, and never one standing beside an opt-out, a rejection or an AI switched off by hand.
+ */
+export const reviveQuietConversation = ({
+  conversationId,
+  organizationId,
+}: ReviveQuietConversationParams = {}) =>
+  Conversation.findOneAndUpdate(
+    {
+      _id: conversationId,
+      organizationId,
+      aiAutomationEnabled: false,
+      aiMode: { $ne: AI_MODES.OFF },
+      optedOutAt: null,
+      salesRejectedAt: null,
+      $or: [
+        { aiAutomationPausedReason: { $in: [...WENT_QUIET_PAUSED_REASONS] } },
+        { aiAutomationPausedReason: { $regex: `^${EVENT_PASSED_PAUSED_PREFIX}` } },
+      ],
+    },
+    { $set: { aiAutomationEnabled: true, aiAutomationPausedReason: null } },
+    { returnDocument: 'after', runValidators: true },
+  ).exec();
+
+export interface AiTurnParams {
+  conversationId: ObjectIdLike;
+  organizationId: ObjectIdLike;
+  messageId: ObjectIdLike;
+  now?: Date;
+}
+
+/**
+ * Opens the turn for a message that has just arrived, replacing whatever an EARLIER one became.
+ *
+ * Messages are saved in the order they come in but not necessarily finished in it: a photo waits
+ * for its download while the question typed after it goes straight through. The newest message owns
+ * the turn, because its thread holds the older ones; the other way round the question is lost.
+ *
+ * `dueAt` is when the recovery sweep may take it if nothing else has: the debounce window closing
+ * normally gets there first, so this only matters when the process that held the window is gone.
+ */
+export const openAiTurn = ({
+  conversationId,
+  organizationId,
+  messageId,
+  dueAt,
+  now = new Date(),
+}: AiTurnParams & { dueAt: Date }) =>
+  Conversation.updateOne(
+    {
+      _id: conversationId,
+      organizationId,
+      $or: [{ aiTurn: null }, { 'aiTurn.messageId': { $lt: toObjectId(messageId) } }],
+    },
+    {
+      $set: {
+        aiTurn: {
+          messageId: toObjectId(messageId),
+          status: AI_TURN_STATUSES.PENDING,
+          attempts: 0,
+          dueAt,
+          reason: null,
+          updatedAt: now,
+        },
+      },
+    } as UpdateQuery<ConversationDocument>,
+  ).exec();
+
+/**
+ * Takes the turn, or returns null because somebody else has it, it is already finished, or a
+ * newer message has replaced it.
+ *
+ * ATOMIC, AND THE ONLY WAY IN. The debounce window and the recovery sweep both come through here,
+ * so one message can be worked on by one of them at a time however many processes there are. The
+ * lease is what lets a turn whose worker died be taken again.
+ */
+export const claimAiTurn = ({
+  conversationId,
+  organizationId,
+  messageId,
+  leaseUntil,
+  now = new Date(),
+}: AiTurnParams & { leaseUntil: Date }) =>
+  Conversation.findOneAndUpdate(
+    {
+      _id: conversationId,
+      organizationId,
+      'aiTurn.messageId': toObjectId(messageId),
+      $or: [
+        { 'aiTurn.status': { $in: [AI_TURN_STATUSES.PENDING, AI_TURN_STATUSES.RETRY] } },
+        { 'aiTurn.status': AI_TURN_STATUSES.PROCESSING, 'aiTurn.dueAt': { $lte: now } },
+      ],
+    },
+    {
+      $set: {
+        'aiTurn.status': AI_TURN_STATUSES.PROCESSING,
+        'aiTurn.dueAt': leaseUntil,
+        'aiTurn.updatedAt': now,
+      },
+      $inc: { 'aiTurn.attempts': 1 },
+    },
+    { returnDocument: 'after' },
+  ).exec();
+
+/** Records how the turn ended. A no-op once a newer message has opened its own. */
+export const finishAiTurn = ({
+  conversationId,
+  organizationId,
+  messageId,
+  status,
+  reason = null,
+  dueAt = null,
+  now = new Date(),
+}: AiTurnParams & { status: AiTurnStatus; reason?: string | null; dueAt?: Date | null }) =>
+  Conversation.updateOne(
+    { _id: conversationId, organizationId, 'aiTurn.messageId': toObjectId(messageId) },
+    {
+      $set: {
+        'aiTurn.status': status,
+        'aiTurn.reason': reason,
+        'aiTurn.dueAt': dueAt,
+        'aiTurn.updatedAt': now,
+      },
+    },
+  ).exec();
+
+/** Turns nobody finished: a window lost to a restart, a worker that died, or a retry now due. */
+export const findDueAiTurns = ({ now = new Date(), limit = 20 }: { now?: Date; limit?: number } = {}) =>
+  Conversation.find({
+    ...NOT_DELETED,
+    'aiTurn.dueAt': { $lte: now },
+    'aiTurn.status': {
+      $in: [AI_TURN_STATUSES.PENDING, AI_TURN_STATUSES.PROCESSING, AI_TURN_STATUSES.RETRY],
+    },
+  })
+    .sort({ 'aiTurn.dueAt': 1 })
+    .limit(limit)
+    .exec();
+
+/** False once the customer has said something newer, which will be answered in its own turn. */
+export const isLatestInboundMessage = async ({
+  conversationId,
+  organizationId,
+  messageId,
+}: Omit<AiTurnParams, 'now'>): Promise<boolean> => {
+  const conversation = await Conversation.findOne(
+    { _id: conversationId, organizationId },
+    { aiTurn: 1 },
+  ).exec();
+
+  return !conversation?.aiTurn || conversation.aiTurn.messageId.toString() === messageId.toString();
+};
 
 export interface MarkOptedOutParams {
   conversationId?: ObjectIdLike;

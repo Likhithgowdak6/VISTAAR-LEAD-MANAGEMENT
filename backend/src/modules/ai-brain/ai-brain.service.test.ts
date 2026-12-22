@@ -13,6 +13,7 @@ import { CONVERSATION_STAGES } from '../../constants/conversation-stages.js';
 import { MESSAGE_AUTHORS } from '../../constants/message-authors.js';
 import { deriveTraceId } from '../../observability/pipeline-trace.js';
 import { REALTIME_REASONS } from '../realtime/realtime.events.js';
+import type * as aiActionContext from './ai-action-context.js';
 
 const mocks = vi.hoisted(() => ({
   loadVisibleConversationForActor: vi.fn(),
@@ -32,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   rejectLeadQualification: vi.fn(),
   confirmLeadQualification: vi.fn(),
   hasDeliveredAiReply: vi.fn(),
+  getGreeting: vi.fn(),
+  findOrganizationById: vi.fn(),
   sendOwnerDecision: vi.fn(),
   getOutcome: vi.fn(),
   generateProposal: vi.fn(),
@@ -72,7 +75,7 @@ vi.mock('../organizations/feature-access.service.js', () => featureAccessMock);
 
 // Passed through, only observed: the lock must return before any billable action opens.
 vi.mock('./ai-action-context.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./ai-action-context.js')>();
+  const actual = await importOriginal<typeof aiActionContext>();
   return { ...actual, runWithAiAction: vi.fn(actual.runWithAiAction) };
 });
 
@@ -90,6 +93,10 @@ vi.mock('../conversations/conversation.repository.js', () => ({
   rejectLeadQualification: mocks.rejectLeadQualification,
   confirmLeadQualification: mocks.confirmLeadQualification,
   updateStage: mocks.updateStage,
+}));
+
+vi.mock('../organizations/organization.repository.js', () => ({
+  findOrganizationById: mocks.findOrganizationById,
 }));
 
 vi.mock('../conversations/lead-score.service.js', () => ({
@@ -116,6 +123,7 @@ vi.mock('../realtime/realtime-outbox.repository.js', () => ({
 vi.mock('./ai-brain.client.js', () => ({
   sendLeadMessage: mocks.sendLeadMessage,
   classifyIntent: mocks.classifyIntent,
+  getGreeting: mocks.getGreeting,
   sendOwnerDecision: mocks.sendOwnerDecision,
   getOutcome: mocks.getOutcome,
   generateProposal: mocks.generateProposal,
@@ -191,6 +199,8 @@ beforeEach(() => {
   // already carry leadQualificationStatus.
   mocks.hasDeliveredAiReply.mockResolvedValue(false);
   mocks.findMessagesByConversationCursor.mockResolvedValue([]);
+  mocks.findOrganizationById.mockResolvedValue({ name: 'Greenfield Interiors' });
+  mocks.getGreeting.mockResolvedValue({ message: 'Hi! How can I help you today?' });
   mocks.buildAiBrainContext.mockResolvedValue({
     requiredFields: [],
     catalogText: '(none)',
@@ -446,9 +456,9 @@ describe('handleInboundMessageForAutomation', () => {
         organizationId,
         conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
         inboundMessageId: 'msg-4',
-        inboundText: 'hello?',
+        inboundText: 'how much for a sofa set?',
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ status: 'retry', reason: 'ai_unavailable' });
   });
 
   it('never runs the brain on an Instagram thread, even with an owner instruction', async () => {
@@ -1340,7 +1350,7 @@ describe('handleInboundMessageForAutomation - the new-lead owner alert', () => {
         inboundMessageId: 'msg-no-cb',
         inboundText: 'we need a video for our brand',
       } as never),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ status: 'replied', reason: 'replied' });
   });
 
   it('alerts once for a whole burst, not once per message', async () => {
@@ -1448,7 +1458,7 @@ describe('THE SCENARIO: a lead conversation is not re-interviewed on every messa
       organizationId,
       conversation: legacy as never,
       inboundMessageId: 'msg-1',
-      inboundText: 'hello again',
+      inboundText: 'not sure yet, will see',
     });
 
     expect(mocks.classifyIntent).toHaveBeenCalledTimes(1);
@@ -1552,7 +1562,7 @@ describe('recording a definite non-lead on the conversation', () => {
         inboundMessageId: 'msg-1',
         inboundText: 'Your OTP is 123456',
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ status: 'skipped', reason: 'deterministic_non_lead' });
 
     expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
   });
@@ -1599,7 +1609,7 @@ describe('conversations older than the qualification field', () => {
       organizationId,
       conversation: legacy() as never,
       inboundMessageId: 'msg-1',
-      inboundText: 'hello again',
+      inboundText: 'not sure yet, will see',
     });
 
     // Having a history proves somebody talked. It does not prove the BUSINESS engaged them as a
@@ -1660,8 +1670,8 @@ describe('conversations older than the qualification field', () => {
     });
 
     // A query that did not run is not evidence. Costs one classifier call on one message; the
-    // next inbound tries again.
-    expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
+    // next inbound tries again. (It is still answered: the enquiry on this thread was already open.)
+    expect(mocks.confirmLeadQualification).not.toHaveBeenCalled();
     expect(mocks.classifyIntent).toHaveBeenCalledTimes(1);
   });
 });
@@ -2116,5 +2126,233 @@ describe('handleInboundMessageForAutomation - WhatsApp locked', () => {
     );
     expect(logger.error).not.toHaveBeenCalled();
     expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SAYING HELLO BACK, and how a turn reports what became of it.
+// ---------------------------------------------------------------------------
+
+describe('answering a greeting', () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  const customerSaid = (body: string, minutes = 0, _id = 'msg-1') => ({
+    _id,
+    direction: 'in',
+    body,
+    status: 'received',
+    sentAt: minutesAgo(minutes),
+  });
+  const weSaid = (body: string, minutes: number, overrides: Record<string, unknown> = {}) => ({
+    _id: `ours-${minutes}`,
+    direction: 'out',
+    body,
+    status: 'delivered',
+    authoredBy: 'ai',
+    idempotencyKey: `ai-brain-asked:${minutes}`,
+    sentAt: minutesAgo(minutes),
+    ...overrides,
+  });
+  const say = (inboundText: string, overrides: Record<string, unknown> = {}, extra = {}) =>
+    handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true, ...overrides } as never,
+      inboundMessageId: 'msg-1',
+      inboundText,
+      ...extra,
+    });
+
+  beforeEach(() => {
+    mocks.findPendingApprovalForConversation.mockResolvedValue(null);
+    mocks.enqueueOutboundMessage.mockResolvedValue({ created: true });
+    mocks.getOrCreateAiSystemUser.mockResolvedValue({ _id: 'ai-system-user' });
+  });
+
+  it('welcomes a new customer in the name of THIS business, from its own knowledge', async () => {
+    mocks.buildAiBrainContext.mockResolvedValue({
+      requiredFields: [],
+      knowledgeText: 'We fit modular kitchens in Mysuru.',
+      rulesText: 'Always be formal.',
+      styleExamples: 'Namaskara!',
+    });
+    mocks.findMessagesByConversationCursor.mockResolvedValue([customerSaid('Hi')]);
+
+    await expect(say('Hi')).resolves.toEqual({ status: 'replied', reason: 'greeted' });
+
+    expect(mocks.getGreeting).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({
+        text: 'Hi',
+        returning: false,
+        businessName: 'Greenfield Interiors',
+        knowledgeText: 'We fit modular kitchens in Mysuru.',
+        rulesText: 'Always be formal.',
+        styleExamples: 'Namaskara!',
+      }),
+    );
+    expect(mocks.enqueueOutboundMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: 'Hi! How can I help you today?',
+        idempotencyKey: 'ai-greeting:msg-1',
+        authoredBy: MESSAGE_AUTHORS.AI,
+      }),
+    );
+  });
+
+  it('leaves them unqualified: no stage move, no lead alert, no facts, no classifier', async () => {
+    const onServiceEnquiry = vi.fn();
+    await say('👋', {}, { onServiceEnquiry });
+
+    expect(mocks.getGreeting).toHaveBeenCalled();
+    expect(mocks.classifyIntent).not.toHaveBeenCalled();
+    expect(mocks.updateStage).not.toHaveBeenCalled();
+    expect(mocks.setAiIntent).not.toHaveBeenCalled();
+    expect(mocks.confirmLeadQualification).not.toHaveBeenCalled();
+    expect(mocks.mergeConversationAiContext).not.toHaveBeenCalled();
+    expect(onServiceEnquiry).not.toHaveBeenCalled();
+  });
+
+  it('greets a returning customer as one, with the conversation to continue from', async () => {
+    mocks.findMessagesByConversationCursor.mockResolvedValue([
+      customerSaid('Hi'),
+      weSaid('We are open on Sunday.', 60 * 24 * 10),
+      customerSaid('Are you open on Sunday?', 60 * 24 * 10 + 5, 'msg-0'),
+    ]);
+
+    await say('Hi');
+
+    expect(mocks.getGreeting).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({
+        returning: true,
+        transcript: [
+          { role: 'lead', text: 'Are you open on Sunday?' },
+          { role: 'us', text: 'We are open on Sunday.' },
+          { role: 'lead', text: 'Hi' },
+        ],
+      }),
+    );
+  });
+
+  it('picks the earlier enquiry back up instead of welcoming a known lead', async () => {
+    mocks.sendLeadMessage.mockResolvedValue({ status: 'asked', message: 'Have you fixed the venue?', facts: {} });
+
+    await expect(
+      say('Hi', { leadQualificationStatus: 'confirmed', aiFacts: { event_type: 'Wedding' } }),
+    ).resolves.toEqual({ status: 'replied', reason: 'replied' });
+
+    expect(mocks.getGreeting).not.toHaveBeenCalled();
+    expect(mocks.sendLeadMessage).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({ facts: { event_type: 'Wedding' } }),
+    );
+  });
+
+  it('does not welcome them twice', async () => {
+    mocks.findMessagesByConversationCursor.mockResolvedValue([
+      customerSaid('Hello'),
+      weSaid('Hi! How can I help you today?', 5, { idempotencyKey: 'ai-greeting:msg-0' }),
+    ]);
+
+    await expect(say('Hello')).resolves.toEqual({
+      status: 'skipped',
+      reason: 'greeting_already_answered',
+    });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it('says it again when the first welcome never reached them', async () => {
+    mocks.findMessagesByConversationCursor.mockResolvedValue([
+      customerSaid('Hello'),
+      weSaid('Hi! How can I help you today?', 1, {
+        idempotencyKey: 'ai-greeting:msg-0',
+        status: 'failed_permanent',
+      }),
+    ]);
+
+    await expect(say('Hello')).resolves.toEqual({ status: 'replied', reason: 'greeted' });
+  });
+
+  it('drops the welcome when a colleague has said hello by the time it is ready', async () => {
+    await expect(say('Hi', {}, { hasStaffReplied: async () => true })).resolves.toEqual({
+      status: 'skipped',
+      reason: 'answered_by_staff',
+    });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it('drops the welcome when they have written more by the time it is ready', async () => {
+    await expect(say('Hi', {}, { isStillLatest: async () => false })).resolves.toEqual({
+      status: 'skipped',
+      reason: 'overtaken',
+    });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the AI is switched off here', { aiAutomationEnabled: false }, { status: 'waiting', reason: 'automation_off' }],
+    ['a colleague marked it theirs', { aiMode: 'off' }, { status: 'waiting', reason: 'ai_mode_off' }],
+  ])('says nothing when %s', async (_label, overrides, outcome) => {
+    await expect(say('Hi', overrides)).resolves.toEqual(outcome);
+    expect(mocks.getGreeting).not.toHaveBeenCalled();
+  });
+
+  it('says nothing, and charges nothing, when the plan has no WhatsApp', async () => {
+    featureAccessMock.workspaceFeatureEnabled.mockResolvedValue(false);
+
+    await expect(say('Hi')).resolves.toEqual({ status: 'skipped', reason: 'whatsapp_locked' });
+    expect(mocks.getGreeting).not.toHaveBeenCalled();
+  });
+});
+
+describe('a turn the AI could not finish', () => {
+  const ask = (inboundText = 'How much for a sofa set?', extra = {}) =>
+    handleInboundMessageForAutomation({
+      organizationId,
+      conversation: { ...baseConversation(), aiAutomationEnabled: true } as never,
+      inboundMessageId: 'msg-1',
+      inboundText,
+      ...extra,
+    });
+
+  beforeEach(() => {
+    mocks.findPendingApprovalForConversation.mockResolvedValue(null);
+    mocks.enqueueOutboundMessage.mockResolvedValue({ created: true });
+  });
+
+  it.each([
+    ['a timeout', new Error('aborted'), 'retry'],
+    ['a 503', Object.assign(new Error(), { statusCode: 503 }), 'retry'],
+    ['a rate limit', Object.assign(new Error(), { statusCode: 429 }), 'retry'],
+    ['an AI service still on the last release', Object.assign(new Error(), { statusCode: 404 }), 'retry'],
+    ['a request the service rejects', Object.assign(new Error(), { statusCode: 422 }), 'failed'],
+  ])('asks for another attempt only when one could help: %s', async (_label, error, status) => {
+    mocks.sendLeadMessage.mockRejectedValue(error);
+    await expect(ask()).resolves.toMatchObject({ status });
+
+    mocks.classifyIntent.mockRejectedValue(error);
+    await expect(ask()).resolves.toEqual({ status, reason: 'classifier_unavailable' });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when a newer message arrived while the reply was being drafted', async () => {
+    mocks.sendLeadMessage.mockResolvedValue({ status: 'asked', message: 'Which size?', facts: { room: 'hall' } });
+
+    await expect(ask(undefined, { isStillLatest: async () => false })).resolves.toEqual({
+      status: 'skipped',
+      reason: 'overtaken',
+    });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+    expect(mocks.updateStage).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when a colleague answered while the reply was being drafted', async () => {
+    mocks.sendLeadMessage.mockResolvedValue({ status: 'asked', message: 'Which size?', facts: { room: 'hall' } });
+
+    await expect(ask(undefined, { hasStaffReplied: async () => true })).resolves.toEqual({
+      status: 'skipped',
+      reason: 'answered_by_staff',
+    });
+    expect(mocks.enqueueOutboundMessage).not.toHaveBeenCalled();
+    expect(mocks.updateStage).not.toHaveBeenCalled();
   });
 });

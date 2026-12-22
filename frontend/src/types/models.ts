@@ -817,6 +817,39 @@ export interface ConversationAiSummary {
   stale: boolean;
 }
 
+export interface AiMessageDelivery {
+  at: string | null;
+  status: string;
+  /** In words, e.g. "Delivered" or "Not sent". */
+  statusText: string;
+  /** Why it was not sent. Null when it was. */
+  reason: string | null;
+}
+
+/** What the AI is doing on one conversation and why it is waiting. Every text is written for staff. */
+export interface ConversationAiStatus {
+  ai: { state: 'active' | 'paused' | 'off' | 'opted_out'; reason: string | null };
+  lastReply: AiMessageDelivery | null;
+  /** What the AI did about the customer's latest message. */
+  lastMessage: {
+    status: 'pending' | 'processing' | 'retry' | 'replied' | 'waiting' | 'skipped' | 'failed';
+    text: string;
+    at: string | null;
+  } | null;
+  followUp: {
+    next: {
+      at: string;
+      timezone: string;
+      kind: 'scheduled' | 'promised';
+      step: number | null;
+      total: number | null;
+    } | null;
+    /** Why none is planned, or what is holding the next one up. */
+    reason: string | null;
+    last: AiMessageDelivery | null;
+  };
+}
+
 export interface AiBrainOutcome {
   decision: AiBrainOutcomeDecision;
   message: string;

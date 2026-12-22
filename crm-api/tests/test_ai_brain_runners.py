@@ -53,7 +53,6 @@ from app.handover_read import (
 )
 from app.nurture_runner import NurtureRunner, create_nurture_runner
 from app.nurture_sweep import (
-    COLD_PAUSED_REASON,
     NurtureSweepService,
     build_daily_schedule,
     compress_schedule_for_event,
@@ -159,7 +158,9 @@ async def test_nurture_process_conversation_promise_outranks():
 
 
 @pytest.mark.asyncio
-async def test_nurture_process_conversation_event_passed():
+async def test_nurture_process_conversation_event_passed(monkeypatch):
+    from app import nurture_sweep
+    monkeypatch.setattr(nurture_sweep, "find_account", AsyncMock(return_value=None))
     conv_repo = MagicMock()
     conv_repo.mark_conversation_cold = AsyncMock()
     act_fn = AsyncMock()

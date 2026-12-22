@@ -25,7 +25,7 @@ const {
   scheduleForBand,
 } = await import('./nurture-sweep.service.js');
 const { LEAD_SCORE_BANDS } = await import('../conversations/lead-score.js');
-const { SILENCE_MAX_FOLLOW_UPS } = await import('./silence-schedule.js');
+const { DEFAULT_FOLLOW_UP_HOURS } = await import('./silence-schedule.js');
 
 const NOW = new Date('2026-08-25T10:00:00.000Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
@@ -36,9 +36,9 @@ const eventIn = (days: number) =>
   new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate() + days));
 
 /**
- * The default shape the silence cadence reads: the customer wrote five hours ago, we answered
+ * The default shape the silence cadence reads: the customer wrote a day ago, we answered
  * them, and nothing has come back. The anchor is THEIR message - ours cannot move it - so this
- * conversation is two steps past due for its first nudge.
+ * conversation is due its first nudge.
  */
 const baseConversation = (overrides: Record<string, unknown> = {}) => ({
   _id: 'conv-1',
@@ -48,8 +48,8 @@ const baseConversation = (overrides: Record<string, unknown> = {}) => ({
   aiFacts: {},
   nurtureStep: 0,
   createdAt: daysAgo(14),
-  lastInboundAt: hoursAgo(5),
-  lastOutboundAt: hoursAgo(4),
+  lastInboundAt: hoursAgo(26),
+  lastOutboundAt: hoursAgo(25),
   ...overrides,
 });
 
@@ -176,8 +176,8 @@ describe('sweepOnce', () => {
     // sequence into somebody's phone at once.
     const conversation = baseConversation({
       nurtureStep: 0,
-      lastInboundAt: daysAgo(3),
-      lastOutboundAt: hoursAgo(71), // we answered an hour after they wrote
+      lastInboundAt: hoursAgo(49),
+      lastOutboundAt: hoursAgo(48), // we answered an hour after they wrote
     });
     const { service, conversationRepository, outboundMessageService, getFollowup } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [conversation]);
@@ -187,11 +187,11 @@ describe('sweepOnce', () => {
     expect(outboundMessageService.enqueueOutboundMessage).toHaveBeenCalledTimes(1);
     expect(getFollowup).toHaveBeenCalledWith(
       'conv-1',
-      expect.objectContaining({ step: 1, daysSilent: 3 }),
+      expect.objectContaining({ step: 1, daysSilent: 2 }),
     );
     expect(outboundMessageService.enqueueOutboundMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        idempotencyKey: `nurture:conv-1:${daysAgo(3).getTime()}:1`,
+        idempotencyKey: `nurture:conv-1:${hoursAgo(49).getTime()}:1`,
         authoredBy: 'ai',
         body: 'Still there? 😊',
       }),
@@ -204,8 +204,8 @@ describe('sweepOnce', () => {
 
   it('does not re-fire a nudge on a second tick at the same silence level (idempotent)', async () => {
     const conversation = baseConversation({
-      nurtureStep: 1, // bump 1 (day 2) already sent
-      lastOutboundAt: daysAgo(3), // still short of day 5, bump 2
+      nurtureStep: 1, // the first one has gone out
+      lastOutboundAt: hoursAgo(1), // and day three has not come
     });
     const { service, conversationRepository, outboundMessageService } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [conversation]);
@@ -219,9 +219,7 @@ describe('sweepOnce', () => {
 
   it('marks a conversation cold once the full cadence has been sent and silence passes the cold threshold', async () => {
     const conversation = baseConversation({
-      // The cadence is bounded by a follow-up COUNT now, not a seven-day window, so "the full
-      // schedule has been sent" means the ceiling has been reached rather than a week elapsing.
-      nurtureStep: SILENCE_MAX_FOLLOW_UPS,
+      nurtureStep: DEFAULT_FOLLOW_UP_HOURS.length,
       lastOutboundAt: daysAgo(21),
       lastInboundAt: daysAgo(40),
     });
@@ -234,7 +232,7 @@ describe('sweepOnce', () => {
       expect.objectContaining({
         conversationId: 'conv-1',
         organizationId: 'org-1',
-        pausedReason: expect.stringContaining('cold'),
+        pausedReason: expect.stringContaining('stopped following up'),
       }),
     );
     expect(outboundMessageService.enqueueOutboundMessage).not.toHaveBeenCalled();
@@ -242,13 +240,11 @@ describe('sweepOnce', () => {
     expect(result).toMatchObject({ markedCold: 1 });
   });
 
-  it('does not mark cold while still inside the seven-day window', async () => {
+  it('gives the last follow-up a day to be answered before stopping', async () => {
     const conversation = baseConversation({
-      // Six nudges in, but still inside the seven-day window measured from the customer's
-      // own message - so the sequence continues rather than closing the lead out.
-      nurtureStep: 6,
-      lastInboundAt: hoursAgo(158), // 6d14h: past step 6's 6d2h, inside the 7-day window
-      lastOutboundAt: hoursAgo(150),
+      nurtureStep: DEFAULT_FOLLOW_UP_HOURS.length,
+      lastInboundAt: hoursAgo(172),
+      lastOutboundAt: hoursAgo(4),
     });
     const { service, conversationRepository } = createHarness();
     withOneBatch(conversationRepository.findNurturableConversations, [conversation]);
@@ -256,7 +252,7 @@ describe('sweepOnce', () => {
     const result = await service.sweepOnce({});
 
     expect(conversationRepository.markConversationCold).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ nudged: 1 });
+    expect(result).toMatchObject({ nudged: 0, skipped: 1 });
   });
 
   it('isolates a per-conversation failure so the rest of the sweep still runs', async () => {
@@ -367,11 +363,11 @@ describe('sweepOnce — an event date that has passed', () => {
 });
 
 describe('sweepOnce — a lead with no event date is untouched by any of this', () => {
-  it('fires the first nudge two hours after the customer wrote', async () => {
+  it('fires the first nudge a day after the customer wrote', async () => {
     const conversation = baseConversation({
       nurtureStep: 0,
-      lastInboundAt: hoursAgo(3),
-      lastOutboundAt: hoursAgo(2.5),
+      lastInboundAt: hoursAgo(27),
+      lastOutboundAt: hoursAgo(26),
       eventDate: null,
     });
     const { service, conversationRepository, outboundMessageService, getFollowup } = createHarness();
@@ -379,21 +375,20 @@ describe('sweepOnce — a lead with no event date is untouched by any of this', 
 
     const result = await service.sweepOnce({});
 
-    // Three hours since their message, so the two-hour mark has passed: step 1.
     expect(getFollowup).toHaveBeenCalledWith('conv-1', expect.objectContaining({ step: 1 }));
     // THE KEY CARRIES THE ANCHOR. Without it a restarted sequence would reuse `:1` and collide
     // with the first sequence's opening nudge on the unique index - silently sending nothing.
     expect(outboundMessageService.enqueueOutboundMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        idempotencyKey: `nurture:conv-1:${hoursAgo(3).getTime()}:1`,
+        idempotencyKey: `nurture:conv-1:${hoursAgo(27).getTime()}:1`,
       }),
     );
     expect(result).toMatchObject({ nudged: 1 });
   });
 
-  it('still goes cold on silence alone at the configured threshold', async () => {
+  it('stops on silence alone once the sequence is spent', async () => {
     const conversation = baseConversation({
-      nurtureStep: SILENCE_MAX_FOLLOW_UPS,
+      nurtureStep: DEFAULT_FOLLOW_UP_HOURS.length,
       lastOutboundAt: daysAgo(21),
       lastInboundAt: daysAgo(40),
       eventDate: null,
@@ -404,7 +399,7 @@ describe('sweepOnce — a lead with no event date is untouched by any of this', 
     const result = await service.sweepOnce({});
 
     expect(conversationRepository.markConversationCold).toHaveBeenCalledWith(
-      expect.objectContaining({ pausedReason: expect.stringContaining('cold') }),
+      expect.objectContaining({ pausedReason: expect.stringContaining('stopped following up') }),
     );
     expect(result).toMatchObject({ markedCold: 1 });
   });

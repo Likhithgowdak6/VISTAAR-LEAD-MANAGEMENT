@@ -85,6 +85,8 @@ export interface CreateOutboundMessageRecordParams {
   conversationId?: ObjectIdLike;
   contactId?: ObjectIdLike;
   idempotencyKey?: string | null;
+  /** Only for a message WhatsApp already has: one the owner sent from their own phone. */
+  providerMessageId?: string | null;
   body?: string | null;
   type?: MessageType;
   mediaObjectKey?: string | null;
@@ -104,6 +106,7 @@ export const createOutboundMessageRecord = ({
   conversationId,
   contactId,
   idempotencyKey,
+  providerMessageId,
   body,
   type = MESSAGE_TYPES.TEXT,
   mediaObjectKey,
@@ -124,6 +127,7 @@ export const createOutboundMessageRecord = ({
         conversationId,
         contactId,
         idempotencyKey,
+        providerMessageId,
         direction: MESSAGE_DIRECTIONS.OUT,
         type,
         body,
@@ -157,6 +161,35 @@ export const findMessageByProviderId = ({
     whatsappAccountId,
     providerMessageId,
   }).exec();
+
+export interface HasStaffReplySinceParams {
+  organizationId?: ObjectIdLike;
+  conversationId?: ObjectIdLike;
+  since: Date;
+}
+
+/**
+ * Whether a person has answered this conversation since `since`.
+ *
+ * `sentByUserId` is what makes it a person: calendar reminders and invoice messages are stored as
+ * human-authored too, and none of those is an answer to what the customer asked.
+ */
+export const hasStaffReplySince = async ({
+  organizationId,
+  conversationId,
+  since,
+}: HasStaffReplySinceParams): Promise<boolean> =>
+  Boolean(
+    await Message.exists({
+      organizationId,
+      conversationId,
+      direction: MESSAGE_DIRECTIONS.OUT,
+      authoredBy: MESSAGE_AUTHORS.HUMAN,
+      sentByUserId: { $ne: null },
+      createdAt: { $gt: since },
+      status: { $nin: [MESSAGE_STATUSES.FAILED, MESSAGE_STATUSES.FAILED_PERMANENT] },
+    }),
+  );
 
 export interface FindMessageByIdempotencyKeyParams {
   organizationId?: ObjectIdLike;

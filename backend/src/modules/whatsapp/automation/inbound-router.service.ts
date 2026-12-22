@@ -7,7 +7,7 @@
  *  2. It landed in the owner's own "message yourself" chat -> route to the (currently stub)
  *     owner self-chat reply handler, the future approval-reply channel.
  *  3. It is the owner typing directly into a real lead's chat from their own phone -> resolve
- *     the matching conversation and instantly switch automation off for it.
+ *     the matching conversation, instantly switch automation off for it, and keep the message.
  *
  * A normal (non-`fromMe`) message is untouched and goes straight to ingestion, exactly as
  * before this router existed.
@@ -54,6 +54,10 @@ import {
   createEchoGuardService as defaultCreateEchoGuardService,
   type EchoGuardService,
 } from './echo-guard.service.js';
+import {
+  createOwnerPhoneMessageService,
+  type OwnerPhoneMessageService,
+} from './owner-phone-message.service.js';
 import { handleOwnerSelfChatReply as defaultHandleOwnerSelfChatReply } from './owner-reply.service.js';
 
 export const OWNER_TAKEOVER_REASON = 'You replied here, so the AI stepped back.';
@@ -118,6 +122,7 @@ export interface CreateInboundMessageRouterOptions {
   handleOwnerSelfChatReply?: typeof defaultHandleOwnerSelfChatReply;
   contactRepository?: ContactRepositoryLike;
   conversationRepository?: ConversationRepositoryLike;
+  ownerPhoneMessages?: OwnerPhoneMessageService;
   computeContactProviderKey?: (jid: unknown) => string | null;
   touchOwnerWhatsAppActivity?: typeof defaultTouchOwnerWhatsAppActivity;
   publishEvent?: (options: {
@@ -156,6 +161,7 @@ export const createInboundMessageRouter = ({
     findConversationByAccountAndContact: defaultFindConversationByAccountAndContact,
     markOwnerTookOver: defaultMarkOwnerTookOver,
   },
+  ownerPhoneMessages = createOwnerPhoneMessageService(),
   computeContactProviderKey = defaultComputeContactProviderKey as (jid: unknown) => string | null,
   touchOwnerWhatsAppActivity = defaultTouchOwnerWhatsAppActivity,
   publishEvent = defaultPublishConversationChanged as CreateInboundMessageRouterOptions['publishEvent'],
@@ -265,6 +271,22 @@ export const createInboundMessageRouter = ({
       return;
     }
 
+    if (
+      await ownerPhoneMessages.isStored({
+        organizationId,
+        whatsappAccountId,
+        providerMessageId: inboundMessage.messageId,
+      })
+    ) {
+      trace.done(
+        PIPELINE_STAGE.ROUTER_FROM_ME,
+        'already in this thread - a message of ours that WhatsApp has delivered back to us again',
+        () => ({ branch: 'already-stored', conversation: conversation._id.toString() }),
+      );
+
+      return;
+    }
+
     trace.done(
       PIPELINE_STAGE.ROUTER_FROM_ME,
       `owner took over this chat, so the AI has stepped back: ${OWNER_TAKEOVER_REASON}`,
@@ -277,6 +299,14 @@ export const createInboundMessageRouter = ({
       conversationId: conversation._id,
       organizationId,
       pausedReason: OWNER_TAKEOVER_REASON,
+    });
+
+    // After the pause, never before it: stepping back is the part that cannot wait.
+    await ownerPhoneMessages.record({
+      organizationId,
+      whatsappAccountId,
+      conversation,
+      inboundMessage,
     });
 
     await publishEvent?.({

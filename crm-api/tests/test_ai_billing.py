@@ -372,6 +372,7 @@ async def test_mode_switch_while_work_is_queued_reruns_under_the_new_mode(databa
 @pytest.mark.asyncio
 async def test_paused_promise_follow_up_is_recorded_as_paused_not_failed(database):
     """A promise that comes due while AI is paused is skipped on the lead's timeline, visibly."""
+    from app.follow_up_channel import FollowUpChannel
     from app.promise_follow_up import PromiseFollowUpService
 
     org = await _workspace(database, credits=0)
@@ -392,7 +393,10 @@ async def test_paused_promise_follow_up_is_recorded_as_paused_not_failed(databas
     async def context(**_kwargs):
         return {}
 
-    service = PromiseFollowUpService(get_followup=get_followup)
+    async def connected(*_args):
+        return FollowUpChannel()
+
+    service = PromiseFollowUpService(get_followup=get_followup, resolve_channel=connected)
     service._claim_promised_follow_up = claim
     service._find_messages_by_conversation_cursor = no_messages
     service._build_ai_brain_context = context

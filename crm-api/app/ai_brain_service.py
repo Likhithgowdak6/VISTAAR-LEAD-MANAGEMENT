@@ -41,6 +41,7 @@ from app.conversations_repository import (
     update_stage as repo_update_stage,
 )
 from app.sales_rejection import clear_sales_rejection
+from app.inbound_history import GREETING_KEY_PREFIX, describe_inbound_history
 from app.lead_score import recompute_lead_score
 from app.message_direction import is_inbound
 from app.outbound_messages import enqueue_outbound_message
@@ -52,7 +53,8 @@ from app.realtime import REALTIME_REASONS, enqueue_conversation_changed
 
 logger = logging.getLogger("crm-api.ai-brain-service")
 
-INTENT_TRANSCRIPT_MESSAGE_LIMIT = 8
+INTENT_TRANSCRIPT_TURN_LIMIT = 8
+REPLY_TRANSCRIPT_MESSAGE_LIMIT = 30
 OUTCOME_TRANSCRIPT_MESSAGE_LIMIT = 40
 PROPOSAL_TRANSCRIPT_MESSAGE_LIMIT = 60
 
@@ -223,22 +225,27 @@ async def handle_inbound_message_for_automation(
         recent_messages = await find_messages_by_conversation_cursor(
             organization_id=org_id,
             conversation_id=conv_id,
-            limit=INTENT_TRANSCRIPT_MESSAGE_LIMIT,
+            limit=REPLY_TRANSCRIPT_MESSAGE_LIMIT,
         )
 
-        async def _classify_intent_cb(params: dict[str, Any]) -> dict[str, Any]:
+        async def _classify_intent_cb(*, message: str, transcript: list[dict[str, str]]) -> dict[str, Any]:
             return await ai_brain.classify_intent(
-                conversation_id=str(conv_id),
-                message=params.get("message", ""),
-                transcript=params.get("transcript"),
+                conversation_id=str(conv_id), message=message, transcript=transcript,
             )
 
         transcript = build_transcript(recent_messages)
+        history = describe_inbound_history(
+            recent_messages,
+            inbound_message_id=inbound_message_id,
+            message_type=message_type,
+            open_enquiry=conversation.get("aiIntent") == "sales_lead",
+        )
         eligibility = await can_ai_respond_to_inbound(
             inbound_text=inbound_text,
             owner_instruction=effective_owner_instruction,
             lead_qualified=lead_qualified,
-            transcript=transcript,
+            transcript=transcript[-INTENT_TRANSCRIPT_TURN_LIMIT:],
+            history=history,
             classify_intent=_classify_intent_cb,
         )
 
@@ -284,6 +291,34 @@ async def handle_inbound_message_for_automation(
             organization_id=org_id,
             category=conversation.get("aiCategory"),
         )
+
+        # Hello gets a welcome, not a sales pitch: no facts, no stage, no approval, no lead score.
+        if eligibility.mode == "greeting":
+            organization = await db.get_database()["organizations"].find_one({"_id": org_id}, {"name": 1})
+            greeting = await ai_brain.get_greeting(
+                str(conv_id),
+                {
+                    "text": inbound_text,
+                    "transcript": transcript,
+                    "returning": history.ever_replied,
+                    "leadName": conversation.get("displayName", ""),
+                    "businessName": (organization or {}).get("name", ""),
+                    "knowledgeText": context.get("knowledgeText", ""),
+                    "rulesText": context.get("rulesText", ""),
+                    "styleExamples": context.get("styleExamples", ""),
+                    "today": context.get("today", ""),
+                },
+            )
+            if str(greeting.get("message") or "").strip():
+                await enqueue_outbound_message(
+                    organization_id=org_id,
+                    conversation=conversation,
+                    actor=await get_or_create_ai_system_user(organization_id=org_id),
+                    body=greeting["message"],
+                    idempotency_key=f"{GREETING_KEY_PREFIX}{inbound_message_id}",
+                    authored_by="ai",
+                )
+            return
 
         category_options = [k for k in CATEGORY_PLAYBOOKS.keys() if k != "unknown"]
 

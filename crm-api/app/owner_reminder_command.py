@@ -250,7 +250,7 @@ class OwnerReminderCommandService:
                 if hasattr(self._logger, "error"):
                     self._logger.error(
                         "Reminder acknowledgement could not be delivered; the reminder itself still stands.",
-                        extra={"code": code, "name": name},
+                        extra={"code": code, "errorName": name},
                     )
             return {"handled": True, "reply": reply}
 
@@ -393,7 +393,7 @@ class OwnerReminderCommandService:
             if hasattr(self._logger, "error"):
                 self._logger.error(
                     "Owner reminder command failed; falling through to the other owner handlers.",
-                    extra={"code": code, "name": name},
+                    extra={"code": code, "errorName": name},
                 )
 
             return NOT_HANDLED

@@ -28,6 +28,7 @@ from app import ai_billing, db
 from app.config import settings
 from app.saas_subscription import AI_USAGE
 import app.promise_follow_up as promise_module
+from app.follow_up_channel import FollowUpChannel
 from app.promise_follow_up import (
     PROMISE_MAX_LATENESS_MS,
     create_promise_follow_up_runner,
@@ -95,9 +96,10 @@ async def _workspace(env) -> tuple[ObjectId, ObjectId]:
     })
     await ai_billing.ensure_indexes(database)
     await ai_billing.create_account_with_welcome_grant(org, database=database)
-    conversation_id = ObjectId()
+    conversation_id, account = ObjectId(), ObjectId()
+    await database.whatsappaccounts.insert_one({"_id": account, "organizationId": org, "status": "active"})
     await database.conversations.insert_one({
-        "_id": conversation_id, "organizationId": org, "whatsappAccountId": ObjectId(), "contactId": ObjectId(),
+        "_id": conversation_id, "organizationId": org, "whatsappAccountId": account, "contactId": ObjectId(),
         "stage": "qualified", "aiAutomationEnabled": True, "aiCategory": "event_photography",
         "aiFacts": {"city": "Bangalore"}, "lastInboundAt": NOW - timedelta(hours=20),
         "promisedFollowUpAt": DUE, "promisedFollowUpKey": PROMISE_KEY,
@@ -297,7 +299,9 @@ def _fake_harness(feature_enabled):
         "get_followup": AsyncMock(return_value={"message": "hello"}),
         "create_activity": AsyncMock(),
     }
-    service = create_promise_follow_up_service(**fakes, feature_enabled=feature_enabled, now=lambda: NOW)
+    service = create_promise_follow_up_service(
+        **fakes, feature_enabled=feature_enabled, now=lambda: NOW,
+        resolve_channel=AsyncMock(return_value=FollowUpChannel()))
     return service, fakes
 
 

@@ -37,7 +37,7 @@ once; one that has gone more than PROMISE_MAX_LATENESS_MS stale meanwhile is dro
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any, Callable
 
@@ -51,7 +51,10 @@ from app.ai_brain_system_user import get_or_create_ai_system_user
 from app.config import settings
 from app.conversations_repository import find_messages_by_conversation_cursor
 from app.features import workspace_feature_enabled
+from app.follow_up_channel import FollowUpChannel, resolve_follow_up_channel
+from app.ai_brain_context import build_transcript
 from app.outbound_messages import enqueue_outbound_message
+from app.silence_schedule import is_business_hour
 
 _logger = logging.getLogger("crm-api.promise-follow-up")
 
@@ -67,6 +70,14 @@ ACTIVE_STAGES: tuple[str, ...] = ("new", "contacted", "qualified", "proposal")
 # How stale a promise may be and still be worth keeping.
 # A sweep down for a day should not wake up and fire yesterday's "as promised, here are the packages".
 PROMISE_MAX_LATENESS_MS = 12 * 60 * 60 * 1000
+
+# Past this it is no longer the time they were given, only a message, and it keeps business hours:
+# a promise for the afternoon must not go out at midnight because WhatsApp came back then.
+PROMISE_ON_TIME = timedelta(hours=1)
+
+# How long a promise that failed (the AI was down, the write did not go through) is put back to be
+# tried again on the next sweep. The message key is the promise's own, so a retry cannot send twice.
+PROMISE_RETRY_FOR_MS = 60 * 60 * 1000
 
 # Five minutes, and deliberately not configurable.
 PROMISE_SWEEP_INTERVAL_MS = 5 * 60 * 1000
@@ -119,7 +130,7 @@ async def find_due_promised_follow_ups(
     """Conversations whose promised time has arrived."""
     now_dt = now or datetime.now(timezone.utc)
     query: dict[str, Any] = {
-        "isDeleted": {"$ne": True},
+        "deletedAt": None,
         "promisedFollowUpAt": {"$type": "date", "$lte": now_dt},
     }
     if organization_id:
@@ -216,6 +227,7 @@ class PromiseFollowUpService:
         get_followup: Callable[..., Any] = ai_brain.get_followup,
         create_activity: Callable[..., Any] = default_create_activity,
         feature_enabled: Callable[..., Any] | None = None,
+        resolve_channel: Callable[..., Any] = resolve_follow_up_channel,
         logger: Any = None,
         now: Callable[[], datetime] | None = None,
     ):
@@ -229,6 +241,7 @@ class PromiseFollowUpService:
         self._get_followup = get_followup
         self._create_activity = create_activity
         self._feature_enabled = feature_enabled
+        self._resolve_channel = resolve_channel
         self._logger = logger or _logger
         self._now = now or (lambda: datetime.now(timezone.utc))
 
@@ -270,6 +283,13 @@ class PromiseFollowUpService:
         if not due_at:
             return "skipped"
 
+        # Still owed, so not claimed: a later sweep keeps it, or drops it for being too late.
+        late = _ensure_utc(reference) - _ensure_utc(due_at)
+        if (PROMISE_ON_TIME < late <= timedelta(milliseconds=PROMISE_MAX_LATENESS_MS)
+                and not is_business_hour(_ensure_utc(reference), settings.whatsapp_business_timezone,
+                                         (settings.follow_up_window_start, settings.follow_up_window_end))):
+            return "skipped"
+
         claimed = await self._claim_promised_follow_up(
             conversation_id=conversation.get("_id"),
             organization_id=conversation.get("organizationId"),
@@ -286,7 +306,7 @@ class PromiseFollowUpService:
             await self._record_skip(claimed, "sales_rejected", due_at)
             return "skipped"
 
-        if claimed.get("aiAutomationEnabled") is not True:
+        if claimed.get("aiAutomationEnabled") is not True or claimed.get("aiMode") == "off":
             await self._record_skip(claimed, "automation_off", due_at)
             return "skipped"
 
@@ -305,20 +325,23 @@ class PromiseFollowUpService:
         organization_id = claimed.get("organizationId")
         conversation_id = claimed.get("_id")
 
+        channel: FollowUpChannel = await self._resolve_channel(claimed, ref_dt)
+        if channel.blocked == "whatsapp_disconnected":
+            # Still owed. Handed back, and dropped by the lateness rule above if the number is not
+            # connected again in time.
+            await self._release_promised_follow_up(claimed=claimed, due_at=due_at)
+            return "skipped"
+        if channel.blocked:
+            await self._record_skip(claimed, channel.blocked, due_at)
+            return "skipped"
+
         recent_messages = await self._find_messages_by_conversation_cursor(
             organization_id=organization_id,
             conversation_id=conversation_id,
             limit=40,
         )
 
-        transcript = [
-            {
-                "role": "lead" if msg.get("direction") in ("in", "inbound") else "us",
-                "text": msg.get("body", "") or "",
-            }
-            for msg in reversed(recent_messages)
-            if str(msg.get("body") or "").strip() != ""
-        ]
+        transcript = build_transcript(recent_messages)
 
         context = await self._build_ai_brain_context(
             organization_id=organization_id,
@@ -337,38 +360,45 @@ class PromiseFollowUpService:
             await self._release_promised_follow_up(claimed=claimed, due_at=due_at)
             return "locked"
 
-        # One promised follow-up is one billable action, keyed by the promise itself.
-        try:
-            async with ai_billing.ai_action(
-                _as_object_id(organization_id), "follow_up", key=idempotency_key,
-                trigger=ai_billing.AUTOMATION, conversation_id=_as_object_id(conversation_id),
-            ):
-                result = await self._get_followup(
-                    str(conversation_id),
-                    {
-                        "facts": claimed.get("aiFacts") or {},
-                        "transcript": transcript,
-                        "promiseContext": build_promise_fact(
-                            claimed.get("promisedFollowUpDirection") or "contact_lead",
-                            claimed.get("promisedFollowUpQuote"),
-                        ),
-                        "step": 1,
-                        "total": 1,
-                        "daysSilent": 0,
-                        "knowledgeText": context.get("knowledgeText", ""),
-                        "styleExamples": context.get("styleExamples", ""),
-                    },
-                )
-        except ai_billing.PausedError:
-            # Recorded on the lead's timeline like every other reason a promise was not kept, so
-            # the owner can see it and follow up by hand.
-            await self._record_skip(claimed, "ai_paused", due_at)
-            return "skipped"
+        if channel.template:
+            # Outside Meta's reply window. The approved wording goes out as it is, with no AI call.
+            body = channel.template["preview"]
+        else:
+            # One promised follow-up is one billable action, keyed by the promise itself.
+            try:
+                async with ai_billing.ai_action(
+                    _as_object_id(organization_id), "follow_up", key=idempotency_key,
+                    trigger=ai_billing.AUTOMATION, conversation_id=_as_object_id(conversation_id),
+                ):
+                    result = await self._get_followup(
+                        str(conversation_id),
+                        {
+                            "facts": claimed.get("aiFacts") or {},
+                            "transcript": transcript,
+                            "promiseContext": build_promise_fact(
+                                claimed.get("promisedFollowUpDirection") or "contact_lead",
+                                claimed.get("promisedFollowUpQuote"),
+                            ),
+                            "step": 1,
+                            "total": 1,
+                            "daysSilent": 0,
+                            "knowledgeText": context.get("knowledgeText", ""),
+                            "styleExamples": context.get("styleExamples", ""),
+                            "rulesText": context.get("rulesText", ""),
+                            "today": context.get("today", ""),
+                            "businessName": context.get("businessName", ""),
+                        },
+                    )
+            except ai_billing.PausedError:
+                # Recorded on the lead's timeline like every other reason a promise was not kept, so
+                # the owner can see it and follow up by hand.
+                await self._record_skip(claimed, "ai_paused", due_at)
+                return "skipped"
 
-        body = str(result.get("message") or "").strip()
-        if body == "":
-            await self._record_skip(claimed, "no_message", due_at)
-            return "skipped"
+            body = str(result.get("message") or "").strip()
+            if body == "":
+                await self._record_skip(claimed, "no_message", due_at)
+                return "skipped"
 
         system_user = await self._get_or_create_ai_system_user(organization_id=organization_id)
 
@@ -385,6 +415,7 @@ class PromiseFollowUpService:
                 body=body,
                 idempotency_key=idempotency_key,
                 authored_by="ai",
+                **({"cloud_template": channel.template["payload"]} if channel.template else {}),
             )
 
         late_by_ms = max(0, int(diff_ms))
@@ -405,6 +436,17 @@ class PromiseFollowUpService:
         )
 
         return "sent"
+
+    async def _retry_or_give_up(self, conversation: dict[str, Any], reference: datetime) -> None:
+        """The claim cleared the due time, so a failure would otherwise lose the promise for good."""
+        due_at = conversation.get("promisedFollowUpAt")
+        try:
+            if (_ensure_utc(reference) - _ensure_utc(due_at)).total_seconds() * 1000 < PROMISE_RETRY_FOR_MS:
+                await self._release_promised_follow_up(claimed=conversation, due_at=due_at)
+            else:
+                await self._record_skip(conversation, "failed", due_at)
+        except Exception:
+            self._logger.warning("Could not put back a promised follow-up for %s.", conversation.get("_id"))
 
     async def sweep_once(
         self,
@@ -447,6 +489,7 @@ class PromiseFollowUpService:
                         result["skipped"] += 1
                 except Exception as err:
                     result["failed"] += 1
+                    await self._retry_or_give_up(conversation, reference)
                     code = getattr(err, "code", None)
                     name = type(err).__name__
                     if hasattr(self._logger, "error"):
@@ -454,7 +497,7 @@ class PromiseFollowUpService:
                             "Promise follow-up sweep failed to process a conversation safely.",
                             extra={
                                 "code": code,
-                                "name": name,
+                                "errorName": name,
                                 "conversationId": str(conversation.get("_id")),
                             },
                         )
@@ -516,7 +559,7 @@ class PromiseFollowUpRunner:
             if hasattr(self.logger, "error"):
                 self.logger.error(
                     "Promise follow-up sweep tick failed safely.",
-                    extra={"code": code, "name": name},
+                    extra={"code": code, "errorName": name},
                 )
         finally:
             self._running = False

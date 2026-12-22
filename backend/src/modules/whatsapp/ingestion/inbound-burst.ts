@@ -75,6 +75,12 @@ export const joinBurstTexts = (texts: readonly string[]): string =>
     .filter((text) => text !== '')
     .join(' ');
 
+const OBJECT_ID = /^[0-9a-f]{24}$/;
+
+/** The one saved last. A photo held up by its download can be collected after a newer message. */
+const newerMessageId = (current: string, next: string): string =>
+  OBJECT_ID.test(current) && OBJECT_ID.test(next) && current > next ? current : next;
+
 export const createInboundBurstCollector = ({
   debounceMs,
   setTimer = setTimeout,
@@ -131,7 +137,7 @@ export const createInboundBurstCollector = ({
 
     if (existing) {
       existing.texts.push(text);
-      existing.lastMessageId = String(messageId);
+      existing.lastMessageId = newerMessageId(existing.lastMessageId, String(messageId));
       // The freshest closure wins: it carries the newest conversation document.
       existing.flush = flush;
 

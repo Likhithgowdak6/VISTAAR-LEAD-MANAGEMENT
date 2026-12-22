@@ -1,0 +1,430 @@
+{
+  "_comment": "When a follow-up is due. Run by crm-api/tests/test_follow_ups.py and backend silence-schedule.test.ts, so the two languages cannot drift. Times are UTC; the business is in Asia/Kolkata (UTC+5:30), open 10:00 to 19:00.",
+  "timeZone": "Asia/Kolkata",
+  "cases": [
+    {
+      "name": "nothing goes out before a day has passed",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T07:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-15T08:05:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "the first follow-up is due a day after our unanswered message",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T08:05:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 1,
+        "dueAt": "2026-12-15T08:05:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "a follow-up that falls at night waits for the morning",
+      "input": {
+        "lastInboundAt": "2026-12-14T18:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T18:02:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T18:30:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "and goes out when business hours open",
+      "input": {
+        "lastInboundAt": "2026-12-14T18:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T18:02:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-16T04:30:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "no follow-up while the customer is waiting for us",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T07:00:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-16T08:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "awaiting_our_reply"
+      }
+    },
+    {
+      "name": "no follow-up when nothing was ever sent",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": null,
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-16T08:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "awaiting_our_reply"
+      }
+    },
+    {
+      "name": "the second follow-up is on day three",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-15T08:06:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "nurtureStep": 1,
+        "now": "2026-12-17T08:10:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 2,
+        "dueAt": "2026-12-17T08:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "our own follow-up does not move the third one",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-17T08:10:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "nurtureStep": 2,
+        "now": "2026-12-18T08:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 3,
+        "dueAt": "2026-12-21T08:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "the last follow-up gets a day to be answered",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-21T08:01:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "nurtureStep": 3,
+        "now": "2026-12-21T20:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due"
+      }
+    },
+    {
+      "name": "then the sequence is over",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-21T08:01:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "nurtureStep": 3,
+        "now": "2026-12-22T08:01:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "window_expired"
+      }
+    },
+    {
+      "name": "a step more than a day late is passed over for the next one",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-16T10:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 2,
+        "dueAt": "2026-12-17T08:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "an old silent conversation gets nothing, which is what a deployment must do",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-30T08:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "missed"
+      }
+    },
+    {
+      "name": "no follow-up that would land on the event day",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "eventDate": "2026-12-15T00:00:00.000Z",
+        "now": "2026-12-14T12:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "event_reached"
+      }
+    },
+    {
+      "name": "no follow-up once the event day is here",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "eventDate": "2026-12-15T00:00:00.000Z",
+        "now": "2026-12-15T09:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "event_reached"
+      }
+    },
+    {
+      "name": "staff writing yesterday puts the follow-up back a day",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-15T07:00:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T09:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T07:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "switching follow-ups back on starts a fresh day, not a backlog",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "nurtureResumedAt": "2026-12-20T08:00:00.000Z",
+        "now": "2026-12-20T08:01:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-21T08:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "a lead we wrote to first is timed from when they were added",
+      "input": {
+        "lastInboundAt": null,
+        "lastOutboundAt": "2026-12-14T08:01:00.000Z",
+        "createdAt": "2026-12-14T08:00:00.000Z",
+        "now": "2026-12-15T08:01:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 1,
+        "dueAt": "2026-12-15T08:01:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "a conversation with no dates at all",
+      "input": {
+        "lastInboundAt": null,
+        "lastOutboundAt": null,
+        "createdAt": null,
+        "now": "2026-12-15T08:01:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "no_anchor"
+      }
+    },
+    {
+      "name": "a workspace schedule of its own",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "followUpHours": [
+          48
+        ],
+        "now": "2026-12-15T09:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T08:00:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "official API: pulled forward to stay inside the reply window",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "hasReplyWindow": true,
+        "now": "2026-12-15T07:41:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 1,
+        "dueAt": "2026-12-15T07:40:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "official API: an evening enquiry is followed up before closing time",
+      "input": {
+        "lastInboundAt": "2026-12-14T15:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T15:01:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "hasReplyWindow": true,
+        "now": "2026-12-15T12:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-15T13:29:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "official API: never pulled close to our own late answer, so it needs a template",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T20:00:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "hasReplyWindow": true,
+        "now": "2026-12-15T09:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": true
+      }
+    },
+    {
+      "name": "official API: later follow-ups always need a template",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-15T07:41:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "hasReplyWindow": true,
+        "nurtureStep": 1,
+        "now": "2026-12-17T08:10:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 2,
+        "dueAt": "2026-12-17T08:00:00.000Z",
+        "needsTemplate": true
+      }
+    },
+    {
+      "name": "one held up all day waits for the morning when it comes free at 23:30",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T18:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "one held up all day waits for the morning when it comes free at 03:00",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-15T21:30:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "and then goes out when the business opens",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "now": "2026-12-16T04:30:00.000Z"
+      },
+      "expect": {
+        "send": true,
+        "reason": null,
+        "step": 1,
+        "dueAt": "2026-12-15T08:05:00.000Z",
+        "needsTemplate": false
+      }
+    },
+    {
+      "name": "official API: one held into the night has missed the reply window by the morning",
+      "input": {
+        "lastInboundAt": "2026-12-14T08:00:00.000Z",
+        "lastOutboundAt": "2026-12-14T08:05:00.000Z",
+        "createdAt": "2026-12-14T07:59:00.000Z",
+        "hasReplyWindow": true,
+        "now": "2026-12-15T18:00:00.000Z"
+      },
+      "expect": {
+        "send": false,
+        "reason": "not_due",
+        "step": 1,
+        "dueAt": "2026-12-16T04:30:00.000Z",
+        "needsTemplate": true
+      }
+    }
+  ]
+}
