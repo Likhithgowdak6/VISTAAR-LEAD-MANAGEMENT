@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../config/env.js', () => ({
   env: {
     NODE_ENV: 'test',
+    LOG_LEVEL: 'silent',
     WHATSAPP_TRACE_ENABLED: false,
   },
 }));

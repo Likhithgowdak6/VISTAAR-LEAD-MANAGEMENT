@@ -18,6 +18,7 @@
     "verify:indexes": "tsx src/scripts/verify-indexes.ts",
     "verify:classification-parity": "tsx src/scripts/verify-classification-parity.ts",
     "migrate:lead-source-indexes": "tsx src/scripts/migrate-lead-source-indexes.ts",
+    "migrate:idempotency-indexes": "tsx src/scripts/migrate-idempotency-indexes.ts",
     "backfill:lid-phones": "tsx src/scripts/backfill-lid-phones.ts",
     "backfill:next-follow-up": "tsx src/scripts/backfill-next-follow-up.ts",
     "reset:conversation-data": "tsx src/scripts/reset-conversation-data.ts",

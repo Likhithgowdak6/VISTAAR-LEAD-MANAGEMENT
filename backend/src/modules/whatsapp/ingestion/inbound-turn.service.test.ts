@@ -295,6 +295,40 @@ describe('a turn nobody finished', () => {
   });
 });
 
+describe('a message WhatsApp delivered a day late', () => {
+  beforeEach(() => {
+    thread = [inbound('m1', 'Call me tomorrow at 5 about the hall', 0)];
+    clock += AI_TURN_MAX_AGE_MS + MINUTE;
+    openTurn('m1');
+  });
+
+  it('is left for a person, and its "tomorrow" is not read as ours', async () => {
+    await worker().runInboundTurn(turnFor('m1', 'Call me tomorrow at 5 about the hall'));
+
+    expect(handleAutomation).not.toHaveBeenCalled();
+    expect(extractLeadCommitment).not.toHaveBeenCalled();
+    expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'message_too_old' });
+  });
+
+  it('still counts when it says they are not interested', async () => {
+    await worker().runInboundTurn(turnFor('m1', 'We booked someone else'));
+    expect(detectSalesRejection).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold back the answer to what they write next', async () => {
+    thread.push(inbound('m2', 'Hello?', (AI_TURN_MAX_AGE_MS + MINUTE) / MINUTE));
+    openTurn('m2');
+    await worker().runInboundTurn(turnFor('m2', 'Hello?'));
+    expect(handleAutomation).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('answers a message that is only a few hours late', async () => {
+  clock += AI_TURN_MAX_AGE_MS - MINUTE;
+  await worker().runInboundTurn(turnFor('m1', 'Hi'));
+  expect(handleAutomation).toHaveBeenCalledTimes(1);
+});
+
 describe('decided while the turn was waiting', () => {
   it.each([
     ['they opted out', { optedOutAt: new Date() }, 'opted_out'],

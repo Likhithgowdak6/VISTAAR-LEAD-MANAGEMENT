@@ -30,8 +30,7 @@ export const createCallRecord = ({
     contactId: contactId ? toObjectId(contactId) : null,
     initiatedBy: toObjectId(initiatedBy),
     startedAt,
-    // Spread, so a call with no key has no FIELD rather than a null one - see the model on why
-    // a null here collides in the sparse unique index.
+    // Spread, so a call with no key has no FIELD rather than a null one.
     ...(idempotencyKey ? { idempotencyKey } : {}),
   });
 

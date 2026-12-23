@@ -72,8 +72,7 @@ export const createFollowUpTask = ({
         source,
         sourceMessageId,
         sourceQuote,
-        // Spread, so a reminder with no key has no FIELD rather than a null one. Writing null
-        // here puts it in the sparse unique index and the next keyless reminder collides.
+        // Spread, so a reminder with no key has no FIELD rather than a null one.
         ...(idempotencyKey ? { idempotencyKey } : {}),
       },
     ],
@@ -100,7 +99,7 @@ export interface FindFollowUpTaskByIdempotencyKeyParams {
 /**
  * The task a given key already produced, if any.
  *
- * The sparse unique index on (organizationId, idempotencyKey) is the real duplicate guarantee;
+ * The unique index on (organizationId, idempotencyKey) is the real duplicate guarantee;
  * this lookup exists so a caller can turn a race into a clean "here is the one that already
  * exists" instead of an E11000 surfacing to a user as "something went wrong".
  */

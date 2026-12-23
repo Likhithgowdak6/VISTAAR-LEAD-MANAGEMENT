@@ -11,7 +11,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env.js', () => ({
-  env: { NODE_ENV: 'test', WHATSAPP_TRACE_ENABLED: false },
+  env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', WHATSAPP_TRACE_ENABLED: false },
 }));
 
 const { createBaileysProvider } = await import('./baileys.provider.js');

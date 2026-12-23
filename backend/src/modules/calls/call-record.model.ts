@@ -61,10 +61,7 @@ export interface CallRecordDocument {
   /**
    * Duplicate protection across retries, in the shape the follow-up model already uses.
    *
-   * Sparse+unique on (organizationId, idempotencyKey), and deliberately WITHOUT a `default:
-   * null` - sparse indexes skip absent fields, not null ones, so defaulting to null would put
-   * every keyless row into the index under the same key and the second one would collide. That
-   * exact bug has already been fixed once in followup-task.model.ts; this does not repeat it.
+   * Unique per organization, among rows that have a key. A row without one has no field at all.
    */
   idempotencyKey?: string;
 
@@ -172,7 +169,15 @@ callRecordSchema.index({
   startedAt: -1,
 });
 
-callRecordSchema.index({ organizationId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+/** Partial rather than sparse, for the reason written out in followup-task.model.ts. */
+callRecordSchema.index(
+  { organizationId: 1, idempotencyKey: 1 },
+  {
+    name: 'uniq_org_idempotency_key',
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
+);
 
 export const CallRecord: Model<CallRecordDocument> =
   (mongoose.models.CallRecord as Model<CallRecordDocument> | undefined) ??

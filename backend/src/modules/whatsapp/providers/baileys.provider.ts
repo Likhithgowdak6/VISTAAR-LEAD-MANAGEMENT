@@ -10,6 +10,7 @@ import {
 } from '../../../observability/pipeline-trace.js';
 import { createEncryptedBaileysAuthState } from '../auth-state/baileys-auth-state.adapter.js';
 import { WhatsAppProviderNotReadyError } from '../whatsapp.errors.js';
+import { keepWhatsAppQueueMoving } from './baileys-catch-up.js';
 import {
   assertWhatsAppProvider,
   WHATSAPP_PROVIDER_NAMES,
@@ -735,6 +736,9 @@ export const createBaileysProvider = ({
       });
 
       socket.ev.on('creds.update', authState.saveCreds);
+      keepWhatsAppQueueMoving(socket, {
+        whatsappAccountId: sessionInput.whatsappAccountId?.toString() ?? null,
+      });
 
       let pairingCodeRequested = false;
 

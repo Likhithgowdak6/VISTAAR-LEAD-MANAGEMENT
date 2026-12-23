@@ -267,17 +267,8 @@ const followUpTaskSchema = new mongoose.Schema<FollowUpTaskDocument>(
 
     /**
      * Duplicate protection, and the reason a retried webhook or a repeated burst cannot create
-     * two reminders for one sentence. Sparse+unique: most rows (manual ones) have no key, and a
-     * plain unique index would collide on the second null.
-     */
-    /**
-     * NO `default: null`, and that absence is load-bearing.
-     *
-     * The unique index below is sparse, and sparse skips documents where the field is ABSENT -
-     * not those where it is null. Defaulting to null therefore put every manually-created
-     * reminder into the index under the same key, and the second one in an organisation failed
-     * with E11000. Leaving it undefined keeps them out of the index entirely, which is what
-     * sparse was chosen for.
+     * two reminders for one sentence. Reminders made by hand have no key at all, and the unique
+     * index below covers only rows whose key is a string.
      */
     idempotencyKey: {
       type: String,
@@ -391,12 +382,20 @@ followUpTaskSchema.index({
 });
 
 /**
- * Duplicate protection for extracted reminders. Sparse because manual reminders carry no key
- * and a plain unique index would collide on the second null.
+ * Duplicate protection for extracted reminders.
+ *
+ * PARTIAL, NOT SPARSE. A compound sparse index leaves out only the rows missing EVERY field in it,
+ * and organizationId is never missing - so reminders made by hand were all indexed under "no key",
+ * and the second one in a workspace failed with E11000. Named, because the sparse index it replaces
+ * holds the default name (see scripts/migrate-idempotency-indexes.ts).
  */
 followUpTaskSchema.index(
   { organizationId: 1, idempotencyKey: 1 },
-  { unique: true, sparse: true },
+  {
+    name: 'uniq_org_idempotency_key',
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
 );
 
 /** The handset's sync query: "everything of mine that changed since I last looked." */

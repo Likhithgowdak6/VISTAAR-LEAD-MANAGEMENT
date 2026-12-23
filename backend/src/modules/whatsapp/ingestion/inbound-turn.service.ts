@@ -25,6 +25,7 @@ import { MESSAGE_TYPES, type MessageType } from '../../../constants/message-type
 import { SALES_REJECTION_PAUSED_REASON } from '../../../constants/sales-rejection.js';
 import { type ObjectIdLike } from '../../../types/common.js';
 import { type handleInboundMessageForAutomation } from '../../ai-brain/ai-brain.service.js';
+import { AI_ELIGIBILITY_REASONS } from '../../ai-brain/ai-eligibility.js';
 import {
   AI_TURN_REASONS,
   turnOutcome,
@@ -306,6 +307,14 @@ export const createInboundTurnService = ({
       }
     }
 
+    // Late because WhatsApp was late, not because we were: a number that was disconnected gets
+    // everything it missed in one go. Those messages belong in the inbox, and answering them all at
+    // once, a day after they were written, is exactly what AI_TURN_MAX_AGE_MS is there to prevent.
+    const sentAt = messages.find(
+      (message) => message._id.toString() === turn.messageId.toString(),
+    )?.sentAt;
+    const tooOld = Boolean(sentAt) && now().getTime() - sentAt!.getTime() > AI_TURN_MAX_AGE_MS;
+
     const thread = unansweredMessages(messages, turn.messageId);
     const text = joinBurstTexts(thread.map((message) => message.body ?? '')) || turn.text;
     const common = {
@@ -325,8 +334,9 @@ export const createInboundTurnService = ({
     // message the lead; the only thing it writes is a task on the owner's own list.
     //
     // Skipped on a retry, which has a reason recorded: it ran the first time, and it keeps its own
-    // queue for a classifier that did not answer.
-    if (!conversation.aiTurn?.reason) {
+    // queue for a classifier that did not answer. Skipped on an old message as well: "tomorrow at
+    // 5" would be counted from today.
+    if (!conversation.aiTurn?.reason && !tooOld) {
       await extractLeadCommitment?.({ ...common, messageId: turn.messageId });
     }
 
@@ -351,6 +361,10 @@ export const createInboundTurnService = ({
 
     if (answeredByStaff(messages, turn.messageId)) {
       return turnOutcome('skipped', AI_TURN_REASONS.ANSWERED_BY_STAFF);
+    }
+
+    if (tooOld) {
+      return turnOutcome('waiting', AI_ELIGIBILITY_REASONS.MESSAGE_TOO_OLD);
     }
 
     const outcome = await handleAutomation?.({

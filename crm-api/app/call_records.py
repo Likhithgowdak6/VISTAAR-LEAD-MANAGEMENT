@@ -32,11 +32,10 @@ has no field for one and the model has no column.
 ----------------------------------------------------------------------------------------------
 THE IDEMPOTENCY KEY IS ABSENT, NOT NULL
 ----------------------------------------------------------------------------------------------
-The index is `(organizationId, idempotencyKey)` **sparse + unique**. A sparse index skips ABSENT
-fields, not null ones — so defaulting the key to null would put every keyless row into the index
-under the same value and the second insert would collide. That exact bug was already fixed once
-in `followup-task.model.ts`; `create_call_record` omits the field entirely rather than repeating
-it.
+The unique index on `(organizationId, idempotencyKey)` is PARTIAL: it covers only rows whose key
+is a string. It used to be sparse, which does not skip a row that still has an organizationId -
+see `followup-task.model.ts` for the bug that caused. `create_call_record` omits the field when
+there is no key.
 """
 
 import json

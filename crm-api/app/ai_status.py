@@ -56,7 +56,7 @@ TURN_REASONS: dict[str, str] = {
     "classifier_unavailable": "The AI could not tell whether this is an enquiry. Please reply yourself.",
     "greeting_already_answered": "The AI has already said hello and is waiting to hear what they need.",
     "unqualified_reply_limit": "The AI has asked how it can help and they have not said yet. Please take a look.",
-    "message_too_old": "This arrived too late for an automatic hello.",
+    "message_too_old": "This reached us too late for an automatic reply. Please reply yourself.",
     # Reasons for answering. Normally replaced by "replied" or "greeted" once the reply is queued.
     "replied": "The AI replied.",
     "greeted": "The AI said hello and asked how it can help.",

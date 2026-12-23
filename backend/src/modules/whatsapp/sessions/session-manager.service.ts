@@ -376,6 +376,16 @@ export const createWhatsAppSessionManager = ({
     });
 
     if (mapped.status === ACCOUNT_STATUSES.RECONNECTING) {
+      // One drop is routine. The same number dropping every fifty minutes is a fault, and with
+      // nothing in the log it took a customer to notice.
+      logger.info(
+        {
+          whatsappAccountId: account._id.toString(),
+          reason: mapped.disconnectReason,
+          attempts: session.reconnectAttempts,
+        },
+        'WHATSAPP_CONNECTION: dropped; reconnecting.',
+      );
       scheduleReconnect(session);
     } else if (mapped.status === ACCOUNT_STATUSES.DISCONNECTED) {
       // Phone-side logout — stop and drop the session.

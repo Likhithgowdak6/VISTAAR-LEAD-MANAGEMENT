@@ -242,10 +242,8 @@ async def create_follow_up_task(
         "updatedAt": moment,
     }
 
-    # ABSENT, not null. Writing null here puts the row in the sparse unique index on
-    # (organizationId, idempotencyKey) and the NEXT keyless reminder in the organisation
-    # collides. The model comment calls this absence "load-bearing"; it is the same trap the
-    # call record avoids.
+    # The unique index on (organizationId, idempotencyKey) covers only rows whose key is a string
+    # (followup-task.model.ts), so a reminder made by hand simply has none.
     if idempotency_key:
         document["idempotencyKey"] = idempotency_key
 

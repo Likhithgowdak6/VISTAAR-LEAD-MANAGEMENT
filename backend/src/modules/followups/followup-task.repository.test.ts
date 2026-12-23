@@ -1,10 +1,8 @@
 /**
  * REGRESSION: a reminder with no idempotency key must have NO key field.
  *
- * THE PRODUCTION FAILURE THIS PINS. The schema defaulted `idempotencyKey` to null, and the
- * unique index on (organizationId, idempotencyKey) is sparse. Sparse skips documents where the
- * field is ABSENT, not where it is null - so every manually-created reminder went into the
- * index under the same key, and the second one an owner created returned
+ * HALF OF A PRODUCTION FAILURE. The other half, and the one that mattered, is the index itself:
+ * see idempotency-indexes.test.ts. The second reminder an owner created by hand returned
  *
  *   E11000 duplicate key ... dup key: { organizationId: ..., idempotencyKey: null }
  *
@@ -41,12 +39,11 @@ beforeEach(() => {
   mocks.create.mockResolvedValue([{ _id: 'task-1' }]);
 });
 
-describe('idempotencyKey and the sparse unique index', () => {
+describe('a reminder with no idempotency key', () => {
   it('omits the field entirely when there is no key', async () => {
     await createFollowUpTask({ ...baseArgs } as never);
 
-    // `in` rather than a null check: the whole point is that the KEY is absent, which is what
-    // keeps the document out of the sparse index.
+    // `in` rather than a null check: the whole point is that the KEY is absent.
     expect('idempotencyKey' in written()).toBe(false);
   });
 
