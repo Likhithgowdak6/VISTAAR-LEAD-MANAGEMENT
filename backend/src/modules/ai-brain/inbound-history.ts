@@ -28,7 +28,7 @@ const ANSWERING_WINDOW_MS = 72 * HOUR_MS;
 const GREETED_WINDOW_MS = 12 * HOUR_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-const REACHED_CUSTOMER: ReadonlySet<string> = new Set([
+export const REACHED_CUSTOMER: ReadonlySet<string> = new Set([
   MESSAGE_STATUSES.SENDING,
   MESSAGE_STATUSES.SENT,
   MESSAGE_STATUSES.DELIVERED,
@@ -41,9 +41,21 @@ export interface HistoryMessage {
   body?: string | null;
   status?: string;
   authoredBy?: string;
+  sentByUserId?: unknown;
   idempotencyKey?: string | null;
   sentAt?: Date | null;
 }
+
+/**
+ * A person means a dashboard user, or the owner's own phone - whose messages carry no key, because
+ * this CRM never queued them. Reminders and invoices are stored as human-authored and are neither.
+ */
+export const isStaffReply = (message: HistoryMessage): boolean =>
+  message.direction === MESSAGE_DIRECTIONS.OUT &&
+  message.authoredBy === MESSAGE_AUTHORS.HUMAN &&
+  (Boolean(message.sentByUserId) || !message.idempotencyKey) &&
+  message.status !== MESSAGE_STATUSES.FAILED &&
+  message.status !== MESSAGE_STATUSES.FAILED_PERMANENT;
 
 export const describeInboundHistory = (
   /** Newest first, as the repository returns them. */

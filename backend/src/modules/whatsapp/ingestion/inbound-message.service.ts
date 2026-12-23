@@ -33,6 +33,7 @@ import {
   createInboundBurstCollector,
   type InboundBurstCollector,
 } from './inbound-burst.js';
+import { pauseEndlessChat as defaultPauseEndlessChat } from '../../ai-brain/loop-guard.service.js';
 import { sendNewLeadAlert as defaultSendNewLeadAlert } from '../../ai-brain/new-lead-alert.service.js';
 import { sendOptOutAlert as defaultSendOptOutAlert } from '../../ai-brain/owner-approval-card.service.js';
 import {
@@ -233,6 +234,8 @@ export interface CreateInboundMessageIngestionServiceOptions {
    * same contract as `handleAutomation`: internally failure-isolated, never throws, so a missing
    * WhatsApp session can never stop a lead's message from being received and shown to the team.
    */
+  /** Stops the AI in a chat that has become a loop, usually with another chatbot. */
+  pauseEndlessChat?: typeof defaultPauseEndlessChat;
   sendNewLeadAlert?: typeof defaultSendNewLeadAlert;
   /** "Did this lead just ask us to stop messaging them?" Pure; injected for tests. */
   isOptOutRequest?: (text: unknown) => boolean;
@@ -347,6 +350,7 @@ export const createInboundMessageIngestionService = ({
   extractLeadCommitment = (params) => getLeadCommitmentService().extractLeadCommitment(params),
   detectSalesRejection = (params) => getSalesRejectionService().detectSalesRejection(params),
   onInboundMessage = (params) => getCallSchedulingService().onInboundMessage(params),
+  pauseEndlessChat = defaultPauseEndlessChat,
   sendNewLeadAlert = defaultSendNewLeadAlert,
   isOptOutRequest = defaultIsOptOutRequest,
   sendOptOutAlert = defaultSendOptOutAlert,
@@ -365,6 +369,7 @@ export const createInboundMessageIngestionService = ({
     handleAutomation,
     extractLeadCommitment,
     detectSalesRejection,
+    pauseEndlessChat,
     sendNewLeadAlert,
     findPhone: async ({ organizationId, contactId }) =>
       (await findContactPrivatePiiForInternalUse({ organizationId, contactId }))?.phone ?? null,

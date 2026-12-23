@@ -32,6 +32,8 @@ TURN_REASONS: dict[str, str] = {
     "escalated": "This one needs a person. The AI handed it to you.",
     "ai_paused_for_workspace": "AI is paused for this workspace. Check credits or the AI key in Settings.",
     "automation_off": "The AI is switched off for this conversation.",
+    "endless_chat": "The AI stopped because this chat was going round in circles, usually with another chatbot. "
+                    "If this is a real customer, turn the AI back on.",
     # Nothing was owed
     "ai_mode_off": "The AI is switched off for this conversation.",
     "brain_disabled": "AI replies are switched off.",
@@ -42,6 +44,8 @@ TURN_REASONS: dict[str, str] = {
     "overtaken": "They wrote again, so the AI is answering the newer message.",
     "answered_by_staff": "A colleague already replied.",
     "no_reply_needed": "The AI read the message and no reply was needed.",
+    "conversation_closing": "They were only saying thanks or goodbye again, so no reply was needed.",
+    "automated_reply": "This looks like an automatic message, so the AI stayed quiet.",
     # Could not
     "ai_unavailable": "The AI service did not respond. Please reply yourself.",
     "ai_refused": "The AI could not write a reply to this. Please reply yourself.",

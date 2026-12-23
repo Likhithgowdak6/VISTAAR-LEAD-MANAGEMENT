@@ -23,6 +23,8 @@ export const AI_TURN_REASONS = Object.freeze({
   ESCALATED: 'escalated',
   AI_PAUSED_FOR_WORKSPACE: 'ai_paused_for_workspace',
   AUTOMATION_OFF: 'automation_off',
+  /** Paused by loop-guard.ts: going round in circles, usually with another chatbot. */
+  ENDLESS_CHAT: 'endless_chat',
   // skipped - nothing was owed
   AI_MODE_OFF: 'ai_mode_off',
   BRAIN_DISABLED: 'brain_disabled',
@@ -33,6 +35,8 @@ export const AI_TURN_REASONS = Object.freeze({
   OVERTAKEN: 'overtaken',
   ANSWERED_BY_STAFF: 'answered_by_staff',
   NO_REPLY_NEEDED: 'no_reply_needed',
+  CONVERSATION_CLOSING: 'conversation_closing',
+  AUTOMATED_REPLY: 'automated_reply',
   // retry, and failed once the retries run out
   AI_UNAVAILABLE: 'ai_unavailable',
   AI_REFUSED: 'ai_refused',

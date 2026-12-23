@@ -20,9 +20,7 @@ import { type HydratedDocument } from 'mongoose';
 
 import { env } from '../../../config/env.js';
 import { logger as defaultLogger } from '../../../config/logger.js';
-import { MESSAGE_AUTHORS } from '../../../constants/message-authors.js';
 import { MESSAGE_DIRECTIONS } from '../../../constants/message-directions.js';
-import { MESSAGE_STATUSES } from '../../../constants/message-statuses.js';
 import { MESSAGE_TYPES, type MessageType } from '../../../constants/message-types.js';
 import { SALES_REJECTION_PAUSED_REASON } from '../../../constants/sales-rejection.js';
 import { type ObjectIdLike } from '../../../types/common.js';
@@ -32,6 +30,14 @@ import {
   turnOutcome,
   type AiTurnOutcome,
 } from '../../ai-brain/ai-turn-outcome.js';
+import { isStaffReply, REACHED_CUSTOMER } from '../../ai-brain/inbound-history.js';
+import {
+  checkForEndlessChat,
+  LOOP_GUARD_MESSAGE_LIMIT,
+  LOOP_GUARD_PAUSED_PREFIX,
+  loopPausedReason,
+} from '../../ai-brain/loop-guard.js';
+import { type pauseEndlessChat as PauseEndlessChat } from '../../ai-brain/loop-guard.service.js';
 import { type sendNewLeadAlert as SendNewLeadAlert } from '../../ai-brain/new-lead-alert.service.js';
 import {
   AI_TURN_STATUSES,
@@ -65,13 +71,6 @@ export const TURN_GAP_MS = 30 * MINUTE_MS;
 const TURN_MESSAGE_LIMIT = 10;
 const TURN_HISTORY_LIMIT = 20;
 const RECOVERY_BATCH = 10;
-
-const REACHED_CUSTOMER: ReadonlySet<string> = new Set([
-  MESSAGE_STATUSES.SENDING,
-  MESSAGE_STATUSES.SENT,
-  MESSAGE_STATUSES.DELIVERED,
-  MESSAGE_STATUSES.READ,
-]);
 
 type ThreadMessage = Pick<MessageDocument, 'direction' | 'body' | 'status' | 'sentAt' | 'type'> & {
   _id: { toString: () => string };
@@ -124,9 +123,6 @@ export const unansweredMessages = (
 /**
  * Whether a person has replied since the turn's last message. Matters for a turn picked up late: by
  * then somebody may well have answered by hand, and the customer should not be answered twice.
- *
- * A person means a dashboard user, or the owner's own phone - whose messages carry no key, because
- * this CRM never queued them. Reminders and invoices are stored as human-authored and are neither.
  */
 export const answeredByStaff = (
   /** Newest first, as the repository returns them. */
@@ -135,16 +131,7 @@ export const answeredByStaff = (
 ): boolean => {
   const start = messages.findIndex((message) => message._id.toString() === lastMessageId.toString());
 
-  return messages
-    .slice(0, Math.max(0, start))
-    .some(
-      (message) =>
-        message.direction === MESSAGE_DIRECTIONS.OUT &&
-        message.authoredBy === MESSAGE_AUTHORS.HUMAN &&
-        (Boolean(message.sentByUserId) || !message.idempotencyKey) &&
-        message.status !== MESSAGE_STATUSES.FAILED &&
-        message.status !== MESSAGE_STATUSES.FAILED_PERMANENT,
-    );
+  return messages.slice(0, Math.max(0, start)).some(isStaffReply);
 };
 
 /** Every method optional: a caller without durable turns still gets its messages answered. */
@@ -168,6 +155,8 @@ export interface CreateInboundTurnServiceOptions {
   ) => Promise<AiTurnOutcome | void>;
   extractLeadCommitment?: LeadCommitmentService['extractLeadCommitment'];
   detectSalesRejection?: SalesRejectionService['detectSalesRejection'];
+  /** Hands a chat that is going nowhere to a person. */
+  pauseEndlessChat?: typeof PauseEndlessChat;
   sendNewLeadAlert?: typeof SendNewLeadAlert;
   /** Only used when a turn is recovered; ingestion already has the number in hand. */
   findPhone?: (options: {
@@ -206,6 +195,7 @@ export const createInboundTurnService = ({
   handleAutomation,
   extractLeadCommitment,
   detectSalesRejection,
+  pauseEndlessChat,
   sendNewLeadAlert,
   findPhone,
   publishEvent,
@@ -220,13 +210,16 @@ export const createInboundTurnService = ({
     );
   };
 
-  const loadThread = async (turn: InboundTurn): Promise<ThreadMessage[]> => {
+  const loadThread = async (
+    turn: InboundTurn,
+    limit = TURN_HISTORY_LIMIT,
+  ): Promise<ThreadMessage[]> => {
     try {
       return (
         (await findRecentMessages?.({
           organizationId: turn.organizationId,
           conversationId: turn.conversation._id,
-          limit: TURN_HISTORY_LIMIT,
+          limit,
         })) ?? []
       );
     } catch (error: unknown) {
@@ -280,7 +273,39 @@ export const createInboundTurnService = ({
       return turnOutcome('skipped', AI_TURN_REASONS.CONVERSATION_DELETED);
     }
 
-    const messages = await loadThread(turn);
+    // This guard stopped the chat, and whatever is on the other side is still typing. Every check
+    // below asks a model something, so nothing runs until a person turns the AI back on.
+    if (
+      !conversation.aiAutomationEnabled &&
+      conversation.aiAutomationPausedReason?.startsWith(LOOP_GUARD_PAUSED_PREFIX)
+    ) {
+      return turnOutcome('waiting', AI_TURN_REASONS.ENDLESS_CHAT);
+    }
+
+    const messages = await loadThread(turn, LOOP_GUARD_MESSAGE_LIMIT);
+
+    if (conversation.aiAutomationEnabled) {
+      const loop = checkForEndlessChat(messages, {
+        messageId: turn.messageId,
+        pausedAt: conversation.aiLoopPausedAt,
+        now: now(),
+      });
+
+      if (loop.action === 'quiet') {
+        return turnOutcome('skipped', loop.reason);
+      }
+
+      if (loop.action === 'pause') {
+        await pauseEndlessChat?.({
+          conversation,
+          reason: loopPausedReason(loop.signal),
+          signal: loop.signal,
+          now: now(),
+        });
+        return turnOutcome('waiting', AI_TURN_REASONS.ENDLESS_CHAT);
+      }
+    }
+
     const thread = unansweredMessages(messages, turn.messageId);
     const text = joinBurstTexts(thread.map((message) => message.body ?? '')) || turn.text;
     const common = {

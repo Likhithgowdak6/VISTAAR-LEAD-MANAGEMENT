@@ -96,6 +96,8 @@ export interface ConversationDocument {
   aiAutomationEnabled: boolean;
   /** Set when the AI escalated and stopped automating; cleared when a human re-enables it. */
   aiAutomationPausedReason: string | null;
+  /** When the endless-chat guard last paused this thread. Only newer messages are counted. */
+  aiLoopPausedAt?: Date | null;
   /**
    * What the agent is FOR on this thread - a different question from whether it may speak.
    *
@@ -550,6 +552,11 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
       type: String,
       trim: true,
       maxlength: 500,
+      default: null,
+    },
+
+    aiLoopPausedAt: {
+      type: Date,
       default: null,
     },
 

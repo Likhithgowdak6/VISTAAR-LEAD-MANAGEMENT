@@ -668,6 +668,34 @@ export const updateAutomationState = ({
   ).exec();
 
 /**
+ * Stops the AI in a chat that has become a loop - see ai-brain/loop-guard.ts.
+ *
+ * ONLY WHILE IT IS STILL ON, so it can never write over a pause somebody else has just set; null
+ * means there was nothing left to stop. The time is kept after the AI is turned back on, and only
+ * messages newer than it are counted, or the same evidence would pause the chat again at once.
+ */
+export const pauseForEndlessChat = ({
+  conversationId,
+  organizationId,
+  reason,
+  now = new Date(),
+  session,
+}: {
+  conversationId: ObjectIdLike;
+  organizationId: ObjectIdLike;
+  reason: string;
+  now?: Date;
+  session?: DatabaseSession;
+}) =>
+  Conversation.findOneAndUpdate(
+    { _id: conversationId, organizationId, aiAutomationEnabled: true },
+    {
+      $set: { aiAutomationEnabled: false, aiAutomationPausedReason: reason, aiLoopPausedAt: now },
+    },
+    { returnDocument: 'after', runValidators: true, session },
+  ).exec();
+
+/**
  * Who wins when the incoming facts and the stored blob both have something under the same key.
  *
  *  - STORED       Gap-fill only: nothing already on the conversation is ever overwritten. This

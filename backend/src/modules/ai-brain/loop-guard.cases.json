@@ -1,0 +1,2351 @@
+{
+ "about": "Is the AI stuck in an endless chat, usually with another chatbot? Run by loop-guard.test.ts. `thread` is oldest first as [who, text, seconds ago]; the last row is the message being answered. who: them, ai, staff, or unsent (an AI draft that never went out). `pausedAgo` is when this guard last paused the chat.",
+ "cases": [
+  {
+   "name": "the screenshot: a second Welcome gets no answer",
+   "thread": [
+    [
+     "them",
+     "Thank you",
+     200
+    ],
+    [
+     "ai",
+     "I'll wait here 😊",
+     150
+    ],
+    [
+     "them",
+     "Welcome",
+     100
+    ],
+    [
+     "ai",
+     "I'll be here whenever you're ready 😊",
+     60
+    ],
+    [
+     "them",
+     "Welcome",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "quiet",
+    "reason": "conversation_closing"
+   }
+  },
+  {
+   "name": "the first thank you is still answered",
+   "thread": [
+    [
+     "them",
+     "Can you share the package?",
+     400
+    ],
+    [
+     "ai",
+     "Sure, here are the details.",
+     300
+    ],
+    [
+     "them",
+     "Thank you",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "thanks after a real message is answered again",
+   "thread": [
+    [
+     "them",
+     "Thanks",
+     900
+    ],
+    [
+     "ai",
+     "Happy to help!",
+     850
+    ],
+    [
+     "them",
+     "One more thing, is 5 January free?",
+     600
+    ],
+    [
+     "ai",
+     "Let me check that for you.",
+     550
+    ],
+    [
+     "them",
+     "Thank you so much",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "goodbyes in Hindi count",
+   "thread": [
+    [
+     "them",
+     "धन्यवाद",
+     200
+    ],
+    [
+     "ai",
+     "आपका स्वागत है",
+     150
+    ],
+    [
+     "them",
+     "धन्यवाद 🙏",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "quiet",
+    "reason": "conversation_closing"
+   }
+  },
+  {
+   "name": "thanks with a question attached is not a goodbye",
+   "thread": [
+    [
+     "them",
+     "Thanks",
+     200
+    ],
+    [
+     "ai",
+     "You're welcome!",
+     150
+    ],
+    [
+     "them",
+     "Thanks. What is the price for 200 guests?",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "a chatbot introduces itself in reply to us",
+   "thread": [
+    [
+     "ai",
+     "Hi, just checking in on your enquiry.",
+     60
+    ],
+    [
+     "them",
+     "Hello! I am your virtual assistant. How can I help you today?",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "quiet",
+    "reason": "automated_reply"
+   }
+  },
+  {
+   "name": "WhatsApp Business greeting in reply to us",
+   "thread": [
+    [
+     "ai",
+     "Hi, just checking in on your enquiry.",
+     60
+    ],
+    [
+     "them",
+     "Thank you for contacting Green Leaf Traders! Please let us know how we can help you.",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "quiet",
+    "reason": "automated_reply"
+   }
+  },
+  {
+   "name": "away message followed by the person themselves",
+   "thread": [
+    [
+     "ai",
+     "Hi, just checking in.",
+     60
+    ],
+    [
+     "them",
+     "This is an automated message. We are currently closed.",
+     50
+    ],
+    [
+     "them",
+     "Yes, still looking for 5 January",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "a first message is left to the normal rules",
+   "thread": [
+    [
+     "them",
+     "This is an automated message from the portal",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "automatic replies keep coming back",
+   "thread": [
+    [
+     "ai",
+     "Hi, checking in.",
+     900
+    ],
+    [
+     "them",
+     "This is an automated reply. Our team will contact you shortly.",
+     895
+    ],
+    [
+     "ai",
+     "Is the date still 5 January?",
+     300
+    ],
+    [
+     "them",
+     "This is an automated reply. Our team will contact you shortly.",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "automated_replies"
+   }
+  },
+  {
+   "name": "a customer asking whether we are a bot is answered",
+   "thread": [
+    [
+     "ai",
+     "Which date are you looking at?",
+     60
+    ],
+    [
+     "them",
+     "Is this an automated message or a real person?",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "a customer who will get back to us is answered",
+   "thread": [
+    [
+     "ai",
+     "Shall I hold the date?",
+     60
+    ],
+    [
+     "them",
+     "We will get back to you tomorrow",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "the same long message three times",
+   "thread": [
+    [
+     "ai",
+     "Which date?",
+     600
+    ],
+    [
+     "them",
+     "Please tell me what you are looking for",
+     540
+    ],
+    [
+     "ai",
+     "Which city?",
+     400
+    ],
+    [
+     "them",
+     "Please tell me what you are looking for",
+     340
+    ],
+    [
+     "ai",
+     "How many guests?",
+     200
+    ],
+    [
+     "them",
+     "Please tell me what you are looking for",
+     140
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "repeating"
+   }
+  },
+  {
+   "name": "the same long message twice is not enough",
+   "thread": [
+    [
+     "ai",
+     "Which date?",
+     400
+    ],
+    [
+     "them",
+     "Please tell me what you are looking for",
+     340
+    ],
+    [
+     "ai",
+     "Which city?",
+     200
+    ],
+    [
+     "them",
+     "Please tell me what you are looking for",
+     140
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "yes to four different questions is a customer",
+   "thread": [
+    [
+     "ai",
+     "Photography?",
+     800
+    ],
+    [
+     "them",
+     "Yes",
+     740
+    ],
+    [
+     "ai",
+     "Videography too?",
+     600
+    ],
+    [
+     "them",
+     "Yes",
+     540
+    ],
+    [
+     "ai",
+     "Both days?",
+     400
+    ],
+    [
+     "them",
+     "Yes",
+     340
+    ],
+    [
+     "ai",
+     "Album as well?",
+     200
+    ],
+    [
+     "them",
+     "yes",
+     140
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "the same one word five times is a loop",
+   "thread": [
+    [
+     "ai",
+     "Photography?",
+     1000
+    ],
+    [
+     "them",
+     "Okay",
+     940
+    ],
+    [
+     "ai",
+     "Videography too?",
+     800
+    ],
+    [
+     "them",
+     "Okay",
+     740
+    ],
+    [
+     "ai",
+     "Both days?",
+     600
+    ],
+    [
+     "them",
+     "Okay",
+     540
+    ],
+    [
+     "ai",
+     "Album as well?",
+     400
+    ],
+    [
+     "them",
+     "Okay",
+     340
+    ],
+    [
+     "ai",
+     "And drone?",
+     200
+    ],
+    [
+     "them",
+     "Okay",
+     140
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "repeating"
+   }
+  },
+  {
+   "name": "we have said the same thing three times",
+   "thread": [
+    [
+     "ai",
+     "I'll be here whenever you're ready",
+     600
+    ],
+    [
+     "them",
+     "Good to know that",
+     540
+    ],
+    [
+     "ai",
+     "I'll be here whenever you're ready",
+     400
+    ],
+    [
+     "them",
+     "That works for our side",
+     340
+    ],
+    [
+     "ai",
+     "I'll be here whenever you're ready",
+     200
+    ],
+    [
+     "them",
+     "Noted from our end then",
+     140
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "repeating"
+   }
+  },
+  {
+   "name": "long replies within seconds, four times running",
+   "thread": [
+    [
+     "ai",
+     "Which date?",
+     500
+    ],
+    [
+     "them",
+     "That sounds wonderful, please tell me more about what you need from us.",
+     496
+    ],
+    [
+     "ai",
+     "Which city?",
+     400
+    ],
+    [
+     "them",
+     "Great to hear that, could you share a few more details with me please?",
+     396
+    ],
+    [
+     "ai",
+     "How many guests?",
+     300
+    ],
+    [
+     "them",
+     "Absolutely, I would be delighted to assist you with this requirement.",
+     296
+    ],
+    [
+     "ai",
+     "What budget?",
+     200
+    ],
+    [
+     "them",
+     "Perfect, kindly let me know your preferred timing for the discussion.",
+     196
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "instant_replies"
+   }
+  },
+  {
+   "name": "long replies typed at a normal pace",
+   "thread": [
+    [
+     "ai",
+     "Which date?",
+     500
+    ],
+    [
+     "them",
+     "That sounds wonderful, please tell me more about what you need from us.",
+     455
+    ],
+    [
+     "ai",
+     "Which city?",
+     400
+    ],
+    [
+     "them",
+     "Great to hear that, could you share a few more details with me please?",
+     355
+    ],
+    [
+     "ai",
+     "How many guests?",
+     300
+    ],
+    [
+     "them",
+     "Absolutely, I would be delighted to assist you with this requirement.",
+     255
+    ],
+    [
+     "ai",
+     "What budget?",
+     200
+    ],
+    [
+     "them",
+     "Perfect, kindly let me know your preferred timing for the discussion.",
+     155
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "short quick replies from a keen customer",
+   "thread": [
+    [
+     "ai",
+     "Which date?",
+     500
+    ],
+    [
+     "them",
+     "5 January",
+     496
+    ],
+    [
+     "ai",
+     "Which city?",
+     400
+    ],
+    [
+     "them",
+     "Bangalore",
+     396
+    ],
+    [
+     "ai",
+     "How many guests?",
+     300
+    ],
+    [
+     "them",
+     "200",
+     296
+    ],
+    [
+     "ai",
+     "What budget?",
+     200
+    ],
+    [
+     "them",
+     "2 lakhs",
+     196
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "fourteen replies in an hour is still fine",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     3300
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     3260
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     3070
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     3030
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     2840
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     2800
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     2610
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     2570
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     2380
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     2340
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     2150
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     2110
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     1920
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     1880
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     1690
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     1650
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     1460
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     1420
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     1230
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     1190
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     1000
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     960
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     770
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     730
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     540
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     500
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     310
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     270
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "fifteen replies in an hour stops",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     3500
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     3460
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     3270
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     3230
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     3040
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     3000
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     2810
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     2770
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     2580
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     2540
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     2350
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     2310
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     2120
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     2080
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     1890
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     1850
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     1660
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     1620
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     1430
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     1390
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     1200
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     1160
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     970
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     930
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     740
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     700
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     510
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     470
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     280
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     240
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "hourly_limit"
+   }
+  },
+  {
+   "name": "fifteen replies spread over a day is fine",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     80000
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     79960
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     75000
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     74960
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     70000
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     69960
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     65000
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     64960
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     60000
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     59960
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     55000
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     54960
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     50000
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     49960
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     45000
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     44960
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     40000
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     39960
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     35000
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     34960
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     30000
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     29960
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     25000
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     24960
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     20000
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     19960
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     15000
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     14960
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     10000
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     9960
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "forty replies in a day stops",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     82000
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     81960
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     80000
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     79960
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     78000
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     77960
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     76000
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     75960
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     74000
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     73960
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     72000
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     71960
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     70000
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     69960
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     68000
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     67960
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     66000
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     65960
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     64000
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     63960
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     62000
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     61960
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     60000
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     59960
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     58000
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     57960
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     56000
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     55960
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     54000
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     53960
+    ],
+    [
+     "ai",
+     "Question number 15 about the event",
+     52000
+    ],
+    [
+     "them",
+     "Answer 15 with something different",
+     51960
+    ],
+    [
+     "ai",
+     "Question number 16 about the event",
+     50000
+    ],
+    [
+     "them",
+     "Answer 16 with something different",
+     49960
+    ],
+    [
+     "ai",
+     "Question number 17 about the event",
+     48000
+    ],
+    [
+     "them",
+     "Answer 17 with something different",
+     47960
+    ],
+    [
+     "ai",
+     "Question number 18 about the event",
+     46000
+    ],
+    [
+     "them",
+     "Answer 18 with something different",
+     45960
+    ],
+    [
+     "ai",
+     "Question number 19 about the event",
+     44000
+    ],
+    [
+     "them",
+     "Answer 19 with something different",
+     43960
+    ],
+    [
+     "ai",
+     "Question number 20 about the event",
+     42000
+    ],
+    [
+     "them",
+     "Answer 20 with something different",
+     41960
+    ],
+    [
+     "ai",
+     "Question number 21 about the event",
+     40000
+    ],
+    [
+     "them",
+     "Answer 21 with something different",
+     39960
+    ],
+    [
+     "ai",
+     "Question number 22 about the event",
+     38000
+    ],
+    [
+     "them",
+     "Answer 22 with something different",
+     37960
+    ],
+    [
+     "ai",
+     "Question number 23 about the event",
+     36000
+    ],
+    [
+     "them",
+     "Answer 23 with something different",
+     35960
+    ],
+    [
+     "ai",
+     "Question number 24 about the event",
+     34000
+    ],
+    [
+     "them",
+     "Answer 24 with something different",
+     33960
+    ],
+    [
+     "ai",
+     "Question number 25 about the event",
+     32000
+    ],
+    [
+     "them",
+     "Answer 25 with something different",
+     31960
+    ],
+    [
+     "ai",
+     "Question number 26 about the event",
+     30000
+    ],
+    [
+     "them",
+     "Answer 26 with something different",
+     29960
+    ],
+    [
+     "ai",
+     "Question number 27 about the event",
+     28000
+    ],
+    [
+     "them",
+     "Answer 27 with something different",
+     27960
+    ],
+    [
+     "ai",
+     "Question number 28 about the event",
+     26000
+    ],
+    [
+     "them",
+     "Answer 28 with something different",
+     25960
+    ],
+    [
+     "ai",
+     "Question number 29 about the event",
+     24000
+    ],
+    [
+     "them",
+     "Answer 29 with something different",
+     23960
+    ],
+    [
+     "ai",
+     "Question number 30 about the event",
+     22000
+    ],
+    [
+     "them",
+     "Answer 30 with something different",
+     21960
+    ],
+    [
+     "ai",
+     "Question number 31 about the event",
+     20000
+    ],
+    [
+     "them",
+     "Answer 31 with something different",
+     19960
+    ],
+    [
+     "ai",
+     "Question number 32 about the event",
+     18000
+    ],
+    [
+     "them",
+     "Answer 32 with something different",
+     17960
+    ],
+    [
+     "ai",
+     "Question number 33 about the event",
+     16000
+    ],
+    [
+     "them",
+     "Answer 33 with something different",
+     15960
+    ],
+    [
+     "ai",
+     "Question number 34 about the event",
+     14000
+    ],
+    [
+     "them",
+     "Answer 34 with something different",
+     13960
+    ],
+    [
+     "ai",
+     "Question number 35 about the event",
+     12000
+    ],
+    [
+     "them",
+     "Answer 35 with something different",
+     11960
+    ],
+    [
+     "ai",
+     "Question number 36 about the event",
+     10000
+    ],
+    [
+     "them",
+     "Answer 36 with something different",
+     9960
+    ],
+    [
+     "ai",
+     "Question number 37 about the event",
+     8000
+    ],
+    [
+     "them",
+     "Answer 37 with something different",
+     7960
+    ],
+    [
+     "ai",
+     "Question number 38 about the event",
+     6000
+    ],
+    [
+     "them",
+     "Answer 38 with something different",
+     5960
+    ],
+    [
+     "ai",
+     "Question number 39 about the event",
+     4000
+    ],
+    [
+     "them",
+     "Answer 39 with something different",
+     3960
+    ]
+   ],
+   "expect": {
+    "action": "pause",
+    "signal": "daily_limit"
+   }
+  },
+  {
+   "name": "yesterday does not count",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     176400
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     176360
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     174400
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     174360
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     172400
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     172360
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     170400
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     170360
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     168400
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     168360
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     166400
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     166360
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     164400
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     164360
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     162400
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     162360
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     160400
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     160360
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     158400
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     158360
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     156400
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     156360
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     154400
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     154360
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     152400
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     152360
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     150400
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     150360
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     148400
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     148360
+    ],
+    [
+     "ai",
+     "Question number 15 about the event",
+     146400
+    ],
+    [
+     "them",
+     "Answer 15 with something different",
+     146360
+    ],
+    [
+     "ai",
+     "Question number 16 about the event",
+     144400
+    ],
+    [
+     "them",
+     "Answer 16 with something different",
+     144360
+    ],
+    [
+     "ai",
+     "Question number 17 about the event",
+     142400
+    ],
+    [
+     "them",
+     "Answer 17 with something different",
+     142360
+    ],
+    [
+     "ai",
+     "Question number 18 about the event",
+     140400
+    ],
+    [
+     "them",
+     "Answer 18 with something different",
+     140360
+    ],
+    [
+     "ai",
+     "Question number 19 about the event",
+     138400
+    ],
+    [
+     "them",
+     "Answer 19 with something different",
+     138360
+    ],
+    [
+     "ai",
+     "Question number 20 about the event",
+     136400
+    ],
+    [
+     "them",
+     "Answer 20 with something different",
+     136360
+    ],
+    [
+     "ai",
+     "Question number 21 about the event",
+     134400
+    ],
+    [
+     "them",
+     "Answer 21 with something different",
+     134360
+    ],
+    [
+     "ai",
+     "Question number 22 about the event",
+     132400
+    ],
+    [
+     "them",
+     "Answer 22 with something different",
+     132360
+    ],
+    [
+     "ai",
+     "Question number 23 about the event",
+     130400
+    ],
+    [
+     "them",
+     "Answer 23 with something different",
+     130360
+    ],
+    [
+     "ai",
+     "Question number 24 about the event",
+     128400
+    ],
+    [
+     "them",
+     "Answer 24 with something different",
+     128360
+    ],
+    [
+     "ai",
+     "Question number 25 about the event",
+     126400
+    ],
+    [
+     "them",
+     "Answer 25 with something different",
+     126360
+    ],
+    [
+     "ai",
+     "Question number 26 about the event",
+     124400
+    ],
+    [
+     "them",
+     "Answer 26 with something different",
+     124360
+    ],
+    [
+     "ai",
+     "Question number 27 about the event",
+     122400
+    ],
+    [
+     "them",
+     "Answer 27 with something different",
+     122360
+    ],
+    [
+     "ai",
+     "Question number 28 about the event",
+     120400
+    ],
+    [
+     "them",
+     "Answer 28 with something different",
+     120360
+    ],
+    [
+     "ai",
+     "Question number 29 about the event",
+     118400
+    ],
+    [
+     "them",
+     "Answer 29 with something different",
+     118360
+    ],
+    [
+     "ai",
+     "Question number 30 about the event",
+     116400
+    ],
+    [
+     "them",
+     "Answer 30 with something different",
+     116360
+    ],
+    [
+     "ai",
+     "Question number 31 about the event",
+     114400
+    ],
+    [
+     "them",
+     "Answer 31 with something different",
+     114360
+    ],
+    [
+     "ai",
+     "Question number 32 about the event",
+     112400
+    ],
+    [
+     "them",
+     "Answer 32 with something different",
+     112360
+    ],
+    [
+     "ai",
+     "Question number 33 about the event",
+     110400
+    ],
+    [
+     "them",
+     "Answer 33 with something different",
+     110360
+    ],
+    [
+     "ai",
+     "Question number 34 about the event",
+     108400
+    ],
+    [
+     "them",
+     "Answer 34 with something different",
+     108360
+    ],
+    [
+     "ai",
+     "Question number 35 about the event",
+     106400
+    ],
+    [
+     "them",
+     "Answer 35 with something different",
+     106360
+    ],
+    [
+     "ai",
+     "Question number 36 about the event",
+     104400
+    ],
+    [
+     "them",
+     "Answer 36 with something different",
+     104360
+    ],
+    [
+     "ai",
+     "Question number 37 about the event",
+     102400
+    ],
+    [
+     "them",
+     "Answer 37 with something different",
+     102360
+    ],
+    [
+     "ai",
+     "Question number 38 about the event",
+     100400
+    ],
+    [
+     "them",
+     "Answer 38 with something different",
+     100360
+    ],
+    [
+     "ai",
+     "Question number 39 about the event",
+     98400
+    ],
+    [
+     "them",
+     "Answer 39 with something different",
+     98360
+    ],
+    [
+     "them",
+     "Hello, one more question",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "a colleague replying starts the count again",
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     3500
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     3460
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     3300
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     3260
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     3100
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     3060
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     2900
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     2860
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     2700
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     2660
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     2500
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     2460
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     2300
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     2260
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     2100
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     2060
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     1900
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     1860
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     1700
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     1660
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     1500
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     1460
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     1300
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     1260
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     1100
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     1060
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     900
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     860
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     700
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     660
+    ],
+    [
+     "staff",
+     "Hi, this is the manager",
+     400
+    ],
+    [
+     "them",
+     "Great, thank you for calling",
+     300
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "turning the AI back on starts the count again",
+   "pausedAgo": 100,
+   "thread": [
+    [
+     "ai",
+     "Question number 0 about the event",
+     3500
+    ],
+    [
+     "them",
+     "Answer 0 with something different",
+     3460
+    ],
+    [
+     "ai",
+     "Question number 1 about the event",
+     3300
+    ],
+    [
+     "them",
+     "Answer 1 with something different",
+     3260
+    ],
+    [
+     "ai",
+     "Question number 2 about the event",
+     3100
+    ],
+    [
+     "them",
+     "Answer 2 with something different",
+     3060
+    ],
+    [
+     "ai",
+     "Question number 3 about the event",
+     2900
+    ],
+    [
+     "them",
+     "Answer 3 with something different",
+     2860
+    ],
+    [
+     "ai",
+     "Question number 4 about the event",
+     2700
+    ],
+    [
+     "them",
+     "Answer 4 with something different",
+     2660
+    ],
+    [
+     "ai",
+     "Question number 5 about the event",
+     2500
+    ],
+    [
+     "them",
+     "Answer 5 with something different",
+     2460
+    ],
+    [
+     "ai",
+     "Question number 6 about the event",
+     2300
+    ],
+    [
+     "them",
+     "Answer 6 with something different",
+     2260
+    ],
+    [
+     "ai",
+     "Question number 7 about the event",
+     2100
+    ],
+    [
+     "them",
+     "Answer 7 with something different",
+     2060
+    ],
+    [
+     "ai",
+     "Question number 8 about the event",
+     1900
+    ],
+    [
+     "them",
+     "Answer 8 with something different",
+     1860
+    ],
+    [
+     "ai",
+     "Question number 9 about the event",
+     1700
+    ],
+    [
+     "them",
+     "Answer 9 with something different",
+     1660
+    ],
+    [
+     "ai",
+     "Question number 10 about the event",
+     1500
+    ],
+    [
+     "them",
+     "Answer 10 with something different",
+     1460
+    ],
+    [
+     "ai",
+     "Question number 11 about the event",
+     1300
+    ],
+    [
+     "them",
+     "Answer 11 with something different",
+     1260
+    ],
+    [
+     "ai",
+     "Question number 12 about the event",
+     1100
+    ],
+    [
+     "them",
+     "Answer 12 with something different",
+     1060
+    ],
+    [
+     "ai",
+     "Question number 13 about the event",
+     900
+    ],
+    [
+     "them",
+     "Answer 13 with something different",
+     860
+    ],
+    [
+     "ai",
+     "Question number 14 about the event",
+     700
+    ],
+    [
+     "them",
+     "Answer 14 with something different",
+     660
+    ],
+    [
+     "them",
+     "Hello, is anyone there?",
+     30
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  },
+  {
+   "name": "drafts that never reached them are not counted",
+   "thread": [
+    [
+     "unsent",
+     "Question number 0 about the event",
+     3500
+    ],
+    [
+     "unsent",
+     "Question number 1 about the event",
+     3300
+    ],
+    [
+     "unsent",
+     "Question number 2 about the event",
+     3100
+    ],
+    [
+     "unsent",
+     "Question number 3 about the event",
+     2900
+    ],
+    [
+     "unsent",
+     "Question number 4 about the event",
+     2700
+    ],
+    [
+     "unsent",
+     "Question number 5 about the event",
+     2500
+    ],
+    [
+     "unsent",
+     "Question number 6 about the event",
+     2300
+    ],
+    [
+     "unsent",
+     "Question number 7 about the event",
+     2100
+    ],
+    [
+     "unsent",
+     "Question number 8 about the event",
+     1900
+    ],
+    [
+     "unsent",
+     "Question number 9 about the event",
+     1700
+    ],
+    [
+     "unsent",
+     "Question number 10 about the event",
+     1500
+    ],
+    [
+     "unsent",
+     "Question number 11 about the event",
+     1300
+    ],
+    [
+     "unsent",
+     "Question number 12 about the event",
+     1100
+    ],
+    [
+     "unsent",
+     "Question number 13 about the event",
+     900
+    ],
+    [
+     "unsent",
+     "Question number 14 about the event",
+     700
+    ],
+    [
+     "unsent",
+     "Question number 15 about the event",
+     500
+    ],
+    [
+     "them",
+     "Are you there?",
+     5
+    ]
+   ],
+   "expect": {
+    "action": "answer"
+   }
+  }
+ ]
+}

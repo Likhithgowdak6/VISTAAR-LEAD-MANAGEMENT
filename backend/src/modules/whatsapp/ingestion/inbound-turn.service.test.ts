@@ -83,6 +83,7 @@ const handleAutomation = vi.fn();
 const extractLeadCommitment = vi.fn();
 const detectSalesRejection = vi.fn();
 const publishEvent = vi.fn();
+const pauseEndlessChat = vi.fn();
 
 /** Each call is another process: nothing but the "database" above is shared between them. */
 const worker = () =>
@@ -92,6 +93,7 @@ const worker = () =>
     handleAutomation,
     extractLeadCommitment,
     detectSalesRejection,
+    pauseEndlessChat,
     publishEvent,
     logger: { error: vi.fn(), info: vi.fn() },
     now: () => new Date(clock),
@@ -127,6 +129,13 @@ beforeEach(() => {
   extractLeadCommitment.mockResolvedValue(undefined);
   detectSalesRejection.mockResolvedValue({ rejected: false });
   publishEvent.mockResolvedValue(undefined);
+  // As the real one does: the pause is written to the conversation, not just reported.
+  pauseEndlessChat.mockImplementation(async ({ reason, now }: { reason: string; now: Date }) => {
+    Object.assign(conversation, {
+      aiAutomationEnabled: false, aiAutomationPausedReason: reason, aiLoopPausedAt: now,
+    });
+    return true;
+  });
 });
 
 describe('one turn, one answer', () => {
@@ -312,6 +321,99 @@ describe('decided while the turn was waiting', () => {
     await worker().runInboundTurn(turnFor('m1', 'We booked someone else'));
 
     expect(handleAutomation.mock.calls[0]![0].conversation.aiAutomationEnabled).toBe(false);
+  });
+});
+
+describe('another chatbot on the other side', () => {
+  const nothingWasAsked = () => {
+    expect(handleAutomation).not.toHaveBeenCalled();
+    expect(extractLeadCommitment).not.toHaveBeenCalled();
+    expect(detectSalesRejection).not.toHaveBeenCalled();
+  };
+
+  /** Their message, our turn at it, and our reply landing a minute later. */
+  const exchange = async (index: number, theirs: string) => {
+    clock = START + index * 2 * MINUTE;
+    const id = `loop-${index}`;
+    thread.push(inbound(id, theirs, index * 2));
+    openTurn(id);
+    const before = handleAutomation.mock.calls.length;
+    await worker().runInboundTurn(turnFor(id, theirs));
+    const answered = handleAutomation.mock.calls.length > before;
+    if (answered) {
+      thread.push(outbound(`reply-${index}`, `Reply number ${index}`, index * 2 + 1));
+    }
+    return answered;
+  };
+
+  it('answers the first Welcome and none of the fifty after it', async () => {
+    thread = [];
+    const answered = [];
+    for (let index = 0; index < 50; index += 1) {
+      answered.push(await exchange(index, 'Welcome'));
+    }
+
+    expect(answered.filter(Boolean)).toHaveLength(1);
+    expect(conversation.aiTurn).toMatchObject({ status: 'skipped', reason: 'conversation_closing' });
+    expect(pauseEndlessChat).not.toHaveBeenCalled();
+  });
+
+  it('stops a bot that never repeats itself, tells the owner once, and spends nothing more', async () => {
+    thread = [];
+    let answered = 0;
+    for (let index = 0; index < 60; index += 1) {
+      answered += Number(await exchange(index, `Tell me something new about item ${index}, please`));
+    }
+
+    // One reply every two minutes, so the fifteenth lands inside the hour.
+    expect(answered).toBe(15);
+    expect(extractLeadCommitment).toHaveBeenCalledTimes(15);
+    expect(detectSalesRejection).toHaveBeenCalledTimes(15);
+    expect(pauseEndlessChat).toHaveBeenCalledTimes(1);
+    expect(pauseEndlessChat.mock.calls[0]![0]).toMatchObject({ signal: 'hourly_limit' });
+    expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'endless_chat', dueAt: null });
+  });
+
+  it('answers again once somebody turns the AI back on', async () => {
+    thread = [];
+    for (let index = 0; index < 20; index += 1) {
+      await exchange(index, `Tell me something new about item ${index}, please`);
+    }
+    Object.assign(conversation, { aiAutomationEnabled: true, aiAutomationPausedReason: null });
+
+    expect(await exchange(21, 'Hello, I would like to book 5 January')).toBe(true);
+    expect(pauseEndlessChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks no model anything while the chat is stopped', async () => {
+    Object.assign(conversation, {
+      aiAutomationEnabled: false,
+      aiAutomationPausedReason: 'Stopped to avoid an endless chat: the same messages keep repeating.',
+    });
+    await worker().runInboundTurn(turnFor('m1', 'Hi'));
+
+    nothingWasAsked();
+    expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'endless_chat' });
+  });
+
+  it('still reads for reminders when it was the owner who paused the AI', async () => {
+    Object.assign(conversation, {
+      aiAutomationEnabled: false, aiAutomationPausedReason: 'You replied here.',
+    });
+    await worker().runInboundTurn(turnFor('m1', 'Call me tomorrow at 5'));
+
+    expect(extractLeadCommitment).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reply when the pause could not be saved, and tries again', async () => {
+    thread = [];
+    for (let index = 0; index < 15; index += 1) {
+      await exchange(index, `Tell me something new about item ${index}, please`);
+    }
+    pauseEndlessChat.mockRejectedValueOnce(new Error('database away'));
+
+    expect(await exchange(15, 'And one more thing about the last item')).toBe(false);
+    expect(conversation.aiTurn).toMatchObject({ status: 'retry' });
   });
 });
 
