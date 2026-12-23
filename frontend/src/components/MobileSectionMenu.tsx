@@ -8,6 +8,7 @@ import { cx } from '../crm/ui/cx';
 import { Icon, type IconName } from '../crm/ui/icons';
 import { IconButton } from '../crm/ui/primitives';
 import { NAV_GROUPS, workspaceDestinations } from '../crm/workspace/navigation';
+import { TEXT_SIZES, useTextSize } from '../lib/textSize';
 
 /** Everything inside the sheet a Tab can land on. Queried live - the list changes with role. */
 const FOCUSABLE =
@@ -63,6 +64,7 @@ const MobileSectionMenu = <TView extends string>({
   onSignOut,
 }: Props<TView>) => {
   const close = onClose;
+  const [textSize, setTextSize] = useTextSize();
   const sheetRef = useRef<HTMLDivElement>(null);
 
   useMobileBackLayer({ active: true, onBack: close });
@@ -251,6 +253,27 @@ const MobileSectionMenu = <TView extends string>({
             </nav>
 
             <div className="mx-2 border-t border-line pt-1">
+              <div role="group" aria-label="Text size" className="flex items-center gap-2 px-3 pb-1 pt-2">
+                <span aria-hidden="true" className="shrink-0 text-body text-fg">Text size</span>
+                <span className="ml-auto grid grid-cols-3 gap-1.5">
+                  {TEXT_SIZES.map(({ value, label }, index) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={textSize === value}
+                      aria-label={label}
+                      onClick={() => setTextSize(value)}
+                      className={cx(
+                        'grid h-11 w-14 place-items-center rounded-ctl border font-semibold',
+                        ['text-dense', 'text-heading', 'text-title'][index],
+                        textSize === value ? 'border-brand-solid bg-brand-soft text-brand-fg' : 'border-line text-fg-muted',
+                      )}
+                    >
+                      A
+                    </button>
+                  ))}
+                </span>
+              </div>
               <ThemeToggle showLabel className="m-sheet-item m-sheet-toggle" />
               <button
                 type="button"

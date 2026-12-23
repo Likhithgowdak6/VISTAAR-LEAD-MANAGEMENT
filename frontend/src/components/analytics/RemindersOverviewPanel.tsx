@@ -88,7 +88,7 @@ const ReminderFigure = ({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 bg-surface px-4 py-3"
     >
       <span className="min-w-0">
-        <span className="block truncate text-meta font-medium text-fg-muted">{label}</span>
+        <span className="block break-words text-meta font-medium text-fg-muted">{label}</span>
         <span
           className={cx(
             'tnum mt-1 block text-title tracking-[-0.01em]',

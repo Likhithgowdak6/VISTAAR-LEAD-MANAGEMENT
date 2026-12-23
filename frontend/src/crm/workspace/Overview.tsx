@@ -34,6 +34,7 @@ import { AI_STATUS, describeStage } from '../leads/model';
 import { cx } from '../ui/cx';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Button, IconButton, Pill, Skeleton, Tooltip } from '../ui/primitives';
+import { GetStarted } from './GetStarted';
 import type { WorkspaceView } from './navigation';
 
 type Result<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: T };
@@ -125,7 +126,7 @@ function AttentionItem({ row, stages, onOpen }: { row: AttentionRow; stages: Sta
               {wait ? (wait === 'just now' ? wait : `${wait} waiting`) : ''}
             </span>
           </span>
-          <span className="mt-1 flex min-w-0 items-center gap-2 text-meta text-fg-muted">
+          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-fg-muted">
             <span className="inline-flex shrink-0 items-center gap-1.5">
               <span className="h-2 w-2 rounded-[3px]" style={{ background: stage.color }} aria-hidden="true" />{stage.label}
             </span>
@@ -254,11 +255,14 @@ function Pulse({ trends }: { trends: AnalyticsTrends }) {
 // The page
 // ---------------------------------------------------------------------------------------------
 
-export function Overview({ name, showReminders, onNavigate, onOpenConversation }: {
+export function Overview({ name, organizationId, showReminders, canManageKnowledge, onNavigate, onOpenConversation, onCreateLead }: {
   name?: string;
+  organizationId?: string;
   showReminders: boolean;
+  canManageKnowledge: boolean;
   onNavigate: (view: WorkspaceView) => void;
   onOpenConversation: (id: string) => void;
+  onCreateLead?: () => void;
 }) {
   const { authedRequest } = useAuth();
   const [revision, setRevision] = useState(0);
@@ -317,6 +321,11 @@ export function Overview({ name, showReminders, onNavigate, onOpenConversation }
             <IconButton icon="refresh" label="Refresh" size="sm" onClick={() => setRevision((value) => value + 1)} />
           </div>
         </header>
+
+        {organizationId ? (
+          <GetStarted key={organizationId} organizationId={organizationId} canManageKnowledge={canManageKnowledge}
+            revision={revision} onNavigate={onNavigate} onCreateLead={onCreateLead} />
+        ) : null}
 
         <div className="mt-5 grid items-start gap-4 sm:mt-7 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="grid min-w-0 gap-5">

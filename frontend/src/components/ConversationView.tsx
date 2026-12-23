@@ -29,6 +29,7 @@ import MobileAppBar from './mobile/MobileAppBar';
 import MessageComposer from './MessageComposer';
 import WhatsAppTemplateDialog from './WhatsAppTemplateDialog';
 import MessageThread from './MessageThread';
+import AiStoppedNotice from './lead/AiStoppedNotice';
 import StarredMessagesDialog from './StarredMessagesDialog';
 import { describeStage, isWaiting } from '../crm/leads/model';
 import { Icon } from '../crm/ui/icons';
@@ -564,12 +565,12 @@ const ConversationView = ({
             <div className="flex shrink-0 items-center gap-2">
               {conversation ? (
                 // One status, not two: "waiting 55m" already says the AI owes a reply.
-                <span className="hidden items-center @min-[620px]:inline-flex">
+                <span className="hidden items-center @min-[38.75rem]:inline-flex">
                   {isWaiting(conversation) ? <WaitingChip lead={conversation} /> : <AiChip lead={conversation} />}
                 </span>
               ) : null}
               {effectiveStage ? (
-                <span className="hidden h-6 items-center gap-1.5 rounded-[6px] border border-line px-2 text-meta font-medium text-fg-muted @min-[440px]:inline-flex">
+                <span className="hidden h-6 items-center gap-1.5 rounded-[6px] border border-line px-2 text-meta font-medium text-fg-muted @min-[27.5rem]:inline-flex">
                   <span aria-hidden="true" className="h-2 w-2 rounded-[3px]" style={{ background: stageInfo.color }} />
                   {stageInfo.label}
                 </span>
@@ -585,7 +586,7 @@ const ConversationView = ({
               >
                 {/* The words fold away when the thread is squeezed between the list and the
                     details panel; the button keeps its name for assistive tech and tests. */}
-                <span className="sr-only @min-[520px]:not-sr-only">{detailsOpen ? 'Hide details' : 'Details'}</span>
+                <span className="sr-only @min-[32.5rem]:not-sr-only">{detailsOpen ? 'Hide details' : 'Details'}</span>
               </Button>
             </div>
           </header>
@@ -608,6 +609,8 @@ const ConversationView = ({
             starPendingId={starPendingId}
           />
         )}
+
+        {conversation ? <AiStoppedNotice key={`stopped-${conversationId}`} conversation={conversation} onResumed={() => void refreshDetail()} /> : null}
 
         <MessageComposer
           onSend={handleSend}

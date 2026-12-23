@@ -299,11 +299,24 @@
     background-color: #f2f2f7;
   }
 
+  /* The reader's own text size (lib/textSize.ts). Type, spacing and control heights are in rem,
+     so this one number steps them up together; `--text-scale` carries it to the few lengths
+     that are in px (the rail, the top bar, icons). */
+  html[data-text-size='large'] {
+    font-size: 112.5%;
+    --text-scale: 1.125;
+  }
+
+  html[data-text-size='larger'] {
+    font-size: 125%;
+    --text-scale: 1.25;
+  }
+
   body {
     background-color: #f2f2f7;
     color: #1d1d1f;
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: 0.9375rem; /* 15px */
     letter-spacing: -0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -1048,7 +1061,7 @@ html.dark .lead-list-meta { color: #adbbcd; }
   textarea,
   input:not([type='checkbox']):not([type='radio']) {
     min-height: 44px;
-    font-size: 16px;
+    font-size: max(16px, 1rem);
   }
 
   /* Selects never take typing - on a phone they open the option sheet (SelectSheet.tsx) - so
@@ -1638,4 +1651,26 @@ label .uppercase,
 
 @keyframes brand-loader-orbit {
   to { transform: rotate(1turn); }
+}
+
+/* ---- Thumb-sized buttons on a phone -------------------------------------------------------
+   Compact buttons keep the size they are drawn at, but answer to a tap in an area 44px tall.
+   It is only 36px wide, so side-by-side icon buttons do not take each other's taps. In the components layer, so a button that is itself placed
+   (`absolute`, `fixed`, `sticky`) keeps its own position. */
+@layer components {
+  @media (max-width: 1023.98px) {
+    .crm .pressable {
+      position: relative;
+    }
+
+    .crm .pressable::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 36px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
 }

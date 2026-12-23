@@ -85,9 +85,9 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
         <col className="w-37" />
         {/* Intent folds away in a narrow container (a lead docked beside the table on a laptop) so the
             Lead column keeps room for names. */}
-        <col className="hidden w-31 @min-[600px]:table-column" />
-        <col className="hidden w-41 @min-[1080px]:table-column" />
-        <col className="hidden w-34 @min-[860px]:table-column" />
+        <col className="hidden w-31 @min-[37.5rem]:table-column" />
+        <col className="hidden w-41 @min-[67.5rem]:table-column" />
+        <col className="hidden w-34 @min-[53.75rem]:table-column" />
         <col className="w-29" />
       </colgroup>
       <thead className="sticky top-0 z-[2] bg-surface">
@@ -95,7 +95,7 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
           {['Lead', 'Stage', 'Intent', 'Event', 'AI', 'Activity'].map((label, index) => (
             <th key={label} scope="col"
               className={cx('h-8 border-b border-line px-3 font-medium first:pl-5 last:pr-5',
-                index === 2 && 'hidden @min-[600px]:table-cell', index === 3 && 'hidden @min-[1080px]:table-cell', index === 4 && 'hidden @min-[860px]:table-cell', index === 5 && 'text-right')}>
+                index === 2 && 'hidden @min-[37.5rem]:table-cell', index === 3 && 'hidden @min-[67.5rem]:table-cell', index === 4 && 'hidden @min-[53.75rem]:table-cell', index === 5 && 'text-right')}>
               {label}
             </th>
           ))}
@@ -115,7 +115,7 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
                   <div className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                       <button type="button" onClick={(event) => { event.stopPropagation(); open(); }}
-                        className="min-w-0 rounded-[4px] text-left outline-offset-2 hover:underline hover:decoration-line-strong hover:underline-offset-2">
+                        className="-my-0.5 min-w-0 max-w-full shrink-0 rounded-[4px] py-0.5 text-left outline-offset-2 hover:underline hover:decoration-line-strong hover:underline-offset-2">
                         <LeadName lead={lead} />
                       </button>
                       <TagList ids={lead.tags ?? []} tags={tags} />
@@ -127,9 +127,9 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
               <td className="px-3 py-2.5">
                 <StageMark name={stage.label} index={stage.index} total={stage.total} color={stage.color} />
               </td>
-              <td className="hidden px-3 py-2.5 @min-[600px]:table-cell"><ScoreChip lead={lead} /></td>
-              <td className="hidden px-3 py-2.5 @min-[1080px]:table-cell"><EventChip value={lead.eventDate} now={now} /></td>
-              <td className="hidden px-3 py-2.5 @min-[860px]:table-cell"><AiChip lead={lead} /></td>
+              <td className="hidden px-3 py-2.5 @min-[37.5rem]:table-cell"><ScoreChip lead={lead} /></td>
+              <td className="hidden px-3 py-2.5 @min-[67.5rem]:table-cell"><EventChip value={lead.eventDate} now={now} /></td>
+              <td className="hidden px-3 py-2.5 @min-[53.75rem]:table-cell"><AiChip lead={lead} /></td>
               <td className="py-2.5 pl-3 pr-5 text-right"><Activity lead={lead} now={now} /></td>
             </tr>
           );

@@ -20,8 +20,8 @@
 
   /* A fixed product scale (ratio ~1.15), not fluid. These are the phone and tablet sizes; the
      desktop "medium" scale at the end of this file steps every one of them up. */
-  --fs-2xs: 0.6875rem;  /* 11px  badges, kbd */
-  --fs-xs: 0.75rem;     /* 12px  captions, meta */
+  --fs-2xs: 0.75rem;    /* 12px  badges, kbd: the smallest text anywhere */
+  --fs-xs: 0.8125rem;   /* 13px  captions, meta */
   --fs-sm: 0.8125rem;   /* 13px  dense data, tables, menus */
   --fs-md: 0.875rem;    /* 14px  body, controls */
   --fs-lg: 1rem;        /* 16px  section headings */
@@ -36,7 +36,7 @@
   --lh-2xl: 2.125rem;
 
   /* Multiplies every <Icon> (crm/ui/icons.tsx) so icons grow with the text beside them. */
-  --icon-scale: 1;
+  --icon-scale: var(--text-scale, 1);
 
   /* ---- Shape ------------------------------------------------------------------------------ */
   --r-xs: 4px;
@@ -65,10 +65,10 @@
   --z-tooltip: 80;
 
   /* ---- Layout ------------------------------------------------------------------------------ */
-  --nav-w: 232px;
-  --nav-w-compact: 56px;
-  --topbar-h: 48px;
-  --row-h: 40px;
+  --nav-w: calc(232px * var(--text-scale, 1));
+  --nav-w-compact: calc(56px * var(--text-scale, 1));
+  --topbar-h: calc(48px * var(--text-scale, 1));
+  --row-h: calc(40px * var(--text-scale, 1));
 }
 
 /* ---- Desktop "medium" scale ------------------------------------------------------------------
@@ -97,21 +97,21 @@
     --lh-2xl: 2.25rem;
 
     --spacing: 0.265625rem; /* 4.25px, from 4px */
-    --icon-scale: 1.0625;
-    --nav-w: 244px;
-    --nav-w-compact: 60px;
-    --topbar-h: 52px;
-    --row-h: 42px;
+    --icon-scale: calc(1.0625 * var(--text-scale, 1));
+    --nav-w: calc(244px * var(--text-scale, 1));
+    --nav-w-compact: calc(60px * var(--text-scale, 1));
+    --topbar-h: calc(52px * var(--text-scale, 1));
+    --row-h: calc(42px * var(--text-scale, 1));
   }
 }
 @media (min-width: 1440px) {
   .crm {
     --spacing: 0.28125rem; /* 4.5px */
-    --icon-scale: 1.125;
-    --nav-w: 256px;
-    --nav-w-compact: 62px;
-    --topbar-h: 54px;
-    --row-h: 44px;
+    --icon-scale: calc(1.125 * var(--text-scale, 1));
+    --nav-w: calc(256px * var(--text-scale, 1));
+    --nav-w-compact: calc(62px * var(--text-scale, 1));
+    --topbar-h: calc(54px * var(--text-scale, 1));
+    --row-h: calc(44px * var(--text-scale, 1));
   }
 }
 

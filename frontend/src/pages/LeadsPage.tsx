@@ -46,6 +46,8 @@ interface Props {
   /** Opens the lead's profile. The shell owns which lead is open, as it does for the inbox. */
   onOpenLead: (conversationId: string) => void;
   onCreateLead?: () => void;
+  /** Opens the setup steps on Home, offered while there are no leads at all. */
+  onOpenSetup?: () => void;
   /** The lead whose profile is open beside the list, highlighted in it. */
   activeLeadId?: string | null;
   /** Bumped by the shell when the open lead changed something its row shows. */
@@ -77,7 +79,7 @@ function FilterButton({ label, value, active }: { label: string; value?: string;
   );
 }
 
-const LeadsPage = ({ onOpenLead, onCreateLead, activeLeadId, refreshKey = 0 }: Props) => {
+const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refreshKey = 0 }: Props) => {
   const { authedRequest } = useAuth() as AuthValue;
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -233,6 +235,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, activeLeadId, refreshKey = 0 }: P
     <div className="crm flex h-full min-h-0 flex-1 flex-col bg-surface">
       <div className={cx('flex shrink-0 flex-col gap-3 border-b border-line', mobile ? 'px-4 pb-3 pt-3' : 'px-5 pb-3 pt-4')}>
         <div className="flex items-center gap-3">
+          {mobile ? <h1 className="sr-only">Leads</h1> : null}
           {!mobile ? (
             <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
               Leads
@@ -280,7 +283,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, activeLeadId, refreshKey = 0 }: P
             )} />
           <button type="button" aria-pressed={needsAttention} onClick={() => { setPage(0); setNeedsAttention(!needsAttention); }}
             title="A person should look at this: waiting on us, a failed send, or a follow-up that has come due."
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-ctl border px-2 text-dense transition-colors duration-100',
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-ctl border px-2 text-dense transition-colors duration-100 max-lg:h-10',
               needsAttention ? 'border-caution/40 bg-caution-soft font-medium text-caution' : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg')}>
             <span className={cx('h-1.5 w-1.5 rounded-full', needsAttention ? 'bg-caution' : 'bg-fg-subtle')} aria-hidden="true" />
             Needs attention
@@ -316,7 +319,10 @@ const LeadsPage = ({ onOpenLead, onCreateLead, activeLeadId, refreshKey = 0 }: P
               actions={<Button size="sm" variant="secondary" onClick={clearFilters}>Clear filters</Button>} />
           ) : (
             <EmptyState icon="users" title="No leads yet" body="New WhatsApp and Instagram enquiries appear here as they arrive."
-              actions={onCreateLead ? <Button size="sm" variant="primary" icon="plus" onClick={onCreateLead}>Add a lead</Button> : undefined} />
+              actions={<>
+                {onCreateLead ? <Button size="sm" variant="primary" icon="plus" onClick={onCreateLead}>Add a lead</Button> : null}
+                {onOpenSetup ? <Button size="sm" variant="secondary" onClick={onOpenSetup}>See setup steps</Button> : null}
+              </>} />
           )
         ) : null}
 

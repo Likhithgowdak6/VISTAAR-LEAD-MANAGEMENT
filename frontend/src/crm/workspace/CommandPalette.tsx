@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 
 import { listConversations } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { TEXT_SIZES, useTextSize } from '../../lib/textSize';
 import { cx } from '../ui/cx';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Kbd, Spinner } from '../ui/primitives';
@@ -64,6 +65,7 @@ export function CommandPalette({
   onSignOut?: () => void;
 }) {
   const { authedRequest } = useAuth();
+  const [textSize, setTextSize] = useTextSize();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -131,6 +133,10 @@ export function CommandPalette({
 
     const actions: Item[] = [];
     if (onCreateLead) actions.push({ id: 'new-lead', group: 'Actions', label: 'Create a lead', icon: 'userPlus', run: () => close(onCreateLead) });
+    for (const { value, label } of TEXT_SIZES) {
+      if (value === textSize) continue;
+      actions.push({ id: `text-size-${value}`, group: 'Actions', label: `Text size: ${label}`, icon: 'type', run: () => close(() => setTextSize(value)) });
+    }
     if (onTheme) {
       for (const value of ['light', 'dark', 'system'] as const) {
         if (value === theme) continue;
@@ -143,7 +149,7 @@ export function CommandPalette({
     return out;
     // `close` is stable for this render's purposes; the palette unmounts when it runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [term, leads, destinations, recent, onCreateLead, onTheme, theme, onSignOut, onNavigate, onOpenLead]);
+  }, [term, leads, destinations, recent, onCreateLead, onTheme, theme, textSize, setTextSize, onSignOut, onNavigate, onOpenLead]);
 
   const active = Math.min(selected, Math.max(0, items.length - 1));
 

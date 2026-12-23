@@ -11,9 +11,11 @@ import ConversationList from '../components/ConversationList';
 import ConversationView from '../components/ConversationView';
 import ReminderDetailDialog from '../components/reminders/ReminderDetailDialog';
 import MobileSectionMenu from '../components/MobileSectionMenu';
+import ScreenErrorBoundary from '../components/ScreenErrorBoundary';
 import MobileAppBar from '../components/mobile/MobileAppBar';
 import MobileBottomNav from '../components/mobile/MobileBottomNav';
 import { useAuth } from '../auth/AuthContext';
+import { showSetupSteps } from '../lib/setupSteps';
 import { onDeepLinkOpened } from '../lib/capacitor-deep-link';
 import { clearDeepLinkTarget, readDeepLinkTarget } from '../lib/deep-link';
 import { readMetaConnectReturn } from '../lib/meta-connect';
@@ -25,7 +27,7 @@ import LeadDetailPage from './LeadDetailPage';
 import { WorkspaceChrome } from '../crm/workspace/WorkspaceChrome';
 import { EmptyState, Sheet } from '../crm/ui/primitives';
 import { useMediaQuery } from '../crm/ui/useMediaQuery';
-import { pathForView, viewForPath, workspaceDestinations, type WorkspaceView as AppView } from '../crm/workspace/navigation';
+import { canonicalWorkspaceView, pathForView, viewForPath, workspaceDestinations, type WorkspaceView as AppView } from '../crm/workspace/navigation';
 import OfflineBanner from '../components/mobile/OfflineBanner';
 import AiCreditsBanner from '../components/ai/AiCreditsBanner';
 import AiCreditsProvider from '../components/ai/AiCreditsProvider';
@@ -100,7 +102,10 @@ const SectionScreen = ({
     <div
       className={`min-h-0 flex-1 overflow-y-auto animate-fade-in ${mobile ? 'm-nav-clearance m-has-appbar' : ''}`}
     >
-      <Suspense fallback={<BrandLoader label={`Loading ${title.toLowerCase()}…`} />}>{children}</Suspense>
+      {/* Keyed by section, so opening another one always starts clean. */}
+      <ScreenErrorBoundary key={title} title={title}>
+        <Suspense fallback={<BrandLoader label={`Loading ${title.toLowerCase()}…`} />}>{children}</Suspense>
+      </ScreenErrorBoundary>
     </div>
   </>
 );
@@ -183,6 +188,12 @@ const AppShell = () => {
     }
     syncedPath.current = path;
   }, [view, isMobileViewport]);
+
+  // The tab, the browser history and a screen reader all say which section this is.
+  useEffect(() => {
+    const section = workspaceDestinations.find((item) => item.view === canonicalWorkspaceView(view));
+    document.title = section ? `${section.label} · Aiware Os` : 'Aiware Os';
+  }, [view]);
 
   useEffect(() => {
     const onPop = () => {
@@ -617,12 +628,19 @@ const AppShell = () => {
   };
   const navItems = workspaceDestinations.filter(({ view: destination }) => visibility[destination] !== false);
   const startLead = canCreateLead ? () => setCreatingLead(true) : undefined;
+  // Asking for the steps brings them back, even after they were put away.
+  const openSetup = canCreateLead && organization ? () => {
+    showSetupSteps(organization.id);
+    setView('overview');
+  } : undefined;
   const closeLead = () => setSelectedLeadId(null);
   const leadDetails = selectedLeadId ? (
-    <LeadDetailPage key={selectedLeadId} conversationId={selectedLeadId}
-      onMessage={openLeadConversation} onBack={closeLead}
-      onChanged={() => setLeadsRefreshKey((key) => key + 1)}
-      onDeleted={() => { closeLead(); setLeadsRefreshKey((key) => key + 1); }} />
+    <ScreenErrorBoundary key={selectedLeadId} title="This lead">
+      <LeadDetailPage conversationId={selectedLeadId}
+        onMessage={openLeadConversation} onBack={closeLead}
+        onChanged={() => setLeadsRefreshKey((key) => key + 1)}
+        onDeleted={() => { closeLead(); setLeadsRefreshKey((key) => key + 1); }} />
+    </ScreenErrorBoundary>
   ) : null;
 
   // A temporary password must be replaced before anything else is reachable. The backend
@@ -663,7 +681,9 @@ const AppShell = () => {
 
       {view === 'overview' ? (
         <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Home">
-          <Overview name={user?.name} showReminders={canManageTasks} onNavigate={setView} onOpenConversation={openConversation} />
+          <Overview name={user?.name} organizationId={organization?.id} showReminders={canManageTasks}
+            canManageKnowledge={canManageAiKnowledge} onNavigate={setView} onOpenConversation={openConversation}
+            onCreateLead={startLead} />
         </SectionScreen>
       ) : view === 'leads' ? (
         isMobileViewport && leadDetails ? leadDetails : (
@@ -673,7 +693,7 @@ const AppShell = () => {
                   screens slide it over the list as a sheet. */}
               <div className="flex h-full min-h-0">
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <LeadsPage onOpenLead={setSelectedLeadId} onCreateLead={startLead}
+                  <LeadsPage onOpenLead={setSelectedLeadId} onCreateLead={startLead} onOpenSetup={openSetup}
                     activeLeadId={selectedLeadId} refreshKey={leadsRefreshKey} />
                 </div>
                 {leadDetails && wideLeadDock ? (
@@ -734,6 +754,8 @@ const AppShell = () => {
         </SectionScreen>
       ) : (
         <div className="crm-inbox-frame flex min-h-0 flex-1 overflow-hidden bg-transparent animate-fade-in">
+          {/* Every other section names itself in its own heading; here the panes leave no room. */}
+          <h1 className="sr-only">Inbox</h1>
           {/* The old folder column is gone: only "All" and "Needs attention" in it did anything,
               and both are the list's own filters. "Assigned to me", "Unassigned", "Starred",
               "Scheduled", "Collaborations" and the number picker set state nothing read. */}
@@ -773,41 +795,42 @@ const AppShell = () => {
             </div>
           </div>
           {selectedId ? (
-            <ConversationView
-              key={selectedId}
-              conversationId={selectedId}
-              onBack={closeConversation}
-              // Reminders are managed inside the lead panel now, so the two things the old
-              // Reminders page owned - re-arming device alarms after a change, and telling the
-              // owner whether this phone will ring - are handed down to it here.
-              onRemindersChanged={syncAlarms}
-              remindersRefreshKey={remindersRefreshKey}
-              reminderAlarms={
-                alarmStatus
-                  ? {
-                      permission: alarmStatus.permission,
-                      exactAlarm: alarmStatus.exactAlarm,
-                      onRequestExactAlarm: requestExactAlarm,
-                      clockAlarmCount: alarmStatus.clockAlarmCount,
-                      clockAlarmsPending: alarmStatus.clockAlarmsPending,
-                      clockAlarmUnavailable: alarmStatus.clockAlarmUnavailable,
-                      clockAlarmBackgroundGranted: alarmStatus.clockAlarmBackgroundGranted,
-                      onRequestClockAlarmBackground: requestClockAlarmBackground,
-                      lastSkip: alarmStatus.lastSkip,
-                      lastSyncFailed: alarmStatus.lastSyncFailed,
-                      armedCount: alarmStatus.armedCount,
-                      onRequest: requestNotificationPermission,
-                    }
-                  : undefined
-              }
-              onDeleted={() => {
-                // Clear the selection first: the backend now 404s this id, so leaving it selected
-                // would swap the thread for an error message. Then force the list to refetch, or
-                // the deleted row sits there until the next poll.
-                dismissDeletedConversation();
-                setListRefreshKey((value) => value + 1);
-              }}
-            />
+            <ScreenErrorBoundary key={selectedId} title="This conversation">
+              <ConversationView
+                conversationId={selectedId}
+                onBack={closeConversation}
+                // Reminders are managed inside the lead panel now, so the two things the old
+                // Reminders page owned - re-arming device alarms after a change, and telling the
+                // owner whether this phone will ring - are handed down to it here.
+                onRemindersChanged={syncAlarms}
+                remindersRefreshKey={remindersRefreshKey}
+                reminderAlarms={
+                  alarmStatus
+                    ? {
+                        permission: alarmStatus.permission,
+                        exactAlarm: alarmStatus.exactAlarm,
+                        onRequestExactAlarm: requestExactAlarm,
+                        clockAlarmCount: alarmStatus.clockAlarmCount,
+                        clockAlarmsPending: alarmStatus.clockAlarmsPending,
+                        clockAlarmUnavailable: alarmStatus.clockAlarmUnavailable,
+                        clockAlarmBackgroundGranted: alarmStatus.clockAlarmBackgroundGranted,
+                        onRequestClockAlarmBackground: requestClockAlarmBackground,
+                        lastSkip: alarmStatus.lastSkip,
+                        lastSyncFailed: alarmStatus.lastSyncFailed,
+                        armedCount: alarmStatus.armedCount,
+                        onRequest: requestNotificationPermission,
+                      }
+                    : undefined
+                }
+                onDeleted={() => {
+                  // Clear the selection first: the backend now 404s this id, so leaving it selected
+                  // would swap the thread for an error message. Then force the list to refetch, or
+                  // the deleted row sits there until the next poll.
+                  dismissDeletedConversation();
+                  setListRefreshKey((value) => value + 1);
+                }}
+              />
+            </ScreenErrorBoundary>
           ) : (
             /* Hidden on small: with no thread open the list already fills the screen, and an
                empty "select a conversation" panel below it would just be dead space. */

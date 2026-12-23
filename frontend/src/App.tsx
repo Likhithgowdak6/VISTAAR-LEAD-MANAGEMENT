@@ -39,13 +39,12 @@ const AuthenticatedApp = () => {
   if (isAuthenticated && !seenSession) setSeenSession(true);
   const landing = isLandingPath() && !seenSession;
 
-  // Signing in from /login lands on the CRM at "/". The CRM keeps its own tab title; the public
-  // pages set their own titles and canonical links.
+  // Signing in from /login lands on the CRM at "/". The CRM names its tab after the open section
+  // (AppShell); the public pages set their own titles and canonical links.
   useEffect(() => {
     if (isAuthenticated && window.location.pathname === '/login') window.history.replaceState(null, '', '/');
     const publicPage = isFullPagePath(window.location.pathname);
-    if (isAuthenticated && !publicPage) document.title = 'Aiware Os · Lead Console';
-    else if (!isAuthenticated && !landing && !publicPage && !bootstrapping) document.title = 'Sign in · Aiware Os';
+    if (!isAuthenticated && !landing && !publicPage && !bootstrapping) document.title = 'Sign in · Aiware Os';
   }, [isAuthenticated, landing, bootstrapping]);
 
   // The homepage, unless the link points at a section that lives on /pricing or /demo. The address

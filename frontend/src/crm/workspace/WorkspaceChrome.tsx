@@ -7,6 +7,7 @@ import BrandLogo from '../../components/BrandLogo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTheme } from '../../context/ThemeContext';
+import { TEXT_SIZES, useTextSize } from '../../lib/textSize';
 import { cx, modKey } from '../ui/cx';
 import { Icon } from '../ui/icons';
 import { Avatar, IconButton, Kbd, Menu, Tooltip } from '../ui/primitives';
@@ -39,7 +40,9 @@ export function WorkspaceChrome({
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const searchTrigger = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const { preference, setPreference } = useTheme();
+  const [textSize, setTextSize] = useTextSize();
   const active = canonicalWorkspaceView(view);
   const current = destinations.find((item) => item.view === active);
 
@@ -63,7 +66,7 @@ export function WorkspaceChrome({
   };
   const dismissSearch = () => { setSearchOpen(false); searchTrigger.current?.focus(); };
 
-  if (mobile) return <div className="crm-workspace-body">{children}</div>;
+  if (mobile) return <main className="crm-workspace-body">{children}</main>;
 
   const themeItems = (['light', 'dark', 'system'] as const).map((value) => ({
     label: value === 'system' ? 'Match system' : value === 'dark' ? 'Dark' : 'Light',
@@ -71,9 +74,15 @@ export function WorkspaceChrome({
     checked: preference === value,
     onSelect: () => setPreference(value),
   }));
+  const textSizeItems = TEXT_SIZES.map(({ value, label }) => ({
+    label, icon: 'type' as const, checked: textSize === value, onSelect: () => setTextSize(value),
+  }));
 
   return (
     <div className="crm crm-shell" data-compact={compact}>
+      {/* The first Tab stop: past the whole rail, straight to the page. */}
+      <a href="#workspace-main" className="crm-skip-link"
+        onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
       <aside className="crm-rail" aria-label="Workspace navigation">
         <div className="flex h-12 items-center gap-2.5 px-2">
           <BrandLogo size={28} />
@@ -132,6 +141,7 @@ export function WorkspaceChrome({
             sections={[
               { title: workspaceName || userName || 'Signed in', items: [{ label: 'Change password', icon: 'key', onSelect: onChangePassword }] },
               { title: 'Appearance', items: themeItems },
+              { title: 'Text size', items: textSizeItems },
               { items: [{ label: 'Sign out', icon: 'logOut', onSelect: onSignOut, danger: true }] },
             ]}
             trigger={({ toggle, ref, ...aria }) => (
@@ -165,7 +175,7 @@ export function WorkspaceChrome({
             <IconButton icon="command" label={`Commands (${modKey()}+K)`} size="sm" onClick={() => setSearchOpen(true)} />
           </div>
         </header>
-        <div className="crm-page">{children}</div>
+        <main ref={mainRef} id="workspace-main" tabIndex={-1} className="crm-page focus:outline-none">{children}</main>
       </div>
 
       {searchOpen ? (

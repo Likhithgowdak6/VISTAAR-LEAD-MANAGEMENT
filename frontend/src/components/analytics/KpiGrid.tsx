@@ -42,7 +42,7 @@ const KpiCard = ({
   const inner = (
     <>
       <span className="flex items-center gap-1 text-meta font-medium text-fg-muted">
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 break-words">{label}</span>
         {onDrill ? (
           <Icon
             name="arrowUpRight"

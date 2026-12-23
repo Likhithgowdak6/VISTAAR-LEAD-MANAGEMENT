@@ -239,7 +239,7 @@ export function Avatar({ name, size = 24, src, className, ring = false }: { name
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-grid h-4.5 min-w-4.5 place-items-center rounded-[4px] border border-line-strong bg-surface px-1 font-ui text-[10.5px] font-medium text-fg-subtle shadow-[0_1px_0_var(--line)] lg:text-caption">{children}</kbd>;
+  return <kbd className="inline-grid h-4.5 min-w-4.5 place-items-center rounded-[4px] border border-line-strong bg-surface px-1 font-ui text-caption font-medium text-fg-subtle shadow-[0_1px_0_var(--line)] lg:text-caption">{children}</kbd>;
 }
 
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {

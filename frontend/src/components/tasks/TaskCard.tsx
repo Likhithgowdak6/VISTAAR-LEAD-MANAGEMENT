@@ -38,6 +38,13 @@ type Props = {
   onDelete: (task: TaskListItem) => void;
 };
 
+/**
+ * The row is laid out by the room it has, measured in rem, not by the window: one line only when
+ * the task's name still fits beside everything else, two lines below that, and with very large
+ * text on a phone the actions move under it. The name is what the row is for, so it goes last.
+ */
+const BODY = 'min-w-0 flex-1 py-1.5 @max-[18rem]:basis-[70%]';
+
 /** The tappable middle of a card, or just its text when there is nothing to open. */
 const Body = ({
   openable,
@@ -49,11 +56,11 @@ const Body = ({
   children: ReactNode;
 }) =>
   openable ? (
-    <button type="button" onClick={onOpen} className="focus-inset min-w-0 flex-1 rounded-ctl py-1.5 text-left">
+    <button type="button" onClick={onOpen} className={cx(BODY, 'focus-inset rounded-ctl text-left')}>
       {children}
     </button>
   ) : (
-    <div className="min-w-0 flex-1 py-1.5">{children}</div>
+    <div className={BODY}>{children}</div>
   );
 
 const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel, onDelete }: Props) => {
@@ -75,147 +82,149 @@ const TaskCard = ({ task, now, busy, onOpen, onComplete, onReschedule, onCancel,
       data-testid="task-card"
       data-status={task.status}
       data-late={late}
-      className="flex min-h-12 items-center gap-1.5 px-2 transition-colors duration-100 hover:bg-surface-hover sm:gap-2 sm:px-3"
+      className="@container transition-colors duration-100 hover:bg-surface-hover"
     >
-      {/* Only pending work can be completed, so for closed rows this is a static marker rather
-          than a dead button that looks tappable. */}
-      {pending ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onComplete(task)}
-          aria-label={`Complete ${title}`}
-          title="Mark complete"
-          className="group/check grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:cursor-not-allowed sm:h-8 sm:w-8"
-        >
-          {busy ? (
-            <Spinner size={16} className="text-fg-subtle" />
-          ) : (
-            <span
-              className={cx(
-                'grid h-4.5 w-4.5 place-items-center rounded-full border-[1.5px] transition-colors duration-150 group-hover/check:border-positive group-hover/check:bg-positive-soft',
-                late ? 'border-negative/70' : 'border-line-strong',
-              )}
-            >
-              <Icon
-                name="check"
-                size={11}
-                strokeWidth={3}
-                className="text-positive opacity-0 transition-opacity duration-150 group-hover/check:opacity-100"
-              />
-            </span>
-          )}
-        </button>
-      ) : (
-        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center sm:h-8 sm:w-8">
-          <span
-            className={cx(
-              'grid h-4.5 w-4.5 place-items-center rounded-full',
-              task.status === 'completed'
-                ? 'bg-positive text-fg-on-solid'
-                : 'border-[1.5px] border-line-strong text-fg-subtle',
-            )}
+      <div className="flex min-h-12 items-center gap-1.5 px-2 @max-[18rem]:flex-wrap sm:gap-2 sm:px-3">
+        {/* Only pending work can be completed, so for closed rows this is a static marker rather
+            than a dead button that looks tappable. */}
+        {pending ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onComplete(task)}
+            aria-label={`Complete ${title}`}
+            title="Mark complete"
+            className="group/check grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:cursor-not-allowed sm:h-8 sm:w-8"
           >
-            <Icon name={task.status === 'completed' ? 'check' : 'x'} size={11} strokeWidth={3} />
-          </span>
-        </span>
-      )}
-
-      {/*
-        A PERSONAL REMINDER HAS NOWHERE TO OPEN. It belongs to no lead, and the reminder-detail
-        dialog finds a reminder by looking through its conversation's list - so there is no
-        destination to send anybody to. Rendered as plain text rather than a button that looks
-        tappable and then does nothing; its Complete, Reschedule and Cancel still work.
-      */}
-      <Body openable={Boolean(openTarget)} onOpen={() => onOpen(task)}>
-        <span className="flex min-w-0 flex-col gap-0.5 md:flex-row md:items-center md:gap-4">
-          <span
-            className={cx(
-              'min-w-0 truncate text-dense font-medium md:flex-1',
-              pending ? 'text-fg' : 'text-fg-muted',
-            )}
-          >
-            {title}
-          </span>
-
-          <span className="flex min-w-0 items-center gap-1.5 text-meta md:contents md:text-dense">
-            {/* Null for a personal reminder, and then the line simply has no customer on it -
-                better than a blank where a name goes, which reads as a failed load. On a wide
-                screen the column stays, empty, so the due times below still line up. */}
-            <span
-              className={cx(
-                'min-w-0 truncate text-fg-muted md:w-40 md:shrink-0',
-                !leadName && 'hidden md:block',
-              )}
-            >
-              {leadName}
-            </span>
-            {leadName ? (
-              <span aria-hidden="true" className="text-fg-subtle md:hidden">
-                ·
+            {busy ? (
+              <Spinner size={16} className="text-fg-subtle" />
+            ) : (
+              <span
+                className={cx(
+                  'grid h-4.5 w-4.5 place-items-center rounded-full border-[1.5px] transition-colors duration-150 group-hover/check:border-positive group-hover/check:bg-positive-soft',
+                  late ? 'border-negative/70' : 'border-line-strong',
+                )}
+              >
+                <Icon
+                  name="check"
+                  size={11}
+                  strokeWidth={3}
+                  className="text-positive opacity-0 transition-opacity duration-150 group-hover/check:opacity-100"
+                />
               </span>
-            ) : null}
+            )}
+          </button>
+        ) : (
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center sm:h-8 sm:w-8">
             <span
               className={cx(
-                'tnum shrink-0 whitespace-nowrap md:w-32 md:text-right',
-                late ? 'font-medium text-negative' : 'text-fg-muted',
+                'grid h-4.5 w-4.5 place-items-center rounded-full',
+                task.status === 'completed'
+                  ? 'bg-positive text-fg-on-solid'
+                  : 'border-[1.5px] border-line-strong text-fg-subtle',
               )}
             >
-              {formatDueLabel(task, now)}
+              <Icon name={task.status === 'completed' ? 'check' : 'x'} size={11} strokeWidth={3} />
             </span>
           </span>
-        </span>
-      </Body>
+        )}
 
-      {/* Visually dropped on a phone for room - overdue still reads in red on the due label -
-          but kept for screen readers, since a closed row's check or cross is decorative. */}
-      <Pill tone={statusTone} className="max-sm:sr-only">
-        {statusLabel}
-      </Pill>
+        {/*
+          A PERSONAL REMINDER HAS NOWHERE TO OPEN. It belongs to no lead, and the reminder-detail
+          dialog finds a reminder by looking through its conversation's list - so there is no
+          destination to send anybody to. Rendered as plain text rather than a button that looks
+          tappable and then does nothing; its Complete, Reschedule and Cancel still work.
+        */}
+        <Body openable={Boolean(openTarget)} onOpen={() => onOpen(task)}>
+          <span className="flex min-w-0 flex-col gap-0.5 @min-[62rem]:flex-row @min-[62rem]:items-center @min-[62rem]:gap-4">
+            <span
+              className={cx(
+                'line-clamp-2 min-w-0 break-words text-dense font-medium @min-[62rem]:flex-1',
+                pending ? 'text-fg' : 'text-fg-muted',
+              )}
+            >
+              {title}
+            </span>
 
-      {/* Outside the "open" button, not nested in it: a button inside a button is invalid HTML
-          and the browser's own fix-up moves it out of the card entirely. Only for pending
-          work - a completed task has nothing left to move or call off. */}
-      {pending ? (
-        <div className="flex shrink-0 items-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="clock"
-            disabled={busy}
-            onClick={() => onReschedule(task)}
-            aria-label={`Reschedule ${title}`}
-            title="Reschedule"
-            className="max-sm:h-10 max-sm:w-10 max-sm:px-0"
-          >
-            <span className="hidden sm:inline">Reschedule</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="x"
-            disabled={busy}
-            onClick={() => onCancel(task)}
-            aria-label={`Cancel ${title}`}
-            title="Cancel task"
-            className="hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
-          >
-            <span className="hidden lg:inline">Cancel</span>
-          </Button>
-        </div>
-      ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon="trash"
-        disabled={busy}
-        onClick={() => onDelete(task)}
-        aria-label={`Delete ${title}`}
-        title="Delete task"
-        className="shrink-0 hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
-      >
-        <span className="hidden lg:inline">Delete</span>
-      </Button>
+            <span className="flex min-w-0 items-center gap-1.5 text-meta @min-[62rem]:contents @min-[62rem]:text-dense">
+              {/* Null for a personal reminder, and then the line simply has no customer on it -
+                  better than a blank where a name goes, which reads as a failed load. On a wide
+                  screen the column stays, empty, so the due times below still line up. */}
+              <span
+                className={cx(
+                  'min-w-0 truncate text-fg-muted @min-[62rem]:w-40 @min-[62rem]:shrink-0',
+                  !leadName && 'hidden @min-[62rem]:block',
+                )}
+              >
+                {leadName}
+              </span>
+              {leadName ? (
+                <span aria-hidden="true" className="text-fg-subtle @min-[62rem]:hidden">
+                  ·
+                </span>
+              ) : null}
+              <span
+                className={cx(
+                  'tnum shrink-0 whitespace-nowrap @min-[62rem]:w-32 @min-[62rem]:text-right',
+                  late ? 'font-medium text-negative' : 'text-fg-muted',
+                )}
+              >
+                {formatDueLabel(task, now)}
+              </span>
+            </span>
+          </span>
+        </Body>
+
+        {/* Visually dropped on a phone for room - overdue still reads in red on the due label -
+            but kept for screen readers, since a closed row's check or cross is decorative. */}
+        <Pill tone={statusTone} className="max-sm:sr-only">
+          {statusLabel}
+        </Pill>
+
+        {/* Outside the "open" button, not nested in it: a button inside a button is invalid HTML
+            and the browser's own fix-up moves it out of the card entirely. Only for pending
+            work - a completed task has nothing left to move or call off. */}
+        {pending ? (
+          <div className="flex shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="clock"
+              disabled={busy}
+              onClick={() => onReschedule(task)}
+              aria-label={`Reschedule ${title}`}
+              title="Reschedule"
+              className="max-sm:h-10 max-sm:w-10 max-sm:px-0"
+            >
+              <span className="hidden sm:inline">Reschedule</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="x"
+              disabled={busy}
+              onClick={() => onCancel(task)}
+              aria-label={`Cancel ${title}`}
+              title="Cancel task"
+              className="hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
+            >
+              <span className="hidden lg:inline">Cancel</span>
+            </Button>
+          </div>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="trash"
+          disabled={busy}
+          onClick={() => onDelete(task)}
+          aria-label={`Delete ${title}`}
+          title="Delete task"
+          className="shrink-0 hover:bg-negative-soft hover:text-negative max-sm:h-10 max-sm:w-10 max-sm:px-0"
+        >
+          <span className="hidden lg:inline">Delete</span>
+        </Button>
+      </div>
     </li>
   );
 };

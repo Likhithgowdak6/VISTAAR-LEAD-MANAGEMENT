@@ -278,7 +278,9 @@ const TasksPage = ({ onOpenTask, onTaskDeleted }: Props) => {
 
   return (
     <div className="relative mx-auto w-full max-w-5xl px-4 xl:max-w-6xl py-5 sm:px-6 sm:py-6 lg:px-8">
-      <header className="flex min-h-8 items-center gap-3">
+      {/* On a phone the app bar carries the title and the round button adds a task, so this row is
+          empty there and takes no space. */}
+      <header className="flex items-center gap-3 lg:min-h-8">
         <h1 className="flex min-w-0 items-baseline gap-2 text-title font-semibold tracking-[-0.01em] text-fg">
           Tasks
           {/* The total across every status, so the headline does not change meaning when a chip
@@ -296,7 +298,7 @@ const TasksPage = ({ onOpenTask, onTaskDeleted }: Props) => {
         ) : null}
       </header>
 
-      <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-2.5 lg:mt-4 lg:flex-row lg:items-center">
         <div className="flex flex-wrap items-center gap-2">
           {/* Mine / Team. Only rendered when the permission allows it - see canSeeTeam. */}
           <div

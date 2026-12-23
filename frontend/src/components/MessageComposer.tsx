@@ -27,7 +27,7 @@ const ATTACH_MENU_ITEM_CLASS =
 /** The quiet buttons inside the composer box. Labels fold to icons when the thread is narrow. */
 const TOOL_CLASS =
   'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-meta font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50';
-const TOOL_LABEL = 'sr-only @min-[560px]:not-sr-only';
+const TOOL_LABEL = 'sr-only @min-[35rem]:not-sr-only';
 
 type StagedAttachment = {
   blob: Blob;

@@ -108,7 +108,7 @@ export function TagList({ ids, tags, max = 2 }: { ids: readonly string[]; tags: 
 export function UnreadBadge({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <span className="tnum inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-brand-solid px-1 text-[10.5px] font-semibold lg:text-caption text-fg-on-solid"
+    <span className="tnum inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-brand-solid px-1 text-caption font-semibold text-fg-on-solid"
       aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>
   );
 }

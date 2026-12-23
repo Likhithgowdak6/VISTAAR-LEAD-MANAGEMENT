@@ -3,13 +3,18 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import ScreenErrorBoundary from './components/ScreenErrorBoundary';
 import SelectSheetHost from './components/mobile/SelectSheet';
 import { startCapacitorBackButton } from './lib/capacitor-back';
 import { startCapacitorDeepLinks } from './lib/capacitor-deep-link';
+import { initTextSize } from './lib/textSize';
 
 if (Capacitor.getPlatform() === 'android') {
   document.documentElement.dataset.appShell = 'android';
 }
+
+// Before the first render, so the page never paints at one size and jumps to another.
+initTextSize();
 
 const rootElement = document.getElementById('root');
 
@@ -30,7 +35,9 @@ startCapacitorDeepLinks();
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <ScreenErrorBoundary title="Aiware Os">
+      <App />
+    </ScreenErrorBoundary>
     {/* Outside App on purpose: it decorates native selects app-wide on phones, and keeping it
         out of the tree the tests render leaves every select test driving the real control. */}
     <SelectSheetHost />

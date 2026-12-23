@@ -41,6 +41,19 @@
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
+.crm-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: var(--z-toast);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+  border-radius: var(--r-ctl, 6px);
+  background: var(--fg);
+  color: var(--surface);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.crm-skip-link:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; overflow: hidden; }
 .crm-page { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
 
 
