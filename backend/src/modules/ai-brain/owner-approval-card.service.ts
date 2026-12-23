@@ -20,6 +20,7 @@ import {
   type AiBrainApprovalResolution,
 } from '../../constants/ai-brain-statuses.js';
 import { CONVERSATION_STAGES } from '../../constants/conversation-stages.js';
+import { OWNER_ORDER_TOO_LATE } from '../../constants/late-reply.js';
 import { createActivity as defaultCreateActivity } from '../activity/activity-log.repository.js';
 import {
   bumpNurtureStep as defaultBumpNurtureStep,
@@ -814,6 +815,8 @@ export interface HandleOwnerApprovalReplyParams {
   whatsappAccountId?: ObjectIdLike;
   text?: string;
   messageId?: string | null;
+  /** Written too long ago to answer. A payment answer is still recorded: it is a fact, not a chat. */
+  arrivedLate?: boolean;
   listPendingApprovals?: ListPendingApprovalsFn;
   resolveApprovalForActor?: typeof defaultResolveApprovalForActor;
   applyHandoverDecision?: typeof applyHandoverDecision;
@@ -847,6 +850,7 @@ export const handleOwnerApprovalReply = async ({
   whatsappAccountId,
   text,
   messageId,
+  arrivedLate = false,
   listPendingApprovals = defaultListPendingApprovals as ListPendingApprovalsFn,
   resolveApprovalForActor = defaultResolveApprovalForActor,
   applyHandoverDecision: applyHandover = applyHandoverDecision,
@@ -895,6 +899,28 @@ export const handleOwnerApprovalReply = async ({
     organizationId,
     limit: PENDING_APPROVALS_LOOKUP_LIMIT,
   });
+
+  if (arrivedLate) {
+    // Approving now would send a customer an answer hours late, so the draft stays open. The owner
+    // is told only when they plainly decided about one: they would otherwise believe it was sent.
+    // Anything else they wrote back then gets no answer at all.
+    const decidedOnADraft = splitIntoCodeSegments(text).some(
+      ({ code, remainder }) =>
+        Boolean(resolveApprovalTarget({ code, pendingApprovals }).approval) &&
+        (code !== null ||
+          classifyApprovalReplyText(remainder).verdict !== AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT),
+    );
+
+    if (decidedOnADraft) {
+      await notifyOwner({
+        accountId: whatsappAccountId,
+        organizationId,
+        text: OWNER_ORDER_TOO_LATE,
+      });
+    }
+
+    return;
+  }
 
   if (pendingApprovals.length === 0) {
     // Nothing waiting on a code. Two things this could still be, and they are not distinguishable

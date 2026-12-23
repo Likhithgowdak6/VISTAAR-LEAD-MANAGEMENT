@@ -1,4 +1,5 @@
 import { logger } from '../../../config/logger.js';
+import { isTooLateToAnswer } from '../../../constants/late-reply.js';
 import { type ObjectIdLike } from '../../../types/common.js';
 import { handleOwnerApprovalReply as defaultHandleOwnerApprovalReply } from '../../ai-brain/owner-approval-card.service.js';
 import { createOwnerReminderCommandService } from '../../followups/owner-reminder-command.service.js';
@@ -8,6 +9,9 @@ export interface HandleOwnerSelfChatReplyParams {
   whatsappAccountId?: ObjectIdLike;
   text?: string;
   messageId?: string | null;
+  /** When the owner wrote it, which can be hours before a reconnected number hands it over. */
+  sentAt?: Date | null;
+  now?: () => Date;
   handleOwnerApprovalReply?: typeof defaultHandleOwnerApprovalReply;
   handleOwnerReminderCommand?: ReturnType<
     typeof createOwnerReminderCommandService
@@ -32,11 +36,15 @@ export const handleOwnerSelfChatReply = async ({
   whatsappAccountId,
   text,
   messageId,
+  sentAt,
+  now = () => new Date(),
   handleOwnerApprovalReply = defaultHandleOwnerApprovalReply,
   handleOwnerReminderCommand = (params) =>
     getReminderCommandService().handleOwnerReminderCommand(params),
 }: HandleOwnerSelfChatReplyParams = {}): Promise<void> => {
   try {
+    const arrivedLate = isTooLateToAnswer(sentAt, now());
+
     // Reminders are offered the message FIRST, behind a strict prefilter that cannot match an
     // approval code like "A7 1" or a payment reply like "VX12 collected". Anything it does not
     // claim falls through untouched, so every existing owner workflow behaves exactly as before
@@ -46,6 +54,7 @@ export const handleOwnerSelfChatReply = async ({
       whatsappAccountId,
       text,
       messageId,
+      arrivedLate,
     });
 
     // The service sends its own acknowledgement - owner-notify is deliberately NOT imported
@@ -55,7 +64,13 @@ export const handleOwnerSelfChatReply = async ({
       return;
     }
 
-    await handleOwnerApprovalReply({ organizationId, whatsappAccountId, text, messageId });
+    await handleOwnerApprovalReply({
+      organizationId,
+      whatsappAccountId,
+      text,
+      messageId,
+      arrivedLate,
+    });
   } catch (error: unknown) {
     const err = error as { code?: unknown; name?: unknown };
     logger.error(

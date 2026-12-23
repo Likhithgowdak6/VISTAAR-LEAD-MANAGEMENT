@@ -32,6 +32,7 @@ import { touchOwnerWhatsAppActivity as defaultTouchOwnerWhatsAppActivity } from 
 import { computeContactProviderKey as defaultComputeContactProviderKey } from '../../privacy/protected-pii.service.js';
 import { REALTIME_REASONS } from '../../realtime/realtime.events.js';
 import { publishConversationChanged as defaultPublishConversationChanged } from '../../realtime/realtime.publisher.js';
+import { resolveProviderTimestamp } from '../providers/provider-timestamp.js';
 import { type NormalizedInboundMessage } from '../providers/whatsapp-provider.interface.js';
 import { createNumberAllowlist, type NumberAllowlist } from './allowlist.js';
 
@@ -386,6 +387,7 @@ export const createInboundMessageRouter = ({
             whatsappAccountId,
             text: inboundMessage.text,
             messageId: inboundMessage.messageId,
+            sentAt: resolveProviderTimestamp(inboundMessage.timestamp),
           });
         } catch (error: unknown) {
           const err = error as { code?: unknown; name?: unknown };
@@ -473,6 +475,7 @@ export const createInboundMessageRouter = ({
           whatsappAccountId,
           text: inboundMessage.text,
           messageId: inboundMessage.messageId,
+          sentAt: resolveProviderTimestamp(inboundMessage.timestamp),
         });
         return;
       }

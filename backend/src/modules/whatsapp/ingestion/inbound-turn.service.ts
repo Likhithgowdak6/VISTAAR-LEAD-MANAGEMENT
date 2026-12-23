@@ -20,6 +20,7 @@ import { type HydratedDocument } from 'mongoose';
 
 import { env } from '../../../config/env.js';
 import { logger as defaultLogger } from '../../../config/logger.js';
+import { isTooLateToAnswer } from '../../../constants/late-reply.js';
 import { MESSAGE_DIRECTIONS } from '../../../constants/message-directions.js';
 import { MESSAGE_TYPES, type MessageType } from '../../../constants/message-types.js';
 import { SALES_REJECTION_PAUSED_REASON } from '../../../constants/sales-rejection.js';
@@ -64,8 +65,8 @@ export const AI_TURN_LEASE_MS = 5 * MINUTE_MS;
 export const AI_TURN_GRACE_MS = MINUTE_MS;
 /** Waits before the second, third and fourth attempts. */
 export const AI_TURN_RETRY_DELAYS_MS = [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS] as const;
-/** Past this an automatic answer reads as a fault, so the turn is left for a person instead. */
-export const AI_TURN_MAX_AGE_MS = 12 * 60 * MINUTE_MS;
+/** Past this, "tomorrow at 5" in a message may no longer mean what it says. */
+export const REMINDER_MAX_AGE_MS = 12 * 60 * MINUTE_MS;
 /** Messages further apart than this are two conversations, not one question. */
 export const TURN_GAP_MS = 30 * MINUTE_MS;
 
@@ -307,13 +308,12 @@ export const createInboundTurnService = ({
       }
     }
 
-    // Late because WhatsApp was late, not because we were: a number that was disconnected gets
-    // everything it missed in one go. Those messages belong in the inbox, and answering them all at
-    // once, a day after they were written, is exactly what AI_TURN_MAX_AGE_MS is there to prevent.
+    // Late because WhatsApp was late, not because we were. See late-reply.ts.
     const sentAt = messages.find(
       (message) => message._id.toString() === turn.messageId.toString(),
     )?.sentAt;
-    const tooOld = Boolean(sentAt) && now().getTime() - sentAt!.getTime() > AI_TURN_MAX_AGE_MS;
+    const readableForReminder =
+      !sentAt || now().getTime() - sentAt.getTime() <= REMINDER_MAX_AGE_MS;
 
     const thread = unansweredMessages(messages, turn.messageId);
     const text = joinBurstTexts(thread.map((message) => message.body ?? '')) || turn.text;
@@ -336,7 +336,7 @@ export const createInboundTurnService = ({
     // Skipped on a retry, which has a reason recorded: it ran the first time, and it keeps its own
     // queue for a classifier that did not answer. Skipped on an old message as well: "tomorrow at
     // 5" would be counted from today.
-    if (!conversation.aiTurn?.reason && !tooOld) {
+    if (!conversation.aiTurn?.reason && readableForReminder) {
       await extractLeadCommitment?.({ ...common, messageId: turn.messageId });
     }
 
@@ -363,7 +363,7 @@ export const createInboundTurnService = ({
       return turnOutcome('skipped', AI_TURN_REASONS.ANSWERED_BY_STAFF);
     }
 
-    if (tooOld) {
+    if (isTooLateToAnswer(sentAt, now())) {
       return turnOutcome('waiting', AI_ELIGIBILITY_REASONS.MESSAGE_TOO_OLD);
     }
 
@@ -493,7 +493,7 @@ export const createInboundTurnService = ({
           (message) => message._id.toString() === open.messageId.toString(),
         );
 
-        if (!last || now().getTime() - timeOf(last) > AI_TURN_MAX_AGE_MS) {
+        if (!last || isTooLateToAnswer(last.sentAt, now())) {
           await conversationRepository.finishAiTurn?.({
             conversationId,
             organizationId,

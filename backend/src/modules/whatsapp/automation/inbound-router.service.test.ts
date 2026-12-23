@@ -128,6 +128,30 @@ describe('routeInboundMessage', () => {
     expect(conversationRepository.markOwnerTookOver).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the self-chat', { fromMe: true, isSelfChat: true }],
+    ["the owner's own number", { fromMe: false, isSelfChat: false }],
+  ])('says when a message from %s was written, so an old one is not answered', async (_label, from) => {
+    const { router, handleOwnerSelfChatReply } = createHarness({ ownerNumber: '919000000001' });
+
+    await router.routeInboundMessage({
+      organizationId: 'org-1',
+      whatsappAccountId: 'account-1',
+      inboundMessage: {
+        ...from,
+        messageId: 'm3',
+        text: 'Where can we mention this?',
+        timestamp: 1_798_032_060,
+        senderJid: '919000000001@s.whatsapp.net',
+        remoteJid: '919000000001@s.whatsapp.net',
+      } as never,
+    });
+
+    expect(handleOwnerSelfChatReply).toHaveBeenCalledWith(
+      expect.objectContaining({ sentAt: new Date(1_798_032_060_000) }),
+    );
+  });
+
   it('routes a self-chat fromMe message to the owner-reply stub, not ingestion', async () => {
     const { router, ingestInboundMessage, handleOwnerSelfChatReply } = createHarness();
 

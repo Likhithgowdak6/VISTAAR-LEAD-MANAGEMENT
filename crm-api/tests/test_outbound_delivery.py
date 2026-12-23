@@ -262,6 +262,41 @@ async def test_outbound_delivery_ai_guards(base_message: dict[str, Any]):
     assert res4["reason"] == "stale_ai_message_dropped"
 
 
+@pytest.mark.parametrize("key, too_late", [
+    ("ai-brain-asked:m1", True), ("ai-greeting:m1", True), ("ai-brain-approved:a1", False),
+])
+@pytest.mark.asyncio
+async def test_only_an_approved_reply_is_sent_an_hour_late(base_message: dict[str, Any], key: str, too_late: bool):
+    base_message.update(
+        authoredBy="ai", idempotencyKey=key, scheduledAt=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    failures: list[str] = []
+
+    async def claim(**_):
+        return base_message
+
+    async def pii(**_):
+        return {"phone": "919999999999"}
+
+    async def conversation(**_):
+        return {"aiAutomationEnabled": True}
+
+    async def mark_failed(**kwargs):
+        failures.append(kwargs["error"])
+
+    async def nothing(*_, **__):
+        return None
+
+    delivery = OutboundDeliveryService(
+        session_service=FakeSessionService(), send_enabled=True, allowed_numbers="", stale_after_ms=1_800_000,
+        claim_next_fn=claim, find_contact_pii_fn=pii, find_conversation_fn=conversation,
+        mark_failed_fn=mark_failed, mark_sent_fn=nothing, record_outcome_fn=nothing,
+        confirm_qualification_fn=nothing, publish_event_fn=nothing,
+    )
+    await delivery.deliver_next()
+    assert ("stale_ai_message_dropped" in failures) is too_late
+
+
 @pytest.mark.asyncio
 async def test_outbound_delivery_quiet_hours_reschedules(base_message: dict[str, Any]):
     session = FakeSessionService()

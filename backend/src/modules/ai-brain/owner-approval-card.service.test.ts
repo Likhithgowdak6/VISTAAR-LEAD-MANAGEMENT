@@ -344,12 +344,13 @@ describe('handleOwnerApprovalReply', () => {
       handleOwnerQuestion,
       handleOwnerPaymentReply,
       ownerActor,
-      run: (text: string) =>
+      run: (text: string, arrivedLate = false) =>
         handleOwnerApprovalReply({
           organizationId,
           whatsappAccountId,
           text,
           messageId: 'owner-msg-1',
+          arrivedLate,
           listPendingApprovals,
           resolveApprovalForActor,
           getOwnerActorForOrganization,
@@ -362,6 +363,44 @@ describe('handleOwnerApprovalReply', () => {
         }),
     };
   };
+
+  describe('a message that reached us hours after it was written', () => {
+    const draft = { _id: 'appr-1', conversationId: 'conv-1', code: 'A7' };
+
+    it.each([
+      ['no draft is open', []],
+      ['a draft is open', [draft]],
+    ])('gets no answer when %s', async (_label, pending) => {
+      const h = createHarness(pending, { _id: 'conv-9', displayName: 'Rahul' });
+      await h.run('On prepaid orders save 47. Where can we mention this?', true);
+
+      expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+      expect(h.resumeEscalatedConversationWithInstruction).not.toHaveBeenCalled();
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner).not.toHaveBeenCalled();
+    });
+
+    it.each(['A7 1', 'A7 make it warmer', 'yes'])(
+      'does not act on a draft, but says so when the owner decided: %s',
+      async (text) => {
+        const h = createHarness([draft]);
+        await h.run(text, true);
+
+        expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+        expect(h.notifyOwner).toHaveBeenCalledTimes(1);
+        expect(h.notifyOwner.mock.calls[0]![0].text).toContain('reached me late');
+      },
+    );
+
+    it('still records a payment', async () => {
+      const h = createHarness([]);
+      h.handleOwnerPaymentReply.mockResolvedValue(true);
+      await h.run('B4 collected', true);
+
+      expect(h.handleOwnerPaymentReply).toHaveBeenCalledTimes(1);
+      expect(h.notifyOwner).not.toHaveBeenCalled();
+    });
+  });
 
   it('reads a payment answer before anything else looks at the text', async () => {
     const h = createHarness([{ _id: 'appr-1', conversationId: 'conv-1', code: 'B4' }]);

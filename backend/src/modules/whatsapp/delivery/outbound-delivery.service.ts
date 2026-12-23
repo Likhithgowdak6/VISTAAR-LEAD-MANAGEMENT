@@ -58,13 +58,9 @@ const sanitizeDeliveryError = (error: unknown): string => {
   return (err?.code ?? err?.name ?? 'send_failed') as string;
 };
 
-/** An answer to something the customer asked, as opposed to a follow-up we decided to send. */
-const DIRECT_REPLY_KEY_PREFIXES = ['ai-brain-asked:', 'ai-brain-approved:', GREETING_KEY_PREFIX];
-/** Matches DIRECT_REPLY_STALE_AFTER_MS in crm-api/app/outbound_delivery.py. */
-export const DIRECT_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000;
-
-export const isDirectReply = (idempotencyKey: string | null | undefined): boolean =>
-  DIRECT_REPLY_KEY_PREFIXES.some((prefix) => idempotencyKey?.startsWith(prefix) === true);
+const STAFF_APPROVED_KEY_PREFIX = 'ai-brain-approved:';
+/** Matches APPROVED_REPLY_STALE_AFTER_MS in crm-api/app/outbound_delivery.py. */
+const APPROVED_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000;
 
 const PERMANENT_FAILURE_EXPLANATIONS: Readonly<Record<string, string>> = {
   media_missing: 'the attachment is recorded as stored but is not on disk, so there is nothing to send',
@@ -73,8 +69,6 @@ const PERMANENT_FAILURE_EXPLANATIONS: Readonly<Record<string, string>> = {
   window_closed: 'the 24-hour reply window closed while this was waiting, and it is not a template',
   superseded_by_staff: 'a colleague answered after this was written, so it is dropped rather than sent',
 };
-
-const STAFF_APPROVED_KEY_PREFIX = 'ai-brain-approved:';
 
 /**
  * A follow-up is written by the sweep, which does not look again before queueing it. Anything a
@@ -559,11 +553,10 @@ export const createOutboundDeliveryService = ({
       // than sent. NURTURE_STALE_AFTER_MS is reused here rather than a duplicate env var - this
       // guard is conceptually general to any AI-authored send, not nurture-specific.
       //
-      // An ANSWER gets longer. When the number was disconnected for an hour, dropping what the
-      // customer asked for leaves them waiting for good, and the superseded check below already
-      // drops it if they have written again since.
-      const staleAfterMs = isDirectReply(message.idempotencyKey)
-        ? DIRECT_REPLY_STALE_AFTER_MS
+      // Only a reply a person approved gets longer: somebody decided it should go, and the
+      // superseded check below already drops it if the customer has written again since.
+      const staleAfterMs = message.idempotencyKey?.startsWith(STAFF_APPROVED_KEY_PREFIX)
+        ? APPROVED_REPLY_STALE_AFTER_MS
         : config.NURTURE_STALE_AFTER_MS;
 
       if (message.scheduledAt && now().getTime() - message.scheduledAt.getTime() > staleAfterMs) {

@@ -24,6 +24,7 @@
 import { env, type Env } from '../../config/env.js';
 import { logger as defaultLogger } from '../../config/logger.js';
 import { FOLLOWUP_STATUSES } from '../../constants/followup-statuses.js';
+import { OWNER_ORDER_TOO_LATE } from '../../constants/late-reply.js';
 import { getNextFollowUpSync } from './next-follow-up.service.js';
 import { FOLLOWUP_TYPES } from '../../constants/followup-types.js';
 import { REMINDER_SOURCES } from '../../constants/reminder-channels.js';
@@ -138,6 +139,8 @@ export interface HandleOwnerReminderCommandParams {
   text?: string | null;
   /** The WhatsApp message id - the idempotency seed, so a replayed webhook cannot duplicate. */
   messageId?: string | null;
+  /** Written too long ago to act on: "in 10 minutes" would be counted from the wrong time. */
+  arrivedLate?: boolean;
 }
 
 export interface CreateOwnerReminderCommandServiceOptions {
@@ -236,6 +239,7 @@ export const createOwnerReminderCommandService = ({
     whatsappAccountId,
     text,
     messageId,
+    arrivedLate = false,
   }: HandleOwnerReminderCommandParams = {}): Promise<OwnerReminderCommandResult> => {
     /**
      * Answers the owner and claims the message.
@@ -263,6 +267,17 @@ export const createOwnerReminderCommandService = ({
 
     if (!organizationId || normalized === '' || !looksLikeReminderCommand(normalized)) {
       return NOT_HANDLED;
+    }
+
+    if (arrivedLate) {
+      // A question about reminders is not worth answering hours later; an order is worth sending again.
+      const isOrder = [CREATE_MARKERS, CANCEL_MARKERS, RESCHEDULE_MARKERS].some((marker) =>
+        marker.test(normalized),
+      );
+
+      return isOrder && !LIST_MARKERS.test(normalized)
+        ? await respond(OWNER_ORDER_TOO_LATE)
+        : NOT_HANDLED;
     }
 
     try {

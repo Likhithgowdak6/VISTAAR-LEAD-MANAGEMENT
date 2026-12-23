@@ -937,8 +937,8 @@ describe('a long quiet window does not make messages stale', () => {
 });
 
 // ---------------------------------------------------------------------------
-// ANSWERS, WELCOMES AND COLLEAGUES. A reply the customer is waiting for is worth sending late; a
-// welcome says nothing about who they are; and nobody should be answered twice.
+// ANSWERS, WELCOMES AND COLLEAGUES. An AI reply goes out on time or not at all; a welcome says
+// nothing about who they are; and nobody should be answered twice.
 // ---------------------------------------------------------------------------
 
 describe('replies to a waiting customer', () => {
@@ -961,27 +961,27 @@ describe('replies to a waiting customer', () => {
     return { ...harness, result };
   };
 
-  it.each(['ai-brain-asked:msg-1', 'ai-brain-approved:a-1', 'ai-greeting:msg-1'])(
-    'still sends %s after the number was disconnected for five hours',
+  it.each(['ai-brain-asked:msg-1', 'ai-greeting:msg-1', 'follow-up:1'])(
+    'does not send %s an hour late, after the number was disconnected',
     async (idempotencyKey) => {
-      const { result } = await deliver(aiReply({ idempotencyKey, scheduledAt: sentAgo(5 * HOUR) }));
+      const { result, sessionService } = await deliver(
+        aiReply({ idempotencyKey, scheduledAt: sentAgo(HOUR) }),
+      );
 
-      expect(result).toMatchObject({ delivered: true });
+      expect(result).toMatchObject({ permanent: true, reason: 'stale_ai_message_dropped' });
+      expect(sessionService.sendTextMessage).not.toHaveBeenCalled();
     },
   );
 
-  it('gives up on an answer after six hours', async () => {
-    const { result } = await deliver(aiReply({ scheduledAt: sentAgo(6 * HOUR + 1) }));
+  it('gives a reply a person approved up to six hours', async () => {
+    const approved = (ms: number) =>
+      deliver(aiReply({ idempotencyKey: 'ai-brain-approved:a-1', scheduledAt: sentAgo(ms) }));
 
-    expect(result).toMatchObject({ permanent: true, reason: 'stale_ai_message_dropped' });
-  });
-
-  it('does not extend a follow-up the same patience', async () => {
-    const { result } = await deliver(
-      aiReply({ idempotencyKey: 'follow-up:1', scheduledAt: sentAgo(HOUR) }),
-    );
-
-    expect(result).toMatchObject({ permanent: true, reason: 'stale_ai_message_dropped' });
+    expect((await approved(5 * HOUR)).result).toMatchObject({ delivered: true });
+    expect((await approved(6 * HOUR + 1)).result).toMatchObject({
+      permanent: true,
+      reason: 'stale_ai_message_dropped',
+    });
   });
 
   it('does not call somebody a lead because we said hello back', async () => {

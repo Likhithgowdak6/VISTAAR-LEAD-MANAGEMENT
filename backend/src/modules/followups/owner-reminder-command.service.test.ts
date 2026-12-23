@@ -52,12 +52,13 @@ const createHarness = ({ tasks = [] }: { tasks?: Record<string, unknown>[] } = {
     logger: { error: vi.fn() },
   });
 
-  const run = (text: string, messageId: string | null = 'msg-1') =>
+  const run = (text: string, messageId: string | null = 'msg-1', arrivedLate = false) =>
     service.handleOwnerReminderCommand({
       organizationId,
       whatsappAccountId: 'account-1',
       text,
       messageId,
+      arrivedLate,
     });
 
   return {
@@ -161,6 +162,27 @@ describe('creating a reminder', () => {
     // available outcome - they stop thinking about it and it never fires.
     expect(replyOf(h)).not.toContain('Done');
     expect(result.handled).toBe(false);
+  });
+});
+
+describe('a command that reached us hours late', () => {
+  it.each(['remind me in 10 minutes to call Rahul', 'cancel my reminder to call Rahul'])(
+    'is not carried out, and the owner is told: %s',
+    async (text) => {
+      const h = createHarness({ tasks: [{ _id: 't1', title: 'Call Rahul', dueAt: NOW }] });
+
+      expect(await h.run(text, 'msg-1', true)).toMatchObject({ handled: true });
+      expect(h.createFollowUpTask).not.toHaveBeenCalled();
+      expect(h.updateTaskStatus).not.toHaveBeenCalled();
+      expect(replyOf(h)).toContain('reached me late');
+    },
+  );
+
+  it('does not answer an old question about reminders', async () => {
+    const h = createHarness();
+
+    expect(await h.run('what reminders do I have today', 'msg-1', true)).toEqual({ handled: false });
+    expect(h.notifyOwner).not.toHaveBeenCalled();
   });
 });
 

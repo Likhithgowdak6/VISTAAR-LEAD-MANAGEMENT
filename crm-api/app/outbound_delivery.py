@@ -65,15 +65,15 @@ AUTHOR_HUMAN = "human"
 BASE_BACKOFF_MS = 30_000
 MAX_BACKOFF_MS = 15 * 60_000
 
-# An answer to something the customer asked. If WhatsApp was down when it was written, it is still
-# worth sending once the number is back, as long as they have said nothing since (which the
-# superseded check covers). A follow-up is only worth sending on time, so it keeps the short limit.
-DIRECT_REPLY_KEY_PREFIXES = ("ai-brain-asked:", "ai-brain-approved:", "ai-greeting:")
-DIRECT_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000
+# A reply a person approved. If WhatsApp was down when they did, it is still worth sending once the
+# number is back, as long as the customer has said nothing since (which the superseded check covers).
+# Everything the AI sends by itself keeps the short limit: hours late, it reads as a fault.
+APPROVED_REPLY_KEY_PREFIX = "ai-brain-approved:"
+APPROVED_REPLY_STALE_AFTER_MS = 6 * 60 * 60_000
 
 
-def is_direct_reply(idempotency_key: Any) -> bool:
-    return str(idempotency_key or "").startswith(DIRECT_REPLY_KEY_PREFIXES)
+def is_approved_reply(idempotency_key: Any) -> bool:
+    return str(idempotency_key or "").startswith(APPROVED_REPLY_KEY_PREFIX)
 
 
 def default_compute_backoff_ms(attempts: int) -> int:
@@ -480,7 +480,7 @@ class OutboundDeliveryService:
             if sched_at:
                 sched_ts = sched_at.timestamp() if isinstance(sched_at, datetime) else 0
                 stale_after_ms = (
-                    DIRECT_REPLY_STALE_AFTER_MS if is_direct_reply(message.get("idempotencyKey")) else self.stale_after_ms
+                    APPROVED_REPLY_STALE_AFTER_MS if is_approved_reply(message.get("idempotencyKey")) else self.stale_after_ms
                 )
                 if (now.timestamp() - sched_ts) * 1000 > stale_after_ms:
                     await self.mark_failed_fn(

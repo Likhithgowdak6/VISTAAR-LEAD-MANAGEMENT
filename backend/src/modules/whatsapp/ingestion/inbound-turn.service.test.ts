@@ -8,13 +8,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LATE_REPLY_AFTER_MS } from '../../../constants/late-reply.js';
+
 vi.mock('../../../config/env.js', () => ({
   env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', AI_BRAIN_ENABLED: true },
 }));
 
 const {
   AI_TURN_LEASE_MS,
-  AI_TURN_MAX_AGE_MS,
+  AI_TURN_RETRY_DELAYS_MS,
+  REMINDER_MAX_AGE_MS,
   answeredByStaff,
   createInboundTurnRecoveryRunner,
   createInboundTurnService,
@@ -277,8 +280,8 @@ describe('a turn nobody finished', () => {
     expect(extractLeadCommitment).toHaveBeenCalledTimes(1);
   });
 
-  it('is not answered half a day late', async () => {
-    clock += AI_TURN_MAX_AGE_MS + MINUTE;
+  it('is not answered hours late', async () => {
+    clock += LATE_REPLY_AFTER_MS + MINUTE;
     expect(await worker().recoverDueTurns()).toBe(0);
 
     expect(handleAutomation).not.toHaveBeenCalled();
@@ -298,7 +301,7 @@ describe('a turn nobody finished', () => {
 describe('a message WhatsApp delivered a day late', () => {
   beforeEach(() => {
     thread = [inbound('m1', 'Call me tomorrow at 5 about the hall', 0)];
-    clock += AI_TURN_MAX_AGE_MS + MINUTE;
+    clock += REMINDER_MAX_AGE_MS + MINUTE;
     openTurn('m1');
   });
 
@@ -316,17 +319,31 @@ describe('a message WhatsApp delivered a day late', () => {
   });
 
   it('does not hold back the answer to what they write next', async () => {
-    thread.push(inbound('m2', 'Hello?', (AI_TURN_MAX_AGE_MS + MINUTE) / MINUTE));
+    thread.push(inbound('m2', 'Hello?', (REMINDER_MAX_AGE_MS + MINUTE) / MINUTE));
     openTurn('m2');
     await worker().runInboundTurn(turnFor('m2', 'Hello?'));
     expect(handleAutomation).toHaveBeenCalledTimes(1);
   });
 });
 
-it('answers a message that is only a few hours late', async () => {
-  clock += AI_TURN_MAX_AGE_MS - MINUTE;
+it('answers a message that is only a few minutes late', async () => {
+  clock += LATE_REPLY_AFTER_MS - MINUTE;
   await worker().runInboundTurn(turnFor('m1', 'Hi'));
   expect(handleAutomation).toHaveBeenCalledTimes(1);
+});
+
+it('leaves a message that is two hours late to a person, but still keeps its reminder', async () => {
+  clock += 120 * MINUTE;
+  await worker().runInboundTurn(turnFor('m1', 'Call me tomorrow at 5'));
+
+  expect(handleAutomation).not.toHaveBeenCalled();
+  expect(extractLeadCommitment).toHaveBeenCalledTimes(1);
+  expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'message_too_old' });
+});
+
+it('has time for every retry before it is too late', () => {
+  const waits = AI_TURN_RETRY_DELAYS_MS.reduce((total, delay) => total + delay, 0);
+  expect(waits + AI_TURN_LEASE_MS).toBeLessThan(LATE_REPLY_AFTER_MS);
 });
 
 describe('decided while the turn was waiting', () => {
