@@ -6,6 +6,7 @@
  *    and can never break ingestion no matter how it fails;
  *  - opt-out: a lead who says "stop" is marked, their message is still saved as the evidence
  *    they asked, and the AI is never given the chance to reply to it;
+ *  - a chat the owner started from their phone: the answer is saved, and the AI stays out;
  *  - media: the message type and the cheap media metadata reach the message row, and a
  *    caption-less photo gets a readable conversation preview instead of a blank one.
  */
@@ -104,6 +105,12 @@ const createHarness = (
   const detectSalesRejection = vi.fn().mockResolvedValue({ rejected: false, reason: 'no_rejection' });
   const markOptedOut = vi.fn().mockResolvedValue(conversation);
   const updateAutomationState = vi.fn().mockResolvedValue(conversation);
+  const markOwnerTookOver = vi.fn(async ({ pausedReason }: { pausedReason: string }) => ({
+    ...conversation,
+    aiAutomationEnabled: false,
+    aiAutomationPausedReason: pausedReason,
+  }));
+  const phoneStartedChats = { findStart: vi.fn().mockResolvedValue(null) };
   const updateConversationPreview = vi.fn().mockResolvedValue(conversation);
   const createInboundMessage = vi.fn().mockResolvedValue({
     _id: 'msg-1',
@@ -132,6 +139,7 @@ const createHarness = (
       updateConversationPreview,
       markOptedOut,
       updateAutomationState,
+      markOwnerTookOver,
       ...conversationRepositoryOverrides,
     } as never,
     messageRepository: {
@@ -152,6 +160,7 @@ const createHarness = (
     sendNewLeadAlert: sendNewLeadAlert as never,
     sendOptOutAlert: sendOptOutAlert as never,
     recomputeLeadScore: recomputeLeadScore as never,
+    phoneStartedChats,
     logger,
     now: () => new Date('2026-08-25T03:00:00.000Z'),
   });
@@ -166,6 +175,8 @@ const createHarness = (
     detectSalesRejection,
     markOptedOut,
     updateAutomationState,
+    markOwnerTookOver,
+    phoneStartedChats,
     updateConversationPreview,
     createInboundMessage,
     storeInboundMedia,
@@ -187,6 +198,63 @@ const createHarness = (
 beforeEach(() => {
   vi.clearAllMocks();
   pendingBurstFlushes = [];
+});
+
+describe('ingestInboundMessage - a chat the owner started from their phone', () => {
+  const ownerWroteAt = new Date('2026-08-24T18:00:00.000Z');
+
+  it('keeps the answer but hands the AI a chat that is already with the owner', async () => {
+    const h = createHarness({ aiAutomationEnabled: true });
+    h.phoneStartedChats.findStart.mockResolvedValue(ownerWroteAt);
+
+    await h.run();
+
+    expect(h.markOwnerTookOver).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-1', organizationId: 'org-1', now: ownerWroteAt }),
+    );
+    expect(h.createInboundMessage).toHaveBeenCalledTimes(1);
+    expect(h.handleAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversation: expect.objectContaining({
+          aiAutomationEnabled: false,
+          aiAutomationPausedReason: expect.stringContaining('from your phone'),
+        }),
+      }),
+    );
+  });
+
+  it('looks the person up by every way they are known', async () => {
+    const h = createHarness();
+    await h.run();
+
+    expect(h.phoneStartedChats.findStart).toHaveBeenCalledWith({
+      accountId: 'account-1',
+      contactKeys: expect.arrayContaining(['provider-key-1', 'phone-key-1']),
+    });
+  });
+
+  it('leaves a real new customer with the AI', async () => {
+    const h = createHarness({ aiAutomationEnabled: true });
+    await h.run();
+
+    expect(h.markOwnerTookOver).not.toHaveBeenCalled();
+    expect(h.handleAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: expect.objectContaining({ aiAutomationEnabled: true }) }),
+    );
+  });
+
+  it.each([
+    ['they have written before', { lastInboundAt: new Date('2026-08-20T10:00:00.000Z') }],
+    ['we have written before', { lastOutboundAt: new Date('2026-08-20T10:00:00.000Z') }],
+  ])('does not switch the AI off again once %s', async (_label, conversation) => {
+    // Otherwise turning the AI back on in the dashboard would only last until the next message.
+    const h = createHarness(conversation);
+    h.phoneStartedChats.findStart.mockResolvedValue(ownerWroteAt);
+
+    await h.run();
+
+    expect(h.markOwnerTookOver).not.toHaveBeenCalled();
+  });
 });
 
 describe('ingestInboundMessage - new-lead alert', () => {

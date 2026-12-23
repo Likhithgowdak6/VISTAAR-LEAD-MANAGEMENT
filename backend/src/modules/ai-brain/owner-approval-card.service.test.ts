@@ -318,7 +318,7 @@ describe('handleOwnerApprovalReply', () => {
     escalatedConversation: { _id: string; displayName: string } | null = null,
     // What the assistant's dispatcher decides this message was. Defaults to answering it, which
     // is what happens to anything that is not an order about a parked lead.
-    assistantOutcome: { kind: 'answered' | 'instruction'; message?: string } = {
+    assistantOutcome: { kind: 'answered' | 'instruction' | 'ignored'; message?: string } = {
       kind: 'answered',
       message: 'You have 3 birthday bookings.',
     },
@@ -330,6 +330,9 @@ describe('handleOwnerApprovalReply', () => {
     const notifyOwner = vi.fn().mockResolvedValue({ providerMessageId: 'MSG-1' });
     const findMostRecentlyEscalatedConversation = vi.fn().mockResolvedValue(escalatedConversation);
     const resumeEscalatedConversationWithInstruction = vi.fn().mockResolvedValue(undefined);
+    const findConversationById = vi.fn(async ({ conversationId }: { conversationId?: unknown }) => ({
+      displayName: `Lead ${String(conversationId)}`,
+    }));
     const handleOwnerQuestion = vi.fn().mockResolvedValue(assistantOutcome);
     // Not a payment answer by default, so every existing case flows down the normal path.
     const handleOwnerPaymentReply = vi.fn().mockResolvedValue(false);
@@ -355,6 +358,7 @@ describe('handleOwnerApprovalReply', () => {
           resolveApprovalForActor,
           getOwnerActorForOrganization,
           findMostRecentlyEscalatedConversation,
+          findConversationById: findConversationById as never,
           resumeEscalatedConversationWithInstruction,
           handleOwnerQuestion,
           handleOwnerPaymentReply,
@@ -363,6 +367,81 @@ describe('handleOwnerApprovalReply', () => {
         }),
     };
   };
+
+  describe('the owner simply talking', () => {
+    const draft = { _id: 'appr-1', conversationId: 'conv-1', code: 'A7' };
+    const other = { _id: 'appr-2', conversationId: 'conv-2', code: 'B3' };
+
+    it.each([
+      ['nothing is open', [], null],
+      ['a lead is waiting on the owner', [], { _id: 'conv-9', displayName: 'Rahul' }],
+      ['one draft is open', [draft], null],
+      ['two drafts are open', [draft, other], null],
+    ])('gets no answer and changes nothing when %s', async (_label, pending, escalated) => {
+      const h = createHarness(pending, escalated, { kind: 'ignored' });
+
+      await h.run('On prepaid orders save 47. Meet me at gate C2');
+
+      expect(h.handleOwnerQuestion).toHaveBeenCalledTimes(1);
+      expect(h.notifyOwner).not.toHaveBeenCalled();
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.resumeEscalatedConversationWithInstruction).not.toHaveBeenCalled();
+    });
+
+    it('changes the open draft when it reads as an order, naming the customer it is about', async () => {
+      const h = createHarness([draft], null, { kind: 'instruction' });
+
+      await h.run('offer them hall B2 instead');
+
+      expect(h.handleOwnerQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({ parkedLeadName: 'Lead conv-1' }),
+      );
+      expect(h.resolveApprovalForActor).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: 'conv-1',
+          verdict: AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT,
+          instruction: 'offer them hall B2 instead',
+        }),
+      );
+    });
+
+    it('asks which draft an order is for when two are open', async () => {
+      const h = createHarness([draft, other], null, { kind: 'instruction' });
+
+      await h.run('make it warmer');
+
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('A7, B3');
+    });
+
+    it('answers a question about the business without touching the open draft', async () => {
+      const h = createHarness([draft]);
+
+      await h.run('how many birthday bookings do we have');
+
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toBe('You have 3 birthday bookings.');
+    });
+
+    it.each(['A7 1', 'A7 make it warmer', 'yes', '2'])(
+      'never asks the assistant about a plain answer to a card: %s',
+      async (text) => {
+        const h = createHarness([draft]);
+        await h.run(text);
+
+        expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+        expect(h.resolveApprovalForActor).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('says so when an approval names a draft that is no longer open', async () => {
+      const h = createHarness([]);
+      await h.run('A7 1');
+
+      expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('A7');
+    });
+  });
 
   describe('a message that reached us hours after it was written', () => {
     const draft = { _id: 'appr-1', conversationId: 'conv-1', code: 'A7' };

@@ -2,7 +2,7 @@
  * Exercises the owner-message branching in routeInboundMessage: echoes are silently dropped,
  * self-chat fromMe messages go to the (stub) owner-reply handler, a fromMe message matching an
  * existing conversation triggers markOwnerTookOver, and one matching no contact/conversation is
- * a no-op. All collaborators are injected - no real Mongo/Redis.
+ * remembered as a chat the owner started. All collaborators are injected - no real Mongo/Redis.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -54,9 +54,14 @@ const createHarness = ({
     isStored: vi.fn().mockResolvedValue(false),
     record: vi.fn().mockResolvedValue(true),
   };
+  const phoneStartedChats = {
+    remember: vi.fn().mockResolvedValue(undefined),
+    findStart: vi.fn().mockResolvedValue(null),
+  };
 
   const router = createInboundMessageRouter({
     ownerPhoneMessages,
+    phoneStartedChats,
     ingestInboundMessage,
     allowlist: createNumberAllowlist(allowedNumbers),
     ownerNumbers: createNumberAllowlist(ownerNumber),
@@ -72,6 +77,7 @@ const createHarness = ({
   return {
     router,
     ownerPhoneMessages,
+    phoneStartedChats,
     ingestInboundMessage,
     echoGuardService,
     handleOwnerSelfChatReply,
@@ -257,7 +263,80 @@ describe('routeInboundMessage', () => {
     expect(ownerPhoneMessages.record).not.toHaveBeenCalled();
   });
 
-  it('does nothing for a fromMe message matching no contact', async () => {
+  it('remembers who the owner wrote to first, under every way that person is known', async () => {
+    const h = createHarness();
+    h.contactRepository.findContactByProviderKey.mockResolvedValue(null);
+
+    await h.router.routeInboundMessage({
+      organizationId: 'org-1',
+      whatsappAccountId: 'account-1',
+      inboundMessage: {
+        fromMe: true,
+        isSelfChat: false,
+        messageId: 'm5',
+        remoteJid: '55501@lid',
+        senderPhoneJid: '919999999999@s.whatsapp.net',
+        timestamp: 1_774_000_000,
+      } as never,
+    });
+
+    expect(h.phoneStartedChats.remember).toHaveBeenCalledWith({
+      accountId: 'account-1',
+      contactKeys: ['key:55501@lid', 'key:919999999999@s.whatsapp.net'],
+      writtenAt: new Date(1_774_000_000_000),
+    });
+  });
+
+  it('steps back from an imported lead that WhatsApp only knows by a private id', async () => {
+    const h = createHarness();
+    h.contactRepository.findContactByProviderKey.mockImplementation(
+      async ({ providerContactKey }: { providerContactKey: string }) =>
+        providerContactKey === 'key:919999999999@s.whatsapp.net' ? { _id: 'contact-1' } : null,
+    );
+    h.conversationRepository.findConversationByAccountAndContact.mockResolvedValue({
+      _id: 'conv-1',
+    });
+
+    await h.router.routeInboundMessage({
+      organizationId: 'org-1',
+      whatsappAccountId: 'account-1',
+      inboundMessage: {
+        fromMe: true,
+        isSelfChat: false,
+        messageId: 'm5',
+        remoteJid: '55501@lid',
+        senderPhoneJid: '919999999999@s.whatsapp.net',
+      } as never,
+    });
+
+    expect(h.conversationRepository.markOwnerTookOver).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-1' }),
+    );
+    expect(h.phoneStartedChats.remember).not.toHaveBeenCalled();
+  });
+
+  it('never notes down our own messages, or people who write to us', async () => {
+    const h = createHarness();
+    const route = (fromMe: boolean) =>
+      h.router.routeInboundMessage({
+        organizationId: 'org-1',
+        whatsappAccountId: 'account-1',
+        inboundMessage: {
+          fromMe,
+          isSelfChat: false,
+          messageId: 'm5',
+          remoteJid: '919999999999@s.whatsapp.net',
+        } as never,
+      });
+
+    await route(false);
+    h.echoGuardService.isOwnMessage.mockResolvedValue(true);
+    await route(true);
+
+    expect(h.phoneStartedChats.remember).not.toHaveBeenCalled();
+  });
+
+  it('touches no chat for a fromMe message matching no contact', async () => {
     const { router, contactRepository, conversationRepository, ingestInboundMessage } = createHarness();
     contactRepository.findContactByProviderKey.mockResolvedValue(null);
 
@@ -276,8 +355,9 @@ describe('routeInboundMessage', () => {
     expect(ingestInboundMessage).not.toHaveBeenCalled();
   });
 
-  it('does nothing for a fromMe message matching a contact with no conversation on this account', async () => {
-    const { router, contactRepository, conversationRepository, ingestInboundMessage } = createHarness();
+  it('remembers a contact with no conversation on this account too', async () => {
+    const { router, contactRepository, conversationRepository, ingestInboundMessage, phoneStartedChats } =
+      createHarness();
     contactRepository.findContactByProviderKey.mockResolvedValue({ _id: 'contact-1' });
     conversationRepository.findConversationByAccountAndContact.mockResolvedValue(null);
 
@@ -291,6 +371,8 @@ describe('routeInboundMessage', () => {
         remoteJid: '919999999999@s.whatsapp.net',
       } as never,
     });
+
+    expect(phoneStartedChats.remember).toHaveBeenCalledTimes(1);
 
     expect(conversationRepository.markOwnerTookOver).not.toHaveBeenCalled();
     expect(ingestInboundMessage).not.toHaveBeenCalled();

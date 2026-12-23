@@ -17,6 +17,9 @@
  * one into a chat would route around both - so the projection in listConversationsMatching does
  * not even select the field.
  *
+ * NOT EVERY MESSAGE IS FOR IT. The number it answers on is one people also just talk to, so
+ * anything that is neither a question about the CRM nor an order gets no reply at all.
+ *
  * It only ever replies to the owner's own number, because that is the only sender
  * handleOwnerApprovalReply is reached for at all. Anyone else's message is a lead's message and
  * never gets here.
@@ -55,7 +58,10 @@ const GROUP_BY_FIELDS: Record<string, 'stage' | 'aiCategory' | 'leadScoreBand'> 
 
 // Narrowed to what this module actually calls, as the other services here do, so a test can pass
 // a couple of spies instead of standing up a whole pino instance.
-type Logger = { info?: (...args: unknown[]) => void };
+type Logger = {
+  info?: (...args: unknown[]) => void;
+  error?: (...args: unknown[]) => void;
+};
 
 export interface OwnerAssistantDeps {
   planAssistantAction?: typeof defaultPlanAssistantAction;
@@ -78,8 +84,9 @@ export interface OwnerAssistantOutcome {
   /**
    * `answered` - a reply was written. `instruction` - this was an order about the parked lead, so
    * the caller should hand it to the existing instruction path instead of answering it.
+   * `ignored` - ordinary conversation, or a message nobody could read: nothing may be sent.
    */
-  kind: 'answered' | 'instruction';
+  kind: 'answered' | 'instruction' | 'ignored';
   message?: string;
 }
 
@@ -170,14 +177,27 @@ export const handleOwnerQuestion = async ({
   logger = defaultLogger,
   now = () => new Date(),
 }: HandleOwnerQuestionParams): Promise<OwnerAssistantOutcome> => {
-  const plan = await planAssistantAction({
-    organizationId,
-    question,
-    stages: CONVERSATION_STAGE_VALUES,
-    categories: CATEGORY_KEYS,
-    scoreBands: SCORE_BANDS,
-    parkedLeadName,
-  });
+  let plan: AiBrainAssistantPlan;
+
+  try {
+    plan = await planAssistantAction({
+      organizationId,
+      question,
+      stages: CONVERSATION_STAGE_VALUES,
+      categories: CATEGORY_KEYS,
+      scoreBands: SCORE_BANDS,
+      parkedLeadName,
+    });
+  } catch (error: unknown) {
+    // Not known to be for the CRM, so not answered - not even with an apology. While the AI is
+    // paused for lack of credits that would be one apology for every message in the chat.
+    const err = error as { code?: unknown; name?: unknown };
+    logger?.error?.(
+      { code: err?.code, name: err?.name },
+      'Owner message could not be read by the assistant; nothing was sent.',
+    );
+    return { kind: 'ignored' };
+  }
 
   if (plan.action === 'lead_instruction') {
     // Not this module's job. The caller already has a path for this and it changes a
@@ -218,9 +238,9 @@ export const handleOwnerQuestion = async ({
             .join('\n')}`
         : 'No leads to group.';
   } else {
-    // `chat` - a greeting or something unrelated. Nothing is looked up, and the answering call is
-    // told as much so it replies briefly rather than reaching for a number it was not given.
-    data = 'No lookup was run for this message - it was not a question about the pipeline.';
+    // `chat` - a greeting, a thank-you, something unrelated. People talk on this number too.
+    logger?.info?.({ action: plan.action }, 'Owner message was not for the CRM; nothing was sent.');
+    return { kind: 'ignored' };
   }
 
   logger?.info?.(

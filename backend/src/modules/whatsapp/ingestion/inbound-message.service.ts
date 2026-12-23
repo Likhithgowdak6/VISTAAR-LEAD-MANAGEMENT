@@ -48,6 +48,7 @@ import {
   finishAiTurn as defaultFinishAiTurn,
   isLatestInboundMessage as defaultIsLatestInboundMessage,
   markOptedOut as defaultMarkOptedOut,
+  markOwnerTookOver as defaultMarkOwnerTookOver,
   mergeConversationAiContext as defaultMergeConversationAiContext,
   openAiTurn as defaultOpenAiTurn,
   reviveQuietConversation as defaultReviveQuietConversation,
@@ -85,6 +86,11 @@ import {
   isOptOutRequest as defaultIsOptOutRequest,
   OPT_OUT_PAUSED_REASON,
 } from '../automation/opt-out.js';
+import {
+  createPhoneStartedChatService,
+  PHONE_STARTED_REASON,
+  type PhoneStartedChatService,
+} from '../automation/phone-started-chat.service.js';
 import { type NormalizedInboundMessage } from '../providers/whatsapp-provider.interface.js';
 import { resolveProviderTimestamp } from '../providers/provider-timestamp.js';
 import { WhatsAppProviderError } from '../whatsapp.errors.js';
@@ -160,6 +166,8 @@ export interface ConversationRepositoryLike extends InboundTurnRepository {
   /** Optional for the same reason. Absent means an opt-out is still detected and still stops the
    *  AI replying to this message, it just cannot be written down. */
   markOptedOut?: typeof defaultMarkOptedOut;
+  /** Optional too. Absent, a chat the owner started from their phone is treated as any other. */
+  markOwnerTookOver?: typeof defaultMarkOwnerTookOver;
   /** Optional for the same reason again. Absent means a non-lead message still gets no AI reply,
    *  the pause just cannot be recorded on the conversation. */
   updateAutomationState?: typeof defaultUpdateAutomationState;
@@ -234,6 +242,8 @@ export interface CreateInboundMessageIngestionServiceOptions {
    * same contract as `handleAutomation`: internally failure-isolated, never throws, so a missing
    * WhatsApp session can never stop a lead's message from being received and shown to the team.
    */
+  /** Who the owner wrote to first from their phone; the AI stays out of those chats. */
+  phoneStartedChats?: Pick<PhoneStartedChatService, 'findStart'>;
   /** Stops the AI in a chat that has become a loop, usually with another chatbot. */
   pauseEndlessChat?: typeof defaultPauseEndlessChat;
   sendNewLeadAlert?: typeof defaultSendNewLeadAlert;
@@ -324,6 +334,7 @@ export const createInboundMessageIngestionService = ({
     // went on to ask for the date and the event type the customer had just typed out.
     mergeConversationAiContext: defaultMergeConversationAiContext,
     markOptedOut: defaultMarkOptedOut,
+    markOwnerTookOver: defaultMarkOwnerTookOver,
     updateAutomationState: defaultUpdateAutomationState,
     openAiTurn: defaultOpenAiTurn,
     claimAiTurn: defaultClaimAiTurn,
@@ -361,6 +372,7 @@ export const createInboundMessageIngestionService = ({
   inboundMediaService = createInboundMediaService(),
   config = env,
   logger = defaultLogger,
+  phoneStartedChats = createPhoneStartedChatService({ logger }),
   now = () => new Date(),
 }: CreateInboundMessageIngestionServiceOptions = {}) => {
   const { runInboundTurn, recoverDueTurns } = createInboundTurnService({
@@ -470,7 +482,7 @@ export const createInboundMessageIngestionService = ({
       });
     }
 
-    const conversation = (await conversationRepository.upsertConversationForContact({
+    const openedConversation = (await conversationRepository.upsertConversationForContact({
       organizationId,
       whatsappAccountId,
       contactId: contact._id,
@@ -484,6 +496,31 @@ export const createInboundMessageIngestionService = ({
         aiAutomationEnabled: true,
       },
     })) as ConversationDocument;
+
+    // Nothing said in this thread yet, by either side: the one moment it can turn out to be the
+    // answer to something the owner wrote from their phone. Recorded as an owner takeover, not a
+    // plain pause, which would read as a lead the AI handed over and is waiting for orders on.
+    const ownerWroteAt =
+      openedConversation.lastInboundAt || openedConversation.lastOutboundAt
+        ? null
+        : await phoneStartedChats.findStart({
+            accountId: whatsappAccountId,
+            contactKeys: [
+              providerContactKey,
+              phoneContactKey,
+              computeContactProviderKey(inboundMessage.senderPhoneJid),
+            ],
+          });
+
+    const conversation: ConversationDocument =
+      (ownerWroteAt &&
+        (await conversationRepository.markOwnerTookOver?.({
+          conversationId: openedConversation._id,
+          organizationId,
+          pausedReason: PHONE_STARTED_REASON,
+          now: ownerWroteAt,
+        }))) ||
+      openedConversation;
 
     trace.pass(PIPELINE_STAGE.INGEST_CONVERSATION, () => ({
       conversation: conversation._id.toString(),

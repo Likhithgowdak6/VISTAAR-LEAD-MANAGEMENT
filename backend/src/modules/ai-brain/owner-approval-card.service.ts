@@ -527,6 +527,25 @@ export const classifyApprovalReplyText = (remainder: string | undefined | null):
   return { verdict: AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT, instruction: normalized };
 };
 
+/**
+ * "A7 1", "A7 make it warmer", "yes", "2": plainly an answer to a card. Anything else might just
+ * be the owner talking, and must not rewrite a customer's draft.
+ */
+const isPlainlyAboutADraft = (
+  segments: ApprovalReplySegment[],
+  pendingApprovals: PendingApprovalRecord[],
+): boolean =>
+  segments.some(({ code, remainder }) => {
+    if (code !== null && pendingApprovals.some((approval) => approval.code === code)) {
+      return true;
+    }
+
+    const { verdict, instruction } = classifyApprovalReplyText(remainder);
+    const isChoice = verdict !== AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT || instruction === '2';
+
+    return isChoice && (code !== null || pendingApprovals.length > 0);
+  });
+
 export interface PendingApprovalRecord {
   _id: ObjectIdLike;
   conversationId: ObjectIdLike;
@@ -822,6 +841,7 @@ export interface HandleOwnerApprovalReplyParams {
   applyHandoverDecision?: typeof applyHandoverDecision;
   getOwnerActorForOrganization?: typeof defaultGetOwnerActorForOrganization;
   findMostRecentlyEscalatedConversation?: typeof defaultFindMostRecentlyEscalatedConversation;
+  findConversationById?: typeof defaultFindConversationById;
   resumeEscalatedConversationWithInstruction?: typeof defaultResumeEscalatedConversationWithInstruction;
   handleOwnerQuestion?: typeof defaultHandleOwnerQuestion;
   /** Returns true when the text was a payment answer and has been acted on. */
@@ -838,6 +858,9 @@ export interface HandleOwnerApprovalReplyParams {
 // Generous enough for any realistic number of simultaneously open owner drafts; this is a
 // per-organization, per-moment count, not a growing history.
 const PENDING_APPROVALS_LOOKUP_LIMIT = 200;
+
+/** How many waiting customers the assistant is told by name. */
+const MAX_NAMED_DRAFTS = 5;
 
 /**
  * Parses and acts on one inbound owner self-chat message. Never throws - every failure path
@@ -856,6 +879,7 @@ export const handleOwnerApprovalReply = async ({
   applyHandoverDecision: applyHandover = applyHandoverDecision,
   getOwnerActorForOrganization = defaultGetOwnerActorForOrganization,
   findMostRecentlyEscalatedConversation = defaultFindMostRecentlyEscalatedConversation,
+  findConversationById = defaultFindConversationById,
   resumeEscalatedConversationWithInstruction = defaultResumeEscalatedConversationWithInstruction,
   handleOwnerQuestion = defaultHandleOwnerQuestion,
   handleOwnerPaymentReply = getPaymentFollowUpService().handleOwnerReply,
@@ -922,17 +946,21 @@ export const handleOwnerApprovalReply = async ({
     return;
   }
 
-  if (pendingApprovals.length === 0) {
-    // Nothing waiting on a code. Two things this could still be, and they are not distinguishable
-    // by shape: an instruction about a lead the AI stepped back from (an escalation completes the
-    // graph run rather than pausing it, so there's no card to reply to - see
-    // resumeEscalatedConversationWithInstruction), or a question about the business.
+  let segments = splitIntoCodeSegments(text);
+
+  if (!isPlainlyAboutADraft(segments, pendingApprovals)) {
+    // Not an answer to a card. Three things this could still be, and they are not distinguishable
+    // by shape: an instruction (about the open draft, or about a lead the AI stepped back from -
+    // an escalation completes the graph run rather than pausing it, so there's no card to reply
+    // to, see resumeEscalatedConversationWithInstruction), a question about the business, or the
+    // owner simply talking.
     //
-    // "ask them for their budget" and "how many bookings this month" arrive on the same channel,
-    // and no keyword rule was going to separate them, so the assistant's own dispatcher decides -
-    // it is told which lead is parked, and answers `instruction` when that is the better reading.
-    // Before the assistant existed, a message with no escalation open fell through here and did
-    // nothing at all.
+    // "ask them for their budget", "how many bookings this month" and "reached home" arrive on the
+    // same channel, and no keyword rule was going to separate them, so the assistant's own
+    // dispatcher decides - it is told which lead is waiting, and answers `instruction` when that
+    // is the better reading. Ordinary talk gets no answer.
+    const hasDrafts = pendingApprovals.length > 0;
+
     try {
       // WhatsApp locked: no assistant answer and no instruction resume, so no AI action opens
       // and nothing is drafted for a lead. A payment answer above is still recorded. A failed
@@ -945,7 +973,21 @@ export const handleOwnerApprovalReply = async ({
         return;
       }
 
-      const escalated = await findMostRecentlyEscalatedConversation({ organizationId });
+      const escalated = hasDrafts
+        ? null
+        : await findMostRecentlyEscalatedConversation({ organizationId });
+      const waitingLeads = hasDrafts
+        ? await Promise.all(
+            pendingApprovals
+              .slice(0, MAX_NAMED_DRAFTS)
+              .map(({ conversationId }) => findConversationById({ conversationId, organizationId })),
+          )
+        : [escalated];
+      const parkedLeadName = waitingLeads
+        .map((lead) => lead?.displayName)
+        .filter(Boolean)
+        .join(', ');
+
       // One question is one billable action, whether the assistant needs one brain call or two.
       const outcome = await runWithAiAction(
         {
@@ -956,9 +998,13 @@ export const handleOwnerApprovalReply = async ({
         () => handleOwnerQuestion({
           organizationId,
           question: text.trim(),
-          parkedLeadName: escalated?.displayName ?? '',
+          parkedLeadName: parkedLeadName || (hasDrafts ? 'a customer with a draft waiting' : ''),
         }),
       );
+
+      if (outcome.kind === 'ignored') {
+        return;
+      }
 
       if (outcome.kind === 'answered') {
         await notifyOwner({
@@ -970,24 +1016,32 @@ export const handleOwnerApprovalReply = async ({
         return;
       }
 
-      // Read as an order about the parked lead. `instruction` is only ever returned when one is
-      // parked, so this is reachable with `escalated` set.
-      if (!escalated) {
+      if (!hasDrafts) {
+        // Read as an order about the parked lead. `instruction` is only ever returned when one is
+        // parked, so this is reachable with `escalated` set.
+        if (!escalated) {
+          return;
+        }
+
+        await resumeEscalatedConversationWithInstruction({
+          organizationId,
+          conversation: escalated,
+          instruction: text.trim(),
+          ownerMessageId: messageId ?? `owner-instruction:${Date.now()}`,
+        });
+
+        await notifyOwner({
+          accountId: whatsappAccountId,
+          organizationId,
+          text: `Got it — back on it for ${escalated.displayName}.`,
+        });
+
         return;
       }
 
-      await resumeEscalatedConversationWithInstruction({
-        organizationId,
-        conversation: escalated,
-        instruction: text.trim(),
-        ownerMessageId: messageId ?? `owner-instruction:${Date.now()}`,
-      });
-
-      await notifyOwner({
-        accountId: whatsappAccountId,
-        organizationId,
-        text: `Got it — back on it for ${escalated.displayName}.`,
-      });
+      // An order with a draft open is a change to that draft. The whole sentence is the
+      // instruction: "offer them hall B2" is not about a card called B2.
+      segments = [{ code: null, remainder: text.trim() }];
     } catch (error: unknown) {
       const err = error as { code?: unknown; name?: unknown; message?: unknown };
       logger?.error?.(
@@ -999,12 +1053,11 @@ export const handleOwnerApprovalReply = async ({
         organizationId,
         text: 'Sorry, something went wrong acting on that.',
       }).catch(() => {});
-    }
 
-    return;
+      return;
+    }
   }
 
-  const segments = splitIntoCodeSegments(text);
   let ownerActor: Awaited<ReturnType<typeof defaultGetOwnerActorForOrganization>> | null = null;
 
   for (const segment of segments) {

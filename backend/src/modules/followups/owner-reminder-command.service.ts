@@ -86,7 +86,12 @@ const looksLikeReminderCommand = (text: string): boolean =>
 const CREATE_MARKERS = /\b(remind me|set an alarm|set alarm|wake me)\b/;
 const LIST_MARKERS = /\b(what reminders|my reminders|list reminders|show reminders|reminders do i have|reminders today)\b/;
 const CANCEL_MARKERS = /\b(cancel|delete|remove|drop)\b.*\breminder\b|\breminder\b.*\b(cancel|delete|remove)\b/;
-const RESCHEDULE_MARKERS = /\b(move|reschedule|change|shift|push)\b.*\breminder\b|\breminder\b.*\b(to|till|until)\b/;
+const RESCHEDULE_MARKERS = /\b(move|reschedule|change|shift|push)\b.*\breminder\b/;
+/**
+ * "campaign reminder to 7 pm": a move with the verb left out, so it needs the time straight after.
+ * "send the payment reminder to Rahul" is just the owner talking, and must not be answered.
+ */
+const IMPLIED_MOVE = /\breminder (?:to|till|until) (?:\d|noon\b|midnight\b|today\b|tomorrow\b|tonight\b|next\b)/;
 
 /**
  * Pulls the task out of "remind me at 5 pm to call rahul".
@@ -321,10 +326,16 @@ export const createOwnerReminderCommandService = ({
         return await respond(`Cancelled: ${describe(target)}`);
       }
 
-      if (RESCHEDULE_MARKERS.test(normalized) && !CREATE_MARKERS.test(normalized)) {
+      const saysMove = RESCHEDULE_MARKERS.test(normalized);
+
+      if ((saysMove || IMPLIED_MOVE.test(normalized)) && !CREATE_MARKERS.test(normalized)) {
         const when = resolveReminderTime(raw, { now: now(), timezone });
 
         if (when.kind !== 'resolved') {
+          if (!saysMove) {
+            return NOT_HANDLED;
+          }
+
           return await respond(when.kind === 'none' ? 'What time should I move it to?' : when.question);
         }
 
@@ -332,7 +343,7 @@ export const createOwnerReminderCommandService = ({
         const target = findReferencedTask(tasks ?? [], normalized);
 
         if (!target) {
-          return await respond('Which reminder should I move?');
+          return saysMove ? await respond('Which reminder should I move?') : NOT_HANDLED;
         }
 
         // Rescheduling bumps `version` via the repository update, which is what makes the

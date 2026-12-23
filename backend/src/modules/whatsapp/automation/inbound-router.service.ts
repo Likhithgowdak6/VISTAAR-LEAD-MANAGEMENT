@@ -8,6 +8,8 @@
  *     owner self-chat reply handler, the future approval-reply channel.
  *  3. It is the owner typing directly into a real lead's chat from their own phone -> resolve
  *     the matching conversation, instantly switch automation off for it, and keep the message.
+ *     No conversation yet means the owner started this chat: that is remembered, so the AI
+ *     stays out of it when the other person answers.
  *
  * A normal (non-`fromMe`) message is untouched and goes straight to ingestion, exactly as
  * before this router existed.
@@ -60,6 +62,10 @@ import {
   type OwnerPhoneMessageService,
 } from './owner-phone-message.service.js';
 import { handleOwnerSelfChatReply as defaultHandleOwnerSelfChatReply } from './owner-reply.service.js';
+import {
+  createPhoneStartedChatService,
+  type PhoneStartedChatService,
+} from './phone-started-chat.service.js';
 
 export const OWNER_TAKEOVER_REASON = 'You replied here, so the AI stepped back.';
 
@@ -124,6 +130,7 @@ export interface CreateInboundMessageRouterOptions {
   contactRepository?: ContactRepositoryLike;
   conversationRepository?: ConversationRepositoryLike;
   ownerPhoneMessages?: OwnerPhoneMessageService;
+  phoneStartedChats?: PhoneStartedChatService;
   computeContactProviderKey?: (jid: unknown) => string | null;
   touchOwnerWhatsAppActivity?: typeof defaultTouchOwnerWhatsAppActivity;
   publishEvent?: (options: {
@@ -167,6 +174,7 @@ export const createInboundMessageRouter = ({
   touchOwnerWhatsAppActivity = defaultTouchOwnerWhatsAppActivity,
   publishEvent = defaultPublishConversationChanged as CreateInboundMessageRouterOptions['publishEvent'],
   logger = console,
+  phoneStartedChats = createPhoneStartedChatService({ logger }),
 }: CreateInboundMessageRouterOptions) => {
   /**
    * Fire-and-forget on purpose: which lead's alert this happens to interrupt is not this
@@ -217,6 +225,36 @@ export const createInboundMessageRouter = ({
     }
   };
 
+  const findConversationByContactKeys = async ({
+    organizationId,
+    whatsappAccountId,
+    contactKeys,
+  }: {
+    organizationId?: ObjectIdLike;
+    whatsappAccountId?: ObjectIdLike;
+    contactKeys: string[];
+  }): Promise<ConversationDocument | null> => {
+    for (const providerContactKey of new Set(contactKeys)) {
+      const contact = await contactRepository.findContactByProviderKey({
+        organizationId,
+        providerContactKey,
+      });
+      const conversation = contact
+        ? await conversationRepository.findConversationByAccountAndContact({
+            organizationId,
+            whatsappAccountId,
+            contactId: contact._id,
+          })
+        : null;
+
+      if (conversation) {
+        return conversation;
+      }
+    }
+
+    return null;
+  };
+
   const routeOwnerDirectReply = async ({
     organizationId,
     whatsappAccountId,
@@ -228,9 +266,13 @@ export const createInboundMessageRouter = ({
     inboundMessage: NormalizedInboundMessage;
     trace: PipelineTrace;
   }) => {
-    const providerContactKey = computeContactProviderKey(inboundMessage.remoteJid);
+    // One person can be known by a phone number or by WhatsApp's private id, and an imported lead
+    // is only ever stored under the number, so both are tried.
+    const contactKeys = [inboundMessage.remoteJid, inboundMessage.senderPhoneJid]
+      .map((jid) => computeContactProviderKey(jid))
+      .filter((key): key is string => Boolean(key));
 
-    if (!providerContactKey) {
+    if (contactKeys.length === 0) {
       trace.stop(
         PIPELINE_STAGE.ROUTER_FROM_ME,
         'owner-authored, but the chat JID produced no contact key so there is nothing to pause',
@@ -240,33 +282,23 @@ export const createInboundMessageRouter = ({
       return;
     }
 
-    const contact = await contactRepository.findContactByProviderKey({
-      organizationId,
-      providerContactKey,
-    });
-
-    if (!contact) {
-      // The owner texted someone this CRM does not know about yet - out of scope for now.
-      trace.stop(
-        PIPELINE_STAGE.ROUTER_FROM_ME,
-        'owner-authored, sent to somebody this CRM has no contact for - nothing to take over',
-        () => ({ branch: 'owner-took-over', chat: maskJid(inboundMessage.remoteJid) }),
-      );
-
-      return;
-    }
-
-    const conversation = await conversationRepository.findConversationByAccountAndContact({
+    const conversation = await findConversationByContactKeys({
       organizationId,
       whatsappAccountId,
-      contactId: contact._id,
+      contactKeys,
     });
 
     if (!conversation) {
+      await phoneStartedChats.remember({
+        accountId: whatsappAccountId,
+        contactKeys,
+        writtenAt: resolveProviderTimestamp(inboundMessage.timestamp),
+      });
+
       trace.stop(
         PIPELINE_STAGE.ROUTER_FROM_ME,
-        'owner-authored, but that contact has no conversation on this account yet',
-        () => ({ branch: 'owner-took-over', contact: contact._id.toString() }),
+        'owner-authored, to somebody with no chat here yet - remembered, so the AI stays out when they answer',
+        () => ({ branch: 'owner-started-chat', chat: maskJid(inboundMessage.remoteJid) }),
       );
 
       return;

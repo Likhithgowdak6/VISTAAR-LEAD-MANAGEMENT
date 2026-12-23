@@ -176,16 +176,36 @@ describe('the routing boundary', () => {
     );
   });
 
-  it('runs no lookup for a message that was not a question about the pipeline', async () => {
+  it('looks nothing up and writes nothing for ordinary conversation', async () => {
     const d = deps();
     d.planAssistantAction.mockResolvedValue(plan({ action: 'chat' }));
 
-    await handleOwnerQuestion({ organizationId, question: 'thanks!', ...d });
+    await expect(
+      handleOwnerQuestion({ organizationId, question: 'thanks!', ...d }),
+    ).resolves.toEqual({ kind: 'ignored' });
 
     expect(d.countConversationsMatching).not.toHaveBeenCalled();
-    expect(d.answerAssistantQuestion).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.stringContaining('No lookup was run') }),
-    );
+    expect(d.answerAssistantQuestion).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet when it could not tell what the message was', async () => {
+    const d = deps();
+    d.planAssistantAction.mockRejectedValue(new Error('no credits'));
+
+    await expect(
+      handleOwnerQuestion({ organizationId, question: 'reached home', ...d }),
+    ).resolves.toEqual({ kind: 'ignored' });
+    expect(d.logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reports a question it understood but could not answer', async () => {
+    const d = deps();
+    d.planAssistantAction.mockResolvedValue(plan());
+    d.answerAssistantQuestion.mockRejectedValue(new Error('timeout'));
+
+    await expect(
+      handleOwnerQuestion({ organizationId, question: 'how many leads today', ...d }),
+    ).rejects.toThrow('timeout');
   });
 });
 

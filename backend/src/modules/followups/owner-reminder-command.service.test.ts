@@ -234,6 +234,9 @@ describe('ordinary owner messages are left alone', () => {
     ['a payment reply', 'VX12 collected'],
     ['a free-text question', 'what did rahul say about the december date'],
     ['an instruction to the AI', 'tell him we are available on the 15th'],
+    ['talk about a payment reminder', 'please send the payment reminder to Rahul'],
+    ['talk about a reminder with a time in it', 'send the reminder to Rahul at 7 PM'],
+    ['talk about how many got one', 'I sent the payment reminder to 5 clients'],
     ['empty', ''],
   ])('falls through on %s', async (_label, text) => {
     const h = createHarness();
@@ -305,6 +308,14 @@ describe('listing, cancelling and rescheduling', () => {
     );
     const [[params]] = h.rescheduleReminder.mock.calls;
     expect((params!.dueAt as Date).toISOString()).toBe('2026-10-11T13:30:00.000Z');
+  });
+
+  it('still reads "campaign reminder to 7 PM" as a move', async () => {
+    const h = createHarness({ tasks: existing });
+
+    await h.run('campaign reminder to 7 PM');
+
+    expect(h.rescheduleReminder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-b' }));
   });
 
   it('asks for a time when a reschedule gives none', async () => {
