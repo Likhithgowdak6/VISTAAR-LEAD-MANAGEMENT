@@ -18,6 +18,7 @@ from app import ai_brain, db, features
 from app.activity import create_activity
 from app.ai_brain_approval import (
     find_pending_approval_for_conversation,
+    is_open_draft,
     list_pending_approvals,
     resolve_approval,
     serialize_ai_brain_approval,
@@ -57,6 +58,17 @@ INTENT_TRANSCRIPT_TURN_LIMIT = 8
 REPLY_TRANSCRIPT_MESSAGE_LIMIT = 30
 OUTCOME_TRANSCRIPT_MESSAGE_LIMIT = 40
 PROPOSAL_TRANSCRIPT_MESSAGE_LIMIT = 60
+
+
+# What the owner types on their phone is never stored, only that they typed.
+OWNER_REPLIED_FROM_PHONE = "(Replied from the phone. The words were not recorded.)"
+
+
+def _utc(value: Any) -> datetime | None:
+    """Mongo hands dates back without a time zone. They are UTC."""
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def _to_object_id(val: Any) -> ObjectId | None:
@@ -163,7 +175,7 @@ async def handle_inbound_message_for_automation(
             organization_id=org_id,
             conversation_id=conv_id,
         )
-        if already_pending:
+        if is_open_draft(already_pending):
             return
 
         # Check for unreadable media on established sales lead
@@ -719,11 +731,15 @@ async def classify_conversation_outcome(
 
     transcript = build_transcript(recent_messages)
     last_message = recent_messages[0] if recent_messages else None
-    last_msg_at = conversation.get("lastMessageAt")
+    last_msg_at = _utc(conversation.get("lastMessageAt"))
+    owner_typed_at = _utc(conversation.get("ownerLastTypedAt"))
+    last_stored_at = _utc((last_message or {}).get("sentAt")) or last_msg_at
+    owner_spoke_last = bool(owner_typed_at) and (not last_stored_at or owner_typed_at > last_stored_at)
+
     days_silent = 0
-    if isinstance(last_msg_at, datetime):
-        delta = (now_dt - last_msg_at).total_seconds()
-        days_silent = max(0, int(delta // 86400))
+    last_word_at = max((at for at in (last_msg_at, owner_typed_at) if at), default=None)
+    if last_word_at:
+        days_silent = max(0, int((_utc(now_dt) - last_word_at).total_seconds() // 86400))
 
     context = await build_ai_brain_context(
         organization_id=org_id,
@@ -741,6 +757,11 @@ async def classify_conversation_outcome(
         # The shape stays Node's (`ai-brain.service.ts:1097`): anything not inbound is "us",
         # and only a missing message is "unknown".
         who_spoke_last = "lead" if is_inbound(last_message) else "us"
+
+    if owner_spoke_last:
+        # Without this a customer the owner has already answered reads as still waiting.
+        who_spoke_last = "us"
+        transcript.append({"role": "us", "text": OWNER_REPLIED_FROM_PHONE})
 
     return await ai_brain.get_outcome(
         str(conv_id),
@@ -791,19 +812,8 @@ async def check_outcome_for_actor(
             assigned_to=conv.get("assignedTo"),
             reason=REALTIME_REASONS["STAGE"],
         )
-    elif decision in ("answer", "reopen") and outcome.get("message"):
-        await upsert_pending_approval(
-            organization_id=org_id,
-            conversation_id=conv_id,
-            draft=outcome["message"],
-            facts=conv.get("aiFacts", {}),
-        )
-        await enqueue_conversation_changed(
-            organization_id=org_id,
-            conversation_id=conv_id,
-            assigned_to=conv.get("assignedTo"),
-            reason=REALTIME_REASONS["AI_PENDING"],
-        )
+    # The suggested message is only returned, never opened as a draft: approving a draft resumes a
+    # paused AI turn, and with none paused it would send the customer an older message instead.
 
     await create_activity(
         organization_id=org_id,

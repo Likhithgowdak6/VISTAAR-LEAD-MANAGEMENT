@@ -169,9 +169,9 @@ export const buildHandoverCardText = ({
       ? (() => {
           const label = verdict === AI_BRAIN_OUTCOME_DECISIONS.WON ? 'Won' : 'Lost';
 
-          return `${leadDisplayName} — looks like this one's ${label}. Reply ${code} 1 to mark it ${label}, ${code} 2 if it's still open, ${code} 3 to leave it with you.`;
+          return `${leadDisplayName} — looks like this one's ${label}. Reply ${code} 1 to mark it ${label}, ${code} 2 if it's still open and I should carry on, ${code} 3 to leave it with you.`;
         })()
-      : `${leadDisplayName} — I can't tell where this stands. Reply ${code} 1 if you're on it, ${code} 2 if I should follow up, ${code} 3 if it's finished.`;
+      : `${leadDisplayName} — is this one still going? Reply ${code} 1 if you're on it, ${code} 2 to hand it back to me, ${code} 3 if it's finished.`;
 
   const block = buildHandoverSummaryBlock(summary);
 
@@ -527,6 +527,22 @@ export const classifyApprovalReplyText = (remainder: string | undefined | null):
   return { verdict: AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT, instruction: normalized };
 };
 
+const isHandoverCard = (approval: PendingApprovalRecord): boolean =>
+  approval.kind === AI_BRAIN_APPROVAL_KINDS.HANDOVER;
+
+/**
+ * The open cards a reply can be about. Without a code, only a bare 1, 2 or 3 can answer a morning
+ * question: "ok" or a sentence is the owner talking, or an order about a draft, and must not close
+ * a lead or switch the AI back on.
+ */
+const cardsForReply = (
+  { code, remainder }: ApprovalReplySegment,
+  pendingApprovals: PendingApprovalRecord[],
+): PendingApprovalRecord[] =>
+  code !== null || /^[123]$/.test(remainder.trim())
+    ? pendingApprovals
+    : pendingApprovals.filter((approval) => !isHandoverCard(approval));
+
 /**
  * "A7 1", "A7 make it warmer", "yes", "2": plainly an answer to a card. Anything else might just
  * be the owner talking, and must not rewrite a customer's draft.
@@ -535,7 +551,9 @@ const isPlainlyAboutADraft = (
   segments: ApprovalReplySegment[],
   pendingApprovals: PendingApprovalRecord[],
 ): boolean =>
-  segments.some(({ code, remainder }) => {
+  segments.some((segment) => {
+    const { code, remainder } = segment;
+
     if (code !== null && pendingApprovals.some((approval) => approval.code === code)) {
       return true;
     }
@@ -543,7 +561,7 @@ const isPlainlyAboutADraft = (
     const { verdict, instruction } = classifyApprovalReplyText(remainder);
     const isChoice = verdict !== AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT || instruction === '2';
 
-    return isChoice && (code !== null || pendingApprovals.length > 0);
+    return isChoice && (code !== null || cardsForReply(segment, pendingApprovals).length > 0);
   });
 
 export interface PendingApprovalRecord {
@@ -929,10 +947,16 @@ export const handleOwnerApprovalReply = async ({
     // is told only when they plainly decided about one: they would otherwise believe it was sent.
     // Anything else they wrote back then gets no answer at all.
     const decidedOnADraft = splitIntoCodeSegments(text).some(
-      ({ code, remainder }) =>
-        Boolean(resolveApprovalTarget({ code, pendingApprovals }).approval) &&
-        (code !== null ||
-          classifyApprovalReplyText(remainder).verdict !== AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT),
+      (segment) =>
+        Boolean(
+          resolveApprovalTarget({
+            code: segment.code,
+            pendingApprovals: cardsForReply(segment, pendingApprovals),
+          }).approval,
+        ) &&
+        (segment.code !== null ||
+          classifyApprovalReplyText(segment.remainder).verdict !==
+            AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT),
     );
 
     if (decidedOnADraft) {
@@ -959,7 +983,8 @@ export const handleOwnerApprovalReply = async ({
     // same channel, and no keyword rule was going to separate them, so the assistant's own
     // dispatcher decides - it is told which lead is waiting, and answers `instruction` when that
     // is the better reading. Ordinary talk gets no answer.
-    const hasDrafts = pendingApprovals.length > 0;
+    const drafts = pendingApprovals.filter((approval) => !isHandoverCard(approval));
+    const hasDrafts = drafts.length > 0;
 
     try {
       // WhatsApp locked: no assistant answer and no instruction resume, so no AI action opens
@@ -978,7 +1003,7 @@ export const handleOwnerApprovalReply = async ({
         : await findMostRecentlyEscalatedConversation({ organizationId });
       const waitingLeads = hasDrafts
         ? await Promise.all(
-            pendingApprovals
+            drafts
               .slice(0, MAX_NAMED_DRAFTS)
               .map(({ conversationId }) => findConversationById({ conversationId, organizationId })),
           )
@@ -1061,7 +1086,10 @@ export const handleOwnerApprovalReply = async ({
   let ownerActor: Awaited<ReturnType<typeof defaultGetOwnerActorForOrganization>> | null = null;
 
   for (const segment of segments) {
-    const target = resolveApprovalTarget({ code: segment.code, pendingApprovals });
+    const target = resolveApprovalTarget({
+      code: segment.code,
+      pendingApprovals: cardsForReply(segment, pendingApprovals),
+    });
 
     if (target.ambiguous) {
       await notifyOwner({
@@ -1091,7 +1119,7 @@ export const handleOwnerApprovalReply = async ({
 
       // A handover card asks a different question, so 1/2/3 mean different things and there is
       // no paused LangGraph interrupt to resume - it never goes through resolveApprovalForActor.
-      if (target.approval.kind === AI_BRAIN_APPROVAL_KINDS.HANDOVER) {
+      if (isHandoverCard(target.approval)) {
         const choice = resolveHandoverChoice(classified);
 
         if (choice === null) {

@@ -1,18 +1,17 @@
 """
 Morning handover read service.
 
-A DIRECT PORT OF backend/src/modules/ai-brain/handover-read.service.ts.
-Runs once a day at DIGEST_HOUR:00. Scans every conversation the owner took over
-(markOwnerTookOver: automation off + ownerLastTypedAt set before today) and classifies
-the outcome via ai-brain-service.
-Raises handover confirmation cards (won / lost / unclear) or reply-draft cards (answer / reopen).
+Runs once a day at DIGEST_HOUR:00. Reads every customer's chat the owner took over before today and
+sends the owner a WhatsApp card asking where it stands. It only ever asks: nothing is drafted or
+sent to the customer. A chat is not asked about twice unless something was said in between, and one
+the owner kept ("I'm on it") is left alone for a week.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from bson import ObjectId
@@ -20,6 +19,7 @@ from bson import ObjectId
 from app import ai_billing, db, features
 from app.activity import create_activity
 from app.ai_brain_approval import (
+    find_latest_handover_card as default_find_latest_handover_card,
     find_pending_approval_for_conversation as default_find_pending_approval_for_conversation,
     upsert_pending_approval as default_upsert_pending_approval,
 )
@@ -29,10 +29,7 @@ from app.conversations_repository import (
     find_conversations_due_for_handover_read as default_find_conversations_due_for_handover_read,
     update_automation_state as default_update_automation_state,
 )
-from app.owner_approval_card import (
-    send_approval_card as default_send_approval_card,
-    send_handover_card as default_send_handover_card,
-)
+from app.owner_approval_card import send_handover_card as default_send_handover_card
 from app.realtime import REALTIME_REASONS, enqueue_conversation_changed
 from app.zoned_time import (
     get_local_date_parts,
@@ -45,6 +42,27 @@ logger = logging.getLogger("crm-api.handover-read")
 DUE_BATCH_SIZE = 200
 HANDOVER_READ_DELAY_MS = 2000
 WAIT_PAUSED_REASON_FALLBACK = "Waiting on the lead to come back."
+# "I'm on it" and "leave it with me" are answers. Asking again the next morning would ignore them.
+LEFT_WITH_OWNER_FOR = timedelta(days=7)
+
+
+def _utc(value: Any) -> datetime | None:
+    """Mongo hands dates back without a time zone. They are UTC."""
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def already_asked(card: dict[str, Any] | None, conversation: dict[str, Any], now: datetime) -> bool:
+    """True when the owner was asked about this chat as it stands now, or recently kept it."""
+    asked_at = _utc((card or {}).get("createdAt"))
+    if not asked_at:
+        return False
+    answered_at = _utc(card.get("resolvedAt"))
+    if card.get("resolution") == "skip" and answered_at and _utc(now) - answered_at < LEFT_WITH_OWNER_FOR:
+        return True
+    said = (_utc(conversation.get(field)) for field in ("lastMessageAt", "lastInboundAt", "ownerLastTypedAt"))
+    return not any(at and at > asked_at for at in said)
 
 
 def start_of_local_day(moment: datetime, time_zone: str) -> datetime:
@@ -72,8 +90,6 @@ class HandoverReadService:
         conversation_repo: Any = None,
         approval_repo: Any = None,
         classify_outcome_fn: Callable[..., Any] | None = None,
-        send_approval_card_fn: Callable[..., Any] | None = None,
-        send_reply_card_fn: Callable[..., Any] | None = None,
         send_handover_card_fn: Callable[..., Any] | None = None,
         create_activity_fn: Callable[..., Any] | None = None,
         enqueue_conversation_changed_fn: Callable[..., Any] | None = None,
@@ -88,7 +104,6 @@ class HandoverReadService:
         self.feature_enabled_fn = feature_enabled_fn or features.workspace_feature_enabled
         self.approval_repo = approval_repo
         self.classify_outcome_fn = classify_outcome_fn or default_classify_conversation_outcome
-        self.send_approval_card_fn = send_approval_card_fn or send_reply_card_fn or default_send_approval_card
         self.send_handover_card_fn = send_handover_card_fn or default_send_handover_card
         self.create_activity_fn = create_activity_fn or create_activity
         self.enqueue_conversation_changed_fn = enqueue_conversation_changed_fn or enqueue_conversation_changed
@@ -150,49 +165,13 @@ class HandoverReadService:
                 lead_display_name=conversation.get("displayName") or "Unknown lead",
                 verdict=verdict,
                 code=approval["code"],
-            )
-
-    async def raise_reply_card(
-        self,
-        conversation: dict[str, Any],
-        draft: str,
-    ) -> None:
-        """Upserts pending reply approval and sends approval card to owner."""
-        org_id = conversation.get("organizationId")
-        conv_id = conversation["_id"]
-
-        upsert_fn = getattr(
-            self.approval_repo, "upsert_pending_approval", default_upsert_pending_approval
-        )
-        approval = await upsert_fn(
-            organization_id=org_id,
-            conversation_id=conv_id,
-            draft=draft,
-            facts=conversation.get("aiFacts") or {},
-        )
-
-        await self.enqueue_conversation_changed_fn(
-            organization_id=org_id,
-            conversation_id=conv_id,
-            assigned_to=conversation.get("assignedTo"),
-            reason=REALTIME_REASONS["AI_PENDING"],
-        )
-
-        if approval and approval.get("code"):
-            await self.send_approval_card_fn(
-                organization_id=org_id,
-                account_id=conversation.get("whatsappAccountId"),
-                conversation_id=conv_id,
-                approval_id=approval["_id"],
-                draft=draft,
-                lead_display_name=conversation.get("displayName") or "Unknown lead",
-                code=approval["code"],
+                summary={"headline": reasoning} if reasoning else None,
             )
 
     async def process_conversation(self, conversation: dict[str, Any]) -> str:
         """Evaluates one conversation due for handover read.
 
-        Returns 'handover', 'reply', 'waiting', or 'skipped'.
+        Returns 'handover', 'waiting', or 'skipped'.
         """
         org_id = conversation.get("organizationId")
         conv_id = conversation["_id"]
@@ -207,6 +186,13 @@ class HandoverReadService:
             conversation_id=conv_id,
         )
         if already_pending:
+            return "skipped"
+
+        find_latest_fn = getattr(
+            self.approval_repo, "find_latest_handover_card", default_find_latest_handover_card
+        )
+        latest_card = await find_latest_fn(organization_id=org_id, conversation_id=conv_id)
+        if already_asked(latest_card, conversation, self.now_fn()):
             return "skipped"
 
         if not await self._whatsapp_enabled(org_id):
@@ -233,16 +219,15 @@ class HandoverReadService:
 
         decision = outcome.get("decision") if isinstance(outcome, dict) else getattr(outcome, "decision", "")
         reasoning = outcome.get("reasoning", "") if isinstance(outcome, dict) else getattr(outcome, "reasoning", "")
-        message = outcome.get("message") if isinstance(outcome, dict) else getattr(outcome, "message", None)
         result = "skipped"
 
-        if decision in ("won", "lost", "unclear"):
-            await self.raise_handover_card(conversation, decision, reasoning)
+        if decision in ("won", "lost", "unclear", "answer", "reopen"):
+            # The AI may think the customer needs an answer or a nudge, but this is the owner's chat,
+            # so they are asked and no message is drafted. A draft could not be approved here either:
+            # approving resumes a paused AI turn, and there is none behind a morning read.
+            verdict = decision if decision in ("won", "lost") else "unclear"
+            await self.raise_handover_card(conversation, verdict, reasoning)
             result = "handover"
-        elif decision in ("answer", "reopen"):
-            if message:
-                await self.raise_reply_card(conversation, message)
-                result = "reply"
         elif decision == "wait":
             update_fn = getattr(
                 self.conversation_repo, "update_automation_state", default_update_automation_state
@@ -259,7 +244,7 @@ class HandoverReadService:
             organization_id=org_id,
             whatsapp_account_id=conversation.get("whatsappAccountId"),
             conversation_id=conv_id,
-            event_type="ai_brain:handover_read",
+            event_type="ai_brain.handover_read",
             summary=f'Morning handover read: "{decision}" — {reasoning or "no reasoning given"}.',
             metadata={"decision": decision, "reasoning": reasoning},
         )
@@ -272,7 +257,6 @@ class HandoverReadService:
         result = {
             "scanned": 0,
             "handoverCards": 0,
-            "replyCards": 0,
             "waiting": 0,
             "skipped": 0,
             "failed": 0,
@@ -304,8 +288,6 @@ class HandoverReadService:
                     outcome = await self.process_conversation(conv)
                     if outcome == "handover":
                         result["handoverCards"] += 1
-                    elif outcome == "reply":
-                        result["replyCards"] += 1
                     elif outcome == "waiting":
                         result["waiting"] += 1
                     else:

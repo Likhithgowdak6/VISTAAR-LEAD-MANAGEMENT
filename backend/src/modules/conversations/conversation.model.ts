@@ -110,6 +110,8 @@ export interface ConversationDocument {
   aiMode: AiMode;
   /** When the owner was last detected typing manually into this chat from their own phone. */
   ownerLastTypedAt: Date | null;
+  /** The owner wrote first, from their phone. Such a chat is never read or asked about. */
+  phoneStartedAt: Date | null;
   /** When this lead asked to stop being contacted ("stop", "band karo", ...). Once set, no
    *  automation may ever message them again - the nurture sweep skips them and the send gate
    *  refuses AI-authored messages. Stays null for everyone who never asked. */
@@ -570,6 +572,11 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
     },
 
     ownerLastTypedAt: {
+      type: Date,
+      default: null,
+    },
+
+    phoneStartedAt: {
       type: Date,
       default: null,
     },

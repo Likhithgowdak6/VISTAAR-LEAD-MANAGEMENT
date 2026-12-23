@@ -518,6 +518,7 @@ export const createInboundMessageIngestionService = ({
           conversationId: openedConversation._id,
           organizationId,
           pausedReason: PHONE_STARTED_REASON,
+          startedFromPhone: true,
           now: ownerWroteAt,
         }))) ||
       openedConversation;

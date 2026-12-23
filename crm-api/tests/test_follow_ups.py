@@ -371,6 +371,14 @@ async def test_a_draft_waiting_for_approval_holds_it(world):
 
 
 @pytest.mark.asyncio
+async def test_an_unanswered_morning_question_does_not_hold_it(world):
+    await world.db.aibrainapprovals.insert_one({
+        "organizationId": world.org, "conversationId": world.conversation, "status": "pending",
+        "kind": "handover", "handoverVerdict": "unclear", "draft": "..."})
+    assert (await world.sweep(NEXT_DAY))["nudged"] == 1
+
+
+@pytest.mark.asyncio
 async def test_silence_after_a_message_they_never_got_is_not_silence(world):
     await world.db.messages.update_many({"direction": "out"}, {"$set": {"status": "failed_permanent"}})
     assert await blocked_reason(world) == "last_message_not_delivered"

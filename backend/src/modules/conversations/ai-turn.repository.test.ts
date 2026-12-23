@@ -26,6 +26,7 @@ const {
   findDueAiTurns,
   finishAiTurn,
   isLatestInboundMessage,
+  markOwnerTookOver,
   openAiTurn,
   reviveQuietConversation,
   setAiIntent,
@@ -130,5 +131,31 @@ describe('what the AI remembers about a conversation', () => {
   it('does not forget an enquiry because one later message was not one', async () => {
     await setAiIntent({ ...ids, intent: 'unclear' });
     expect(JSON.stringify(mocks.updateOne.mock.calls[0] ?? mocks.findOneAndUpdate.mock.calls[0])).toContain('"$ne":"sales_lead"');
+  });
+});
+
+describe('the owner taking over a chat', () => {
+  const takeOver = async (startedFromPhone?: boolean) => {
+    await markOwnerTookOver({
+      conversationId: ids.conversationId,
+      organizationId: ids.organizationId,
+      pausedReason: 'With the owner.',
+      startedFromPhone,
+      now: NOW,
+    });
+
+    return plain(mocks.findOneAndUpdate.mock.calls[0]![1]).$set;
+  };
+
+  it('remembers for good that they were the one who started it', async () => {
+    expect(await takeOver(true)).toMatchObject({
+      aiAutomationEnabled: false,
+      phoneStartedAt: NOW.toISOString(),
+    });
+  });
+
+  it('says nothing about who started it when they reply later on', async () => {
+    // Naming the field here, even as null, would forget that the owner started the chat.
+    expect(await takeOver()).not.toHaveProperty('phoneStartedAt');
   });
 });

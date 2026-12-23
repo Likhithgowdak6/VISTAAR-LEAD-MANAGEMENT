@@ -1089,6 +1089,8 @@ export interface MarkOwnerTookOverParams {
   conversationId?: ObjectIdLike;
   organizationId?: ObjectIdLike;
   pausedReason: string;
+  /** Kept for good: a later message from the owner replaces the paused reason, not this. */
+  startedFromPhone?: boolean;
   now?: Date;
   session?: DatabaseSession;
 }
@@ -1102,6 +1104,7 @@ export const markOwnerTookOver = ({
   conversationId,
   organizationId,
   pausedReason,
+  startedFromPhone = false,
   now = new Date(),
   session,
 }: MarkOwnerTookOverParams) =>
@@ -1115,6 +1118,7 @@ export const markOwnerTookOver = ({
         aiAutomationEnabled: false,
         aiAutomationPausedReason: pausedReason,
         ownerLastTypedAt: now,
+        ...(startedFromPhone ? { phoneStartedAt: now } : {}),
       },
     } as UpdateQuery<ConversationDocument>,
     {

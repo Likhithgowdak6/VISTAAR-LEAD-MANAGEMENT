@@ -645,10 +645,11 @@ def _morning_read(feature_enabled_fn):
 
     approval_repo = AsyncMock()
     approval_repo.find_pending_approval_for_conversation = AsyncMock(return_value=None)
+    approval_repo.find_latest_handover_card = AsyncMock(return_value=None)
     return create_handover_read_service(
         conversation_repo=AsyncMock(), approval_repo=approval_repo,
         classify_outcome_fn=AsyncMock(return_value={"decision": "won", "reasoning": "Booked"}),
-        send_handover_card_fn=AsyncMock(), send_reply_card_fn=AsyncMock(), create_activity_fn=AsyncMock(),
+        send_handover_card_fn=AsyncMock(), create_activity_fn=AsyncMock(),
         enqueue_conversation_changed_fn=AsyncMock(), delay_fn=AsyncMock(), feature_enabled_fn=feature_enabled_fn)
 
 

@@ -737,7 +737,7 @@ describe('buildHandoverCardText', () => {
     const text = buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict: 'won', code: 'H4' });
 
     expect(text).toBe(
-      "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open, H4 3 to leave it with you.",
+      "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open and I should carry on, H4 3 to leave it with you.",
     );
   });
 
@@ -756,7 +756,7 @@ describe('buildHandoverCardText', () => {
     });
 
     expect(text).toBe(
-      "Riya Sharma — I can't tell where this stands. Reply H4 1 if you're on it, H4 2 if I should follow up, H4 3 if it's finished.",
+      "Riya Sharma — is this one still going? Reply H4 1 if you're on it, H4 2 to hand it back to me, H4 3 if it's finished.",
     );
   });
 });
@@ -778,7 +778,7 @@ describe('the handover card\'s summary block', () => {
     expect(text).toBe(
       'Where it stands: Riya wants candid wedding photography in Pune on 14 Feb.\n' +
         'Next: Confirm the date and send the two-photographer option.\n\n' +
-        "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open, H4 3 to leave it with you.",
+        "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open and I should carry on, H4 3 to leave it with you.",
     );
   });
 
@@ -796,7 +796,7 @@ describe('the handover card\'s summary block', () => {
     });
 
     expect(withNothing).toBe(
-      "Riya Sharma — I can't tell where this stands. Reply H4 1 if you're on it, H4 2 if I should follow up, H4 3 if it's finished.",
+      "Riya Sharma — is this one still going? Reply H4 1 if you're on it, H4 2 to hand it back to me, H4 3 if it's finished.",
     );
     expect(
       buildHandoverCardText({
@@ -1019,12 +1019,18 @@ describe('handleOwnerApprovalReply - handover cards', () => {
     const ownerActor = { actor: { _id: 'owner-1' }, permissions: ['messages.send'] };
     const getOwnerActorForOrganization = vi.fn().mockResolvedValue(ownerActor);
     const notifyOwner = vi.fn().mockResolvedValue({ providerMessageId: 'MSG-1' });
+    const handleOwnerQuestion = vi.fn().mockResolvedValue({ kind: 'ignored' });
+    const findMostRecentlyEscalatedConversation = vi.fn().mockResolvedValue(null);
+    const resumeEscalatedConversationWithInstruction = vi.fn().mockResolvedValue(undefined);
 
     return {
       listPendingApprovals,
       resolveApprovalForActor,
       applyHandoverDecision: applyHandoverDecisionMock,
       getOwnerActorForOrganization,
+      handleOwnerQuestion,
+      findMostRecentlyEscalatedConversation,
+      resumeEscalatedConversationWithInstruction,
       notifyOwner,
       ownerActor,
       run: (text: string) =>
@@ -1036,6 +1042,12 @@ describe('handleOwnerApprovalReply - handover cards', () => {
           resolveApprovalForActor,
           applyHandoverDecision: applyHandoverDecisionMock as never,
           getOwnerActorForOrganization,
+          handleOwnerQuestion: handleOwnerQuestion as never,
+          findMostRecentlyEscalatedConversation: findMostRecentlyEscalatedConversation as never,
+          resumeEscalatedConversationWithInstruction:
+            resumeEscalatedConversationWithInstruction as never,
+          handleOwnerPaymentReply: vi.fn().mockResolvedValue(false),
+          featureEnabled: vi.fn().mockResolvedValue(true),
           notifyOwner,
           logger: { error: vi.fn() },
         }),
@@ -1094,6 +1106,66 @@ describe('handleOwnerApprovalReply - handover cards', () => {
       organizationId,
       text: 'Reply H4 with 1, 2 or 3.',
     });
+  });
+
+  it.each(['ok', 'yes', 'no', 'haan', 'reached home'])(
+    'does not take the owner simply saying "%s" as an answer to a morning question',
+    async (text) => {
+      const h = createHarness([handoverCard('won')]);
+
+      await h.run(text);
+
+      expect(h.applyHandoverDecision).not.toHaveBeenCalled();
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes a bare number as the answer when one question is open', async () => {
+    const h = createHarness([handoverCard('unclear')]);
+
+    await h.run('2');
+
+    expect(h.applyHandoverDecision).toHaveBeenCalledWith(expect.objectContaining({ choice: 2 }));
+  });
+
+  it('asks which one a bare number is for when several are open', async () => {
+    const h = createHarness([
+      handoverCard('won'),
+      { ...handoverCard('unclear'), _id: 'appr-2', conversationId: 'conv-2', code: 'B3' },
+    ]);
+
+    await h.run('3');
+
+    expect(h.applyHandoverDecision).not.toHaveBeenCalled();
+    expect(h.notifyOwner.mock.calls[0]![0].text).toContain('H4, B3');
+  });
+
+  it('sends "yes" to the open draft, not to the question beside it', async () => {
+    const h = createHarness([
+      handoverCard('won'),
+      { _id: 'appr-2', conversationId: 'conv-2', code: 'A7', kind: 'reply', handoverVerdict: null },
+    ]);
+
+    await h.run('yes');
+
+    expect(h.applyHandoverDecision).not.toHaveBeenCalled();
+    expect(h.resolveApprovalForActor).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-2', verdict: 'approve' }),
+    );
+  });
+
+  it('still passes on an order about a waiting lead while questions are open', async () => {
+    const h = createHarness([handoverCard('unclear')]);
+    h.findMostRecentlyEscalatedConversation.mockResolvedValue({ _id: 'conv-9', displayName: 'Rahul' });
+    h.handleOwnerQuestion.mockResolvedValue({ kind: 'instruction' });
+
+    await h.run('ask them for their budget');
+
+    expect(h.resumeEscalatedConversationWithInstruction).toHaveBeenCalledWith(
+      expect.objectContaining({ instruction: 'ask them for their budget' }),
+    );
+    expect(h.applyHandoverDecision).not.toHaveBeenCalled();
   });
 
   it('still routes a reply card through resolveApprovalForActor when both kinds are in play', async () => {

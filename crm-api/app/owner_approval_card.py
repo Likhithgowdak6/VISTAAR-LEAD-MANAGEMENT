@@ -33,7 +33,7 @@ from app.realtime import REALTIME_REASONS, enqueue_conversation_changed
 logger = logging.getLogger("crm-api.owner-approval-card")
 
 MAX_DRAFT_PREVIEW_LENGTH = 300
-MAX_SUMMARY_LINE_LENGTH = 160
+MAX_SUMMARY_LINE_LENGTH = 320
 ESCALATION_QUOTE_MAX_LENGTH = 300
 OPT_OUT_QUOTE_MAX_LENGTH = 200
 PENDING_APPROVALS_LOOKUP_LIMIT = 200
@@ -112,12 +112,12 @@ def build_handover_card_text(
         label = "Won" if verdict == "won" else "Lost"
         question = (
             f"{lead_display_name} — looks like this one's {label}. "
-            f"Reply {code} 1 to mark it {label}, {code} 2 if it's still open, {code} 3 to leave it with you."
+            f"Reply {code} 1 to mark it {label}, {code} 2 if it's still open and I should carry on, {code} 3 to leave it with you."
         )
     else:
         question = (
-            f"{lead_display_name} — I can't tell where this stands. "
-            f"Reply {code} 1 if you're on it, {code} 2 if I should follow up, {code} 3 if it's finished."
+            f"{lead_display_name} — is this one still going? "
+            f"Reply {code} 1 if you're on it, {code} 2 to hand it back to me, {code} 3 if it's finished."
         )
     block = build_handover_summary_block(summary)
     return f"{block}\n\n{question}" if block else question

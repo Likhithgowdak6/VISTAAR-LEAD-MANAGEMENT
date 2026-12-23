@@ -236,8 +236,11 @@ describe('handleInboundMessageForAutomation', () => {
     expect(mocks.sendLeadMessage).not.toHaveBeenCalled();
   });
 
-  it('sends the qualifying question and moves stage to contacted on "asked"', async () => {
-    mocks.findPendingApprovalForConversation.mockResolvedValue(null);
+  it.each([
+    ['nothing', null],
+    ['only an unanswered morning question', { _id: 'approval-1', kind: 'handover' }],
+  ])('sends the qualifying question and moves stage to contacted when %s is open', async (_label, open) => {
+    mocks.findPendingApprovalForConversation.mockResolvedValue(open);
     mocks.sendLeadMessage.mockResolvedValue({
       status: AI_BRAIN_RESULT_STATUSES.ASKED,
       message: 'What city are you in?',

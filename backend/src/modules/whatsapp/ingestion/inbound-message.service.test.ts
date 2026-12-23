@@ -210,7 +210,12 @@ describe('ingestInboundMessage - a chat the owner started from their phone', () 
     await h.run();
 
     expect(h.markOwnerTookOver).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: 'conv-1', organizationId: 'org-1', now: ownerWroteAt }),
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        organizationId: 'org-1',
+        startedFromPhone: true,
+        now: ownerWroteAt,
+      }),
     );
     expect(h.createInboundMessage).toHaveBeenCalledTimes(1);
     expect(h.handleAutomation).toHaveBeenCalledWith(

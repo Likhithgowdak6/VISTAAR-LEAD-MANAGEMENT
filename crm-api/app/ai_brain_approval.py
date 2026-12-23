@@ -165,6 +165,32 @@ async def find_pending_approval_for_conversation(
     )
 
 
+def is_open_draft(approval: dict[str, Any] | None) -> bool:
+    """
+    A draft waiting on the owner holds the AI back on that chat. A morning question about the chat
+    does not: with the AI switched back on, the customer is still answered and followed up.
+    """
+    return bool(approval) and approval.get("kind") != AI_BRAIN_APPROVAL_KINDS["HANDOVER"]
+
+
+async def find_latest_handover_card(
+    *,
+    organization_id: Any,
+    conversation_id: Any,
+    db_override: Any = None,
+) -> dict[str, Any] | None:
+    """The last morning question asked about this conversation, answered or not."""
+    database = db_override or db.get_database()
+    return await database[AI_BRAIN_APPROVAL_COLLECTION].find_one(
+        {
+            "organizationId": _to_oid(organization_id) or organization_id,
+            "conversationId": _to_oid(conversation_id) or conversation_id,
+            "kind": AI_BRAIN_APPROVAL_KINDS["HANDOVER"],
+        },
+        sort=[("createdAt", -1)],
+    )
+
+
 async def list_pending_approvals(
     *,
     organization_id: Any,

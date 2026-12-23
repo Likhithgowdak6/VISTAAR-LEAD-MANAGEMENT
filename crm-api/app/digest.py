@@ -16,7 +16,7 @@ from typing import Any, Callable
 from bson import ObjectId
 
 from app import db
-from app.ai_brain_approval import list_pending_approvals as default_list_pending_approvals
+from app.ai_brain_approval import is_open_draft, list_pending_approvals as default_list_pending_approvals
 from app.conversations_repository import (
     count_conversations_created_since as default_count_conversations_created_since,
     find_conversation_by_id as default_find_conversation_by_id,
@@ -35,6 +35,7 @@ ORGANIZATION_LIMIT = 200
 
 ALL_CLEAR_TEXT = "Nothing needs you. Pipeline is running itself. 🎉"
 APPROVAL_USAGE_HINT = "Reply e.g. A7 1 to send, A7 3 to skip."
+QUESTION_USAGE_HINT = "Reply with the code and 1, 2 or 3, as on its card."
 
 
 def _pluralize(count: int, singular: str) -> str:
@@ -58,16 +59,24 @@ def compose_digest_text(content: dict[str, Any]) -> str:
         f"Good morning — {_pluralize(new_lead_count, 'new lead')} in the last 24h."
     ]
 
-    if waiting:
-        lines = [
-            "*Waiting on you*",
-            *[
-                f"• {item.get('code') or '—'} {item.get('leadDisplayName')} ({_pluralize(item.get('hoursOld', 0), 'hr')} old)"
-                for item in waiting
-            ],
-            APPROVAL_USAGE_HINT,
-        ]
-        sections.append("\n".join(lines))
+    # The same numbers mean different things on the two kinds of card: 3 skips a draft, but on a
+    # question about a chat it can close the lead.
+    drafts = [item for item in waiting if not item.get("isQuestion")]
+    questions = [item for item in waiting if item.get("isQuestion")]
+
+    for title, items, hint in (
+        ("*Waiting on you*", drafts, APPROVAL_USAGE_HINT),
+        ("*Where do these stand?*", questions, QUESTION_USAGE_HINT),
+    ):
+        if items:
+            sections.append("\n".join([
+                title,
+                *[
+                    f"• {item.get('code') or '—'} {item.get('leadDisplayName')} ({_pluralize(item.get('hoursOld', 0), 'hr')} old)"
+                    for item in items
+                ],
+                hint,
+            ]))
 
     if parked:
         lines = [
@@ -170,6 +179,7 @@ class DigestService:
                 "code": approval.get("code"),
                 "leadDisplayName": display_name,
                 "hoursOld": hours_old,
+                "isQuestion": not is_open_draft(approval),
             })
 
         parked = [

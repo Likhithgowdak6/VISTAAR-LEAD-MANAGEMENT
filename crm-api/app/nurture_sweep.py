@@ -24,7 +24,7 @@ from bson import ObjectId
 
 from app import ai_billing, ai_brain
 from app.activity import create_activity
-from app.ai_brain_approval import find_pending_approval_for_conversation
+from app.ai_brain_approval import find_pending_approval_for_conversation, is_open_draft
 from app.ai_brain_context import build_ai_brain_context, build_transcript
 from app.ai_brain_system_user import get_or_create_ai_system_user
 from app.config import settings
@@ -380,7 +380,8 @@ class NurtureSweepService:
                 )
             return "skipped"
 
-        if await find_pending_approval_for_conversation(organization_id=org_id, conversation_id=conv_id):
+        if is_open_draft(await find_pending_approval_for_conversation(
+                organization_id=org_id, conversation_id=conv_id)):
             return await block("awaiting_approval")
 
         channel = await resolve_follow_up_channel(conversation, reference)

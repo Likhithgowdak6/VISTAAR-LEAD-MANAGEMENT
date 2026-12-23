@@ -296,10 +296,10 @@ async def test_handover_read_process_conversation():
     conv_repo.update_automation_state = AsyncMock()
     approval_repo = MagicMock()
     approval_repo.find_pending_approval_for_conversation = AsyncMock(return_value=None)
+    approval_repo.find_latest_handover_card = AsyncMock(return_value=None)
     approval_repo.upsert_pending_approval = AsyncMock(return_value={"_id": ObjectId(), "code": "B1"})
 
     send_handover_card_fn = AsyncMock()
-    send_reply_card_fn = AsyncMock()
     classify_outcome_fn = AsyncMock(return_value={"decision": "won", "reasoning": "Deal closed!"})
 
     svc = create_handover_read_service(
@@ -307,7 +307,6 @@ async def test_handover_read_process_conversation():
         approval_repo=approval_repo,
         classify_outcome_fn=classify_outcome_fn,
         send_handover_card_fn=send_handover_card_fn,
-        send_reply_card_fn=send_reply_card_fn,
         create_activity_fn=AsyncMock(),
         enqueue_conversation_changed_fn=AsyncMock(),
         delay_fn=AsyncMock(),
@@ -322,7 +321,6 @@ async def test_handover_read_process_conversation():
     outcome = await svc.process_conversation(conv)
     assert outcome == "handover"
     assert send_handover_card_fn.await_count == 1
-    assert send_reply_card_fn.await_count == 0
 
 
 # ---------------------------------------------------------------------------

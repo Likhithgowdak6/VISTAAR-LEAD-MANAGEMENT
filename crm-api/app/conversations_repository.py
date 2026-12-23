@@ -1604,16 +1604,24 @@ async def find_conversations_due_for_handover_read(
     limit: int = 200,
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
-    """Finds conversations due for morning handover read.
+    """Customers' chats the owner took over before today, for the 9 am question.
 
-    A direct port of findConversationsDueForHandoverRead in conversation.repository.ts.
-    Filters: aiAutomationEnabled == False, ownerLastTypedAt != None and < before.
+    Left out: chats the owner started from their phone, people who opted out or are known not to be
+    customers, and leads that are already finished.
     """
     database = db_override or db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "aiAutomationEnabled": False,
         "ownerLastTypedAt": {"$ne": None, "$lt": before},
+        "phoneStartedAt": None,
+        "optedOutAt": None,
+        "salesRejectedAt": None,
+        "channel": {"$ne": "instagram"},
+        "stage": {"$nin": ["won", "lost", "closed"]},
+        "leadQualificationStatus": {"$ne": "rejected"},
+        # aiIntent is only the reading of their last message: a confirmed lead can say "thanks".
+        "$or": [{"aiIntent": {"$ne": "non_lead"}}, {"leadQualificationStatus": "confirmed"}],
     }
 
     if organization_id:
@@ -1635,13 +1643,14 @@ async def find_parked_conversations(
 ) -> list[dict[str, Any]]:
     """'Parked for you': automation is off AND a reason was recorded.
 
-    A direct port of findParkedConversations in conversation.repository.ts.
+    Chats the owner started from their phone are their own business, not something to list.
     """
     database = db_override or db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "aiAutomationEnabled": False,
         "aiAutomationPausedReason": {"$ne": None},
+        "phoneStartedAt": None,
     }
 
     if organization_id:

@@ -14,6 +14,7 @@ import {
   type ClassifyIntentFn,
 } from './ai-eligibility.js';
 import {
+  AI_BRAIN_APPROVAL_KINDS,
   AI_BRAIN_APPROVAL_RESOLUTIONS,
   AI_BRAIN_RESULT_STATUSES,
   type AiBrainApprovalResolution,
@@ -328,7 +329,9 @@ const handleInboundMessageTurn = async ({
 
     // A draft is already waiting on a human for this conversation - the lead sent another
     // message before it was actioned. Don't run the graph again underneath a live approval.
-    if (alreadyPending) {
+    // A morning question about the chat is not a draft: with the AI switched back on, the customer
+    // still gets their answer while the question sits unanswered.
+    if (alreadyPending && alreadyPending.kind !== AI_BRAIN_APPROVAL_KINDS.HANDOVER) {
       trace.stop(
         PIPELINE_STAGE.AI_ELIGIBILITY,
         'a drafted reply is already waiting for your approval on this conversation, so the AI will not draft another underneath it',
