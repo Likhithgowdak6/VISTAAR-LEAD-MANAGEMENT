@@ -1744,7 +1744,10 @@ export const deleteStarredMessage = ({
 export interface DeviceReminderPayload {
   id: string;
   version: number;
+  /** Already carries the lead's name: "Rahul: Call back about the album". */
   title: string;
+  leadName?: string | null;
+  leadId?: string | null;
   dueAt: string;
   timezone: string | null;
   status: string;

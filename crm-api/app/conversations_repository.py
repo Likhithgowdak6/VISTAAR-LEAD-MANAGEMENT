@@ -828,7 +828,7 @@ async def claim_new_lead_alert(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Atomically claims the right to send this conversation's 🔔 new-lead alert."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -859,7 +859,7 @@ async def claim_hot_lead_alert(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Atomically claims the right to send this conversation's 🔥 hot-lead alert."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -890,7 +890,7 @@ async def claim_owner_call_escalation(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Atomically claims the right to dial owner call escalation for this lead."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -921,7 +921,7 @@ async def claim_event_reminder(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Atomically claims the pre-event reminder for an upcoming booked event."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -951,7 +951,7 @@ async def release_event_reminder_claim(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Releases failed event reminder claim so next sweep can retry."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
 
@@ -980,7 +980,7 @@ async def claim_payment_prompt(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Claims the right to ask the owner about this booking's payment status."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1016,7 +1016,7 @@ async def find_most_recently_escalated_conversation(
     thread, and resuming an Instagram DM would clear the human takeover and spend AI credits on a
     reply that can never be delivered. `$ne` keeps historical rows with no `channel` (all WhatsApp).
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     oid = _to_object_id(organization_id) or organization_id
     return await database[CONVERSATIONS].find_one(
         {
@@ -1221,7 +1221,7 @@ async def set_nurture_enabled(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Enables or disables silence nurture on conversation."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = datetime.now(timezone.utc)
@@ -1293,7 +1293,7 @@ async def count_conversations_matching(
     db_override: Any = None,
 ) -> int:
     """Counts non-deleted conversations matching filter."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     filter_doc = build_conversation_query_filter(params)
     return await database[CONVERSATIONS].count_documents(filter_doc)
 
@@ -1304,7 +1304,7 @@ async def list_conversations_matching(
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
     """Lists conversations matching filter with safe projection (no PII)."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     filter_doc = build_conversation_query_filter(params)
     effective_limit = params.get("limit", limit)
     cursor = (
@@ -1333,7 +1333,7 @@ async def group_conversation_counts(
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
     """Counts grouped by one field: stage, aiCategory, or leadScoreBand."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     group_by = params.get("groupBy") or params.get("group_by") or "stage"
     filter_doc = build_conversation_query_filter(params)
 
@@ -1361,7 +1361,7 @@ async def find_conversations_due_for_auto_greet(
     `exclude_organization_ids` are workspaces the sweep already found locked: without it their
     oldest rows would fill every page and starve the workspaces that are entitled.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     due_dt = due_before or datetime.now(timezone.utc)
     query: dict[str, Any] = {
         "deletedAt": None,
@@ -1388,7 +1388,7 @@ async def claim_auto_greet(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Claims the right to send auto greet to an imported lead."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1417,7 +1417,7 @@ async def mark_auto_greet_skipped(
     Only on a row this sweep has claimed (`autoGreetSentAt` set), so it can never be mistaken for a
     consent decision on a greeting that is still pending.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
 
@@ -1435,7 +1435,7 @@ async def release_auto_greet_claim(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Hands claim back after failed auto greet attempt."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
 
@@ -1456,7 +1456,7 @@ async def confirm_lead_qualification(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Marks lead qualification status as confirmed."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1489,7 +1489,7 @@ async def reject_lead_qualification(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Marks lead qualification as rejected (non_lead). Never demotes confirmed lead."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1522,7 +1522,7 @@ async def set_ai_intent(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Updates aiIntent on conversation. "unclear" about one message never undoes an open enquiry."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = datetime.now(timezone.utc)
@@ -1549,7 +1549,7 @@ async def update_automation_state(
     A direct port of updateAutomationState in conversation.repository.ts.
     Updates aiAutomationEnabled and aiAutomationPausedReason on the conversation.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = datetime.now(timezone.utc)
@@ -1609,7 +1609,7 @@ async def find_conversations_due_for_handover_read(
     Left out: chats the owner started from their phone, people who opted out or are known not to be
     customers, and leads that are already finished.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "aiAutomationEnabled": False,
@@ -1645,7 +1645,7 @@ async def find_parked_conversations(
 
     Chats the owner started from their phone are their own business, not something to list.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "aiAutomationEnabled": False,
@@ -1671,7 +1671,7 @@ async def find_going_cold_conversations(
 
     A direct port of findGoingColdConversations in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "nurtureStep": {"$gte": min_nurture_step},
@@ -1695,7 +1695,7 @@ async def count_conversations_created_since(
 
     A direct port of countConversationsCreatedSince in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "createdAt": {"$gte": since},
@@ -1719,7 +1719,7 @@ async def find_won_bookings_between(
 
     A direct port of findWonBookingsBetween in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "stage": "won",
@@ -1749,7 +1749,7 @@ async def find_bookings_awaiting_payment_prompt(
 
     A direct port of findBookingsAwaitingPaymentPrompt in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "stage": "won",
@@ -1777,7 +1777,7 @@ async def claim_payment_prompt(
 
     A direct port of claimPaymentPrompt in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1809,7 +1809,7 @@ async def release_payment_prompt_claim(
 
     A direct port of releasePaymentPromptClaim in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
 
@@ -1830,7 +1830,7 @@ async def find_conversation_by_payment_code(
 
     A direct port of findConversationByPaymentCode in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     oid = _to_object_id(organization_id) or organization_id
 
     return await database[CONVERSATIONS].find_one({
@@ -1852,7 +1852,7 @@ async def record_payment_settled(
 
     A direct port of recordPaymentSettled in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1881,7 +1881,7 @@ async def claim_payment_chase(
 
     A direct port of claimPaymentChase in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1915,7 +1915,7 @@ async def find_conversations_with_upcoming_events(
 
     A direct port of findConversationsWithUpcomingEvents in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "stage": "won",
@@ -1945,7 +1945,7 @@ async def claim_event_reminder(
 
     A direct port of claimEventReminder in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -1976,7 +1976,7 @@ async def release_event_reminder_claim(
 
     A direct port of releaseEventReminderClaim in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
 
@@ -1998,7 +1998,7 @@ async def find_conversations_needing_owner_call(
 
     A direct port of findConversationsNeedingOwnerCall in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     before_dt = alerted_before or datetime.now(timezone.utc)
     query: dict[str, Any] = {
         **NOT_DELETED,
@@ -2025,7 +2025,7 @@ async def claim_owner_call_escalation(
 
     A direct port of claimOwnerCallEscalation in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = now or datetime.now(timezone.utc)
@@ -2058,7 +2058,7 @@ async def record_owner_call_escalation_result(
 
     A direct port of recordOwnerCallEscalationResult in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     cid = _to_object_id(conversation_id) or conversation_id
     oid = _to_object_id(organization_id) or organization_id
     now_dt = datetime.now(timezone.utc)
@@ -2086,7 +2086,7 @@ async def find_conversations_awaiting_call_outcome(
 
     A direct port of findConversationsAwaitingCallOutcome in conversation.repository.ts.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     query: dict[str, Any] = {
         **NOT_DELETED,
         "ownerCallEscalationCallId": {"$ne": None},

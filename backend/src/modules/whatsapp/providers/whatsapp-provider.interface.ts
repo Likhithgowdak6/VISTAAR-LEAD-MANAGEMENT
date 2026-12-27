@@ -55,6 +55,8 @@ export interface NormalizedInboundMessage {
   messageType?: MessageType;
   /** Cheaply-available media metadata; nothing is ever downloaded to produce it. */
   media?: NormalizedInboundMedia | null;
+  /** WhatsApp's own name for this kind of message. Safe to log: it holds nothing they wrote. */
+  payloadKind?: string;
   /**
    * Fetches the bytes behind `media`, when the provider can. Present only on a media message,
    * and deliberately a function: the decision to spend the bandwidth and the disk belongs to

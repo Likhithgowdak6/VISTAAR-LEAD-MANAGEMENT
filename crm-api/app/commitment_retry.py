@@ -69,6 +69,8 @@ async def enqueue_commitment_retry(
     text: str,
     whatsapp_account_id: Any = None,
     opted_out: bool = False,
+    sent_at: datetime | None = None,
+    transcript: list[dict[str, Any]] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
     """
@@ -91,6 +93,10 @@ async def enqueue_commitment_retry(
         "conversationId": _to_object_id(conversation_id) or conversation_id,
         "messageId": str(message_id),
         "text": text,
+        # When it was said and what it answered. Without them a retry counts "in 30 minutes" from
+        # the retry, and cannot tell what "yes, 11 works" was agreeing to.
+        "sentAt": sent_at,
+        "transcript": list(transcript or []),
         "optedOut": bool(opted_out),
         "status": COMMITMENT_RETRY_STATUSES["PENDING"],
         "attempts": 0,
@@ -202,6 +208,7 @@ async def abandon_commitment_retry(
         "$set": {
             "status": COMMITMENT_RETRY_STATUSES["FAILED_PERMANENT"],
             "text": "",
+            "transcript": [],
             "claimedAt": None,
             "claimToken": None,
             "lastError": last_error,
@@ -347,6 +354,8 @@ class CommitmentRetrySweepService:
                     conversation_id=row.get("conversationId"),
                     text=row.get("text"),
                     message_id=message_id,
+                    sent_at=row.get("sentAt"),
+                    transcript=row.get("transcript") or [],
                     opted_out=row.get("optedOut", False),
                 )
 

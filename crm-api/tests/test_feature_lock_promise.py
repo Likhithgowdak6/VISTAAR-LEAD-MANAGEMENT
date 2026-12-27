@@ -65,6 +65,8 @@ class MockBrain:
 def env(monkeypatch):
     database = AsyncMongoMockClient().promise_lock_test
     monkeypatch.setattr(db, "get_database", lambda: database)
+    # The subscriptions below are paid until a fixed date, so the clock has to stand still too.
+    monkeypatch.setattr(db, "utc_now", lambda: NOW)
     brain = MockBrain()
 
     def route(request: httpx.Request) -> httpx.Response:

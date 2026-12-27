@@ -129,6 +129,8 @@ export const createCommitmentRetrySweepService = ({
           text: row.text,
           messageId,
           optedOut: row.optedOut,
+          sentAt: row.sentAt ?? null,
+          transcript: row.transcript ?? [],
         });
 
         // FAILED AGAIN, not answered. extractLeadCommitment swallows its own errors and

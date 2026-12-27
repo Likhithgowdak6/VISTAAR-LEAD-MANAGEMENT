@@ -117,7 +117,7 @@ const createHarness = (
     sentAt: new Date('2026-08-25T03:00:00.000Z'),
   });
   const storeInboundMedia = vi.fn().mockResolvedValue({ stored: false, reason: 'disabled' });
-  const logger = { error: vi.fn() };
+  const logger = { error: vi.fn(), info: vi.fn() };
 
   const service = createInboundMessageIngestionService({
     config: { WHATSAPP_INBOUND_DEBOUNCE_MS: 3_000, MEDIA_INBOUND_DOWNLOAD_ENABLED: true } as never,
@@ -1387,6 +1387,35 @@ describe('ingestInboundMessage - a message is owed an answer until it gets one',
 
     expect(h.handleAutomation).toHaveBeenCalledWith(
       expect.objectContaining({ conversation: expect.objectContaining({ aiAutomationEnabled: true }) }),
+    );
+  });
+});
+
+describe('ingestInboundMessage - a message nobody can read', () => {
+  it('logs what kind it was, and nothing about who sent it', async () => {
+    const h = createHarness({}, { text: '', payloadKind: 'interactiveMessage' });
+
+    await h.run();
+
+    expect(h.logger.info).toHaveBeenCalledWith(
+      { conversationId: 'conv-1', payloadKind: 'interactiveMessage' },
+      expect.stringContaining('nothing readable'),
+    );
+  });
+
+  it('stays quiet about an ordinary message and about a photo without a caption', async () => {
+    const text = createHarness();
+    await text.run();
+    const photo = createHarness({}, { text: '', messageType: 'image' });
+    await photo.run();
+
+    expect(text.logger.info).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('nothing readable'),
+    );
+    expect(photo.logger.info).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('nothing readable'),
     );
   });
 });

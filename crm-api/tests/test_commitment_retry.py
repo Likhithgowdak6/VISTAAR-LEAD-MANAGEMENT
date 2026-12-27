@@ -357,6 +357,8 @@ async def test_sweep_passes_opted_out_and_settles():
         conversation_id="conv-1",
         text="call me",
         message_id="msg-opted-out",
+        sent_at=None,
+        transcript=[],
         opted_out=True,
     )
 

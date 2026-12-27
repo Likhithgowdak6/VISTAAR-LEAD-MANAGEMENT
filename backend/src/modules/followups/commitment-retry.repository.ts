@@ -36,6 +36,8 @@ export interface EnqueueCommitmentRetryParams {
   messageId?: string;
   text?: string;
   optedOut?: boolean;
+  sentAt?: Date | null;
+  transcript?: { role: string; text: string }[];
   now?: Date;
 }
 
@@ -57,6 +59,8 @@ export const enqueueCommitmentRetry = ({
   messageId,
   text,
   optedOut = false,
+  sentAt = null,
+  transcript = [],
   now = new Date(),
 }: EnqueueCommitmentRetryParams = {}) =>
   CommitmentRetry.findOneAndUpdate(
@@ -69,6 +73,8 @@ export const enqueueCommitmentRetry = ({
         messageId,
         text,
         optedOut,
+        sentAt,
+        transcript,
         status: COMMITMENT_RETRY_STATUSES.PENDING,
         attempts: 0,
         // The first retry waits one backoff rather than going straight back at a service that
@@ -171,6 +177,7 @@ export const abandonCommitmentRetry = ({
       $set: {
         status: COMMITMENT_RETRY_STATUSES.FAILED_PERMANENT,
         text: '',
+        transcript: [],
         claimedAt: null,
         claimToken: null,
         lastError,

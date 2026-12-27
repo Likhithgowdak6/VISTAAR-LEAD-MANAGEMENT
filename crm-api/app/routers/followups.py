@@ -74,6 +74,7 @@ from app.followup_tasks import (
 )
 from app.next_follow_up import sync_quietly
 from app.permissions import CONVERSATIONS_READ_ALL, CRM_TASKS_MANAGE
+from app.reminder_push import reminder_alert_title
 from app.serialization import serialize_date
 from app.transactions import run_in_transaction
 
@@ -88,7 +89,6 @@ TITLE_MAX = 200
 TIMEZONE_MAX = 64
 SEARCH_MAX = 120
 ACKNOWLEDGED_IDS_MAX = 500
-DEVICE_TITLE_MAX = 200
 
 _require_manage = require_permission(CRM_TASKS_MANAGE)
 
@@ -331,13 +331,19 @@ async def list_organization_tasks(
     }
 
 
-def _serialize_for_device(task: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _serialize_for_device(
+    task: dict[str, Any], now: datetime, lead: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """
     Strips a reminder down to what a notification needs.
 
     **NO CONVERSATION CONTENT.** `sourceQuote` holds what the lead actually said, and that is
-    private correspondence sitting on a phone's LOCK SCREEN — the title and the lead link are
-    enough to act on. `note` is left out for the same reason.
+    private correspondence sitting on a phone's LOCK SCREEN — who it is about, the title and the
+    lead link are enough to act on. `note` and the phone number are left out for the same reason;
+    the reminder screen the tap opens shows the quote, and the number behind its own permission.
+
+    THE NAME IS PUT INTO `title`, not only beside it, so phones that already have the app show
+    it: they print `title` and nothing else.
     """
     due_at = task.get("dueAt")
     is_pending = task.get("status") == FOLLOWUP_STATUSES["PENDING"]
@@ -349,7 +355,9 @@ def _serialize_for_device(task: dict[str, Any], now: datetime) -> dict[str, Any]
     return {
         "id": str(task.get("_id")),
         "version": task.get("version") or 1,
-        "title": (task.get("title") or task.get("note") or "Reminder")[:DEVICE_TITLE_MAX],
+        "title": reminder_alert_title(task, (lead or {}).get("displayName")),
+        "leadName": (lead or {}).get("displayName"),
+        "leadId": (lead or {}).get("leadId"),
         "dueAt": serialize_date(due_at),
         "timezone": task.get("timezone"),
         "status": task.get("status"),
@@ -360,6 +368,22 @@ def _serialize_for_device(task: dict[str, Any], now: datetime) -> dict[str, Any]
         # that has passed, and the backend's WhatsApp sweep is what covers that case.
         "schedulable": bool(is_pending and aware_due and aware_due > now),
     }
+
+
+async def _leads_for(
+    tasks: list[dict[str, Any]], organization_id: Any
+) -> dict[Any, dict[str, Any]]:
+    """Who each reminder is about, in one query. Scoped to the workspace, like the tasks were."""
+    ids = list({task["conversationId"] for task in tasks if task.get("conversationId")})
+
+    if not ids:
+        return {}
+
+    cursor = db.get_database()["conversations"].find(
+        {"_id": {"$in": ids}, "organizationId": ObjectId(str(organization_id))},
+        {"displayName": 1, "leadId": 1},
+    )
+    return {row["_id"]: row async for row in cursor}
 
 
 @router.post("/sync")
@@ -398,9 +422,14 @@ async def sync_reminders(
         organization_id=auth.organization_id, assigned_to=auth.user_id, since=body.since
     )
 
+    leads = await _leads_for(tasks, auth.organization_id)
+
     return {
         "data": {
-            "reminders": [_serialize_for_device(task, at) for task in tasks],
+            "reminders": [
+                _serialize_for_device(task, at, leads.get(task.get("conversationId")))
+                for task in tasks
+            ],
             "syncedAt": serialize_date(at),
         }
     }

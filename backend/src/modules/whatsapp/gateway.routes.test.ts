@@ -9,10 +9,12 @@ const findAccount = vi.fn();
 const notifyOwner = vi.fn();
 // Injected: the default resolver reads Mongo, which these tests never reach.
 const featureEnabled = vi.fn();
+const findTask = vi.fn();
+const pushReminder = vi.fn();
 const app = (serviceKey = 'test-service-key') => {
   const server = express();
   server.use(express.json());
-  server.use('/internal/v1/whatsapp', createGatewayRouter({ serviceKey, findAccount, notifyOwner, featureEnabled }));
+  server.use('/internal/v1/whatsapp', createGatewayRouter({ serviceKey, findAccount, notifyOwner, featureEnabled, findTask, pushReminder }));
   server.use(errorHandler);
   return server;
 };
@@ -67,5 +69,31 @@ describe('internal Baileys owner-notification gateway', () => {
       .set('X-Service-Key', 'test-service-key').send(body);
     expect(response.status).toBe(404);
     expect(featureEnabled).not.toHaveBeenCalled();
+  });
+});
+
+describe('internal reminder push', () => {
+  const push = { organizationId: body.organizationId, taskId: '507f1f77bcf86cd799439013', title: 'Rahul: Call back' };
+  const send = (payload: object, key = 'test-service-key') =>
+    request(app()).post('/internal/v1/whatsapp/reminder-push').set('X-Service-Key', key).send(payload);
+
+  it('refuses a caller without the service key', async () => {
+    expect((await send(push, 'wrong')).status).toBe(401);
+    expect(findTask).not.toHaveBeenCalled();
+  });
+  it('answers 404 for a reminder that is not in the named workspace', async () => {
+    findTask.mockResolvedValue(null);
+    expect((await send(push)).status).toBe(404);
+    expect(findTask).toHaveBeenCalledWith({ organizationId: push.organizationId, taskId: push.taskId });
+    expect(pushReminder).not.toHaveBeenCalled();
+  });
+  it('pushes to the person the stored reminder is assigned to, with the title it was given', async () => {
+    const task = { _id: push.taskId, organizationId: push.organizationId, assignedTo: 'user-1', conversationId: 'conv-1', pushNotifiedAt: null };
+    findTask.mockResolvedValue({ ...task, title: 'Call back', sourceQuote: 'private words' });
+    pushReminder.mockResolvedValue({ sent: 1, failed: 0, disabled: 0 });
+    const response = await send(push);
+    expect(response.status).toBe(200);
+    expect(response.body.data.sent).toBe(1);
+    expect(pushReminder).toHaveBeenCalledWith({ ...task, title: 'Rahul: Call back' });
   });
 });

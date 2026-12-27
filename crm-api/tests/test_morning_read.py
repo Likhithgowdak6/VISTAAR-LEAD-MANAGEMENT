@@ -46,7 +46,12 @@ class Morning:
         return conversation["_id"]
 
     async def read(self, now=NOW):
+        # The read happens at `now`, not on whatever day the tests are run.
+        async def classify(**kwargs):
+            return await ai_brain_service.classify_conversation_outcome(now=now, **kwargs)
+
         service = create_handover_read_service(
+            classify_outcome_fn=classify,
             create_activity_fn=self.activity, enqueue_conversation_changed_fn=AsyncMock(),
             delay_fn=AsyncMock(), now_fn=lambda: now, feature_enabled_fn=AsyncMock(return_value=True))
         return await service.run_morning_read()

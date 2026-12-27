@@ -623,6 +623,8 @@ async def reschedule_reminder(
         "dueAt": due_at,
         "status": FOLLOWUP_STATUSES["PENDING"],
         "lastNotificationAt": None,
+        # The phone was told about the OLD time. Left set, a snoozed reminder never pushes again.
+        "pushNotifiedAt": None,
         "cancelledAt": None,
         "missedAt": None,
         "deliveryClaimedAt": None,

@@ -17,7 +17,9 @@ import asyncio
 import logging
 from typing import Any, Callable
 
+from app.commitment_retry import create_commitment_retry_sweep_service
 from app.config import settings
+from app.features import workspace_feature_enabled
 from app.reminder_sweep import ReminderSweepService, create_reminder_sweep_service
 
 _logger = logging.getLogger("crm-api.reminder-runner")
@@ -48,8 +50,15 @@ class ReminderRunner:
     ) -> None:
         cfg = config or settings
         self.config = cfg
-        self.service = service or create_reminder_sweep_service(config=cfg)
-        self.commitment_retry_service = commitment_retry_service
+        # The plan check is passed here because the sweep treats "no check given" as "allowed".
+        self.service = service or create_reminder_sweep_service(
+            config=cfg, feature_enabled=workspace_feature_enabled
+        )
+        # Defaulted, or a turn the AI was too slow to read is queued and never looked at again.
+        self.commitment_retry_service = (
+            commitment_retry_service or create_commitment_retry_sweep_service(config=cfg)
+        )
+        # NOT defaulted: this one writes to customers, so it stays off until it is asked for.
         self.call_scheduling_service = call_scheduling_service
         self.clock_alarm_service = clock_alarm_service
         self.logger = logger or _logger

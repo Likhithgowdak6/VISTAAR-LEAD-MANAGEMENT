@@ -86,18 +86,27 @@ async def default_notify_owner(
     text: str = "",
 ) -> dict[str, Any]:
     """
-    Default sink for notifying the owner on WhatsApp.
-    Returns null providerMessageId until live Baileys provider socket integration is wired in Phase 11.
+    Sends the owner their reminder on WhatsApp, through the gateway that holds the live sessions.
+
+    THIS WAS A STUB THAT ANSWERED "no message id", and the sweep reads that as "nothing to send
+    through": every reminder was closed out as skipped and no owner was ever messaged. Every test
+    injected its own sender, so nothing noticed. A default here has to be the real thing.
     """
-    return {"providerMessageId": None}
+    from app.owner_notify import get_owner_notify_service
+
+    return await get_owner_notify_service().notify_owner(
+        account_id=account_id, organization_id=organization_id, text=text
+    )
 
 
 async def default_notify_reminder_due_push(task: dict[str, Any]) -> dict[str, int]:
     """
     Pushes the owner's handsets. Must never throw and must never report a WhatsApp outcome —
-    see push/push-notify.service.ts.
+    see push/push-notify.service.ts, which owns the Firebase credentials and does the sending.
     """
-    return {"sent": 0, "failed": 0, "disabled": 0}
+    from app.reminder_push import push_reminder_due
+
+    return await push_reminder_due(task)
 
 
 class ReminderSweepResult(NamedTuple):
@@ -284,7 +293,12 @@ class ReminderSweepService:
                     task_id=task["_id"],
                     channel=REMINDER_CHANNELS["WHATSAPP"],
                     status=REMINDER_DELIVERY_STATUSES["SKIPPED"],
-                    error="no WhatsApp session or owner number configured",
+                    error=(
+                        (result.get("blocked") or result.get("skipped"))
+                        if isinstance(result, dict)
+                        else None
+                    )
+                    or "no WhatsApp session or owner number configured",
                     now=self.now(),
                 )
                 return "skipped"

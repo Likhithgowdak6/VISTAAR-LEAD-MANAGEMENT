@@ -63,7 +63,7 @@ async def generate_unique_approval_code(
     db_override: Any = None,
 ) -> str:
     """Generates an [A-Z][1-9] code not currently used by a pending approval in this org."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     org_oid = _to_oid(organization_id) or organization_id
 
@@ -97,7 +97,7 @@ async def upsert_pending_approval(
     db_override: Any = None,
 ) -> dict[str, Any]:
     """Upserts the pending approval for this conversation and assigns a fresh code."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     now_dt = datetime.now(timezone.utc)
     org_oid = _to_oid(organization_id) or organization_id
@@ -150,7 +150,7 @@ async def find_pending_approval_for_conversation(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Finds active pending approval for a single conversation."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     org_oid = _to_oid(organization_id) or organization_id
     conv_oid = _to_oid(conversation_id) or conversation_id
@@ -180,7 +180,7 @@ async def find_latest_handover_card(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """The last morning question asked about this conversation, answered or not."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     return await database[AI_BRAIN_APPROVAL_COLLECTION].find_one(
         {
             "organizationId": _to_oid(organization_id) or organization_id,
@@ -200,7 +200,7 @@ async def list_pending_approvals(
     db_override: Any = None,
 ) -> list[dict[str, Any]]:
     """Lists pending approvals in organization sorted oldest first."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     org_oid = _to_oid(organization_id) or organization_id
 
@@ -226,7 +226,7 @@ async def resolve_approval(
     db_override: Any = None,
 ) -> dict[str, Any] | None:
     """Resolves a pending approval with 'approve', 'edit', or 'skip'."""
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     now_dt = now or datetime.now(timezone.utc)
     app_oid = _to_oid(approval_id) or approval_id
@@ -259,7 +259,7 @@ async def find_approval_by_id(
     session: Any = None,
     db_override: Any = None,
 ) -> dict[str, Any] | None:
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[AI_BRAIN_APPROVAL_COLLECTION]
     app_oid = _to_oid(approval_id) or approval_id
     filt: dict[str, Any] = {"_id": app_oid}

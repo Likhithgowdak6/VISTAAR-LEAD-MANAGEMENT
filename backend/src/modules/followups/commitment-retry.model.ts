@@ -45,6 +45,10 @@ export interface CommitmentRetryDocument {
   messageId: string;
   /** The whole burst as one turn, exactly as the first attempt saw it. */
   text: string;
+  /** When the customer wrote it. "In 30 minutes" counts from here, not from the retry. */
+  sentAt?: Date | null;
+  /** What the turn was answering, so "yes, 11 works" still means something on a retry. */
+  transcript?: { role: string; text: string }[];
   /** Snapshotted at enqueue: a lead who had opted out then must not be processed now. */
   optedOut: boolean;
   status: CommitmentRetryStatus;
@@ -98,6 +102,14 @@ const commitmentRetrySchema = new mongoose.Schema<CommitmentRetryDocument>(
       // The classifier only ever sees a turn; anything longer than this is not a commitment,
       // and storing it would be keeping more of someone's words than the job needs.
       maxlength: 4000,
+    },
+    sentAt: {
+      type: Date,
+      default: null,
+    },
+    transcript: {
+      type: [{ _id: false, role: String, text: String }],
+      default: [],
     },
     optedOut: {
       type: Boolean,

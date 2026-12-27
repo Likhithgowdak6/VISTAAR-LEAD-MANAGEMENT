@@ -672,12 +672,49 @@ class TestDeviceSync:
             "id",
             "version",
             "title",
+            "leadName",
+            "leadId",
             "dueAt",
             "timezone",
             "status",
             "conversationId",
             "schedulable",
         }
+        assert "tomorrow at 5" not in str(reminder) and "long form" not in str(reminder)
+
+    @pytest.mark.asyncio
+    async def test_THE_ALARM_SAYS_WHO_IT_IS_ABOUT(self, client, database):
+        # Reported by the owner: the phone rang saying only "Call the customer". Phones print
+        # `title` and nothing else, so the name has to be inside it.
+        await seed(database)
+        await database.conversations.update_one(
+            {"_id": CONVERSATION}, {"$set": {"displayName": "Ananya Rao", "leadId": "VST-2026-00014"}}
+        )
+        await seed_task(database, title="Call back about the album")
+
+        reminder = client.post("/api/v1/follow-ups/sync", json={}, headers=headers()).json()[
+            "data"
+        ]["reminders"][0]
+
+        assert reminder["title"] == "Ananya Rao: Call back about the album"
+        assert reminder["leadName"] == "Ananya Rao"
+        assert reminder["leadId"] == "VST-2026-00014"
+
+    @pytest.mark.asyncio
+    async def test_ANOTHER_WORKSPACES_LEAD_NAME_IS_NEVER_USED(self, client, database):
+        await seed(database)
+        await database.conversations.update_one(
+            {"_id": CONVERSATION},
+            {"$set": {"displayName": "Somebody Else", "organizationId": ObjectId()}},
+        )
+        await seed_task(database, title="Call back")
+
+        reminder = client.post("/api/v1/follow-ups/sync", json={}, headers=headers()).json()[
+            "data"
+        ]["reminders"][0]
+
+        assert reminder["title"] == "Call back"
+        assert reminder["leadName"] is None
 
     @pytest.mark.asyncio
     async def test_THE_LEAD_LINK_IS_CARRIED(self, client, database):

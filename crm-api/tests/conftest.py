@@ -70,6 +70,25 @@ def _patched_aggregate_parse(self, expression):
 
 mongomock.aggregate._Parser.parse = _patched_aggregate_parse
 
+# ---------------------------------------------------------------------------
+# `if database:` must fail here, because it fails in production
+# Motor and PyMongo raise NotImplementedError when a database or a collection is truth-tested;
+# mongomock quietly answers True. `db_override or db.get_database()` therefore passed every test
+# and stopped every 9 am card from being saved on the real server.
+# ---------------------------------------------------------------------------
+import mongomock_motor
+
+
+def _refuse_bool(self):
+    raise NotImplementedError(
+        f"{type(self).__name__} objects do not implement truth value testing or bool(). "
+        "Compare with None instead: database is not None"
+    )
+
+
+mongomock_motor.AsyncMongoMockDatabase.__bool__ = _refuse_bool
+mongomock_motor.AsyncMongoMockCollection.__bool__ = _refuse_bool
+
 
 @pytest.fixture(autouse=True)
 def _test_settings(tmp_path, monkeypatch):

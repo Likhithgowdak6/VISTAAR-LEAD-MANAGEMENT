@@ -199,11 +199,15 @@ class LeadCommitmentService:
         conversation_id: Any = None,
         text: str | None = None,
         message_id: Any = None,
+        sent_at: datetime | None = None,
         transcript: list[dict[str, Any]] | None = None,
         opted_out: bool = False,
     ) -> dict[str, Any]:
         """
         Extracts commitment from text.
+
+        `sent_at` is when the customer wrote it. "In 30 minutes" and "tomorrow" count from there,
+        not from whenever this happened to run.
 
         Returns { "created": bool, "updated": bool, "retryable": bool (optional) }.
         """
@@ -214,6 +218,10 @@ class LeadCommitmentService:
         # reminder would go to the owner, not the lead, but acting on it would break the opt-out.
         if not organization_id or not conversation_id or body == "" or opted_out:
             return nothing
+
+        said_at = sent_at or self.now()
+        if said_at.tzinfo is None:
+            said_at = said_at.replace(tzinfo=timezone.utc)  # Mongo hands back naive UTC.
 
         try:
             # The two halves are sold separately: the owner's reminder is Reminders, the message
@@ -259,7 +267,7 @@ class LeadCommitmentService:
 
             when_phrase = verdict.get("when")
             when = resolve_reminder_time(
-                when_phrase, now=self.now(), timezone_name=self.timezone
+                when_phrase, now=said_at, timezone_name=self.timezone
             )
 
             if when.kind != "resolved" or not is_usable_due_date(when.due_at, self.now()):
@@ -316,7 +324,7 @@ class LeadCommitmentService:
                     task_id=supersedable["_id"],
                     organization_id=organization_id,
                     due_at=when.due_at,
-                    timezone=when.timezone,
+                    timezone_name=when.timezone,
                 )
 
                 if promises_on:
@@ -354,7 +362,7 @@ class LeadCommitmentService:
                 type=task_type,
                 title=title,
                 due_at=when.due_at,
-                timezone=when.timezone,
+                timezone_name=when.timezone,
                 source=REMINDER_SOURCES["LEAD_COMMITMENT"],
                 source_message_id=str(message_id) if message_id else None,
                 source_quote=quote,
@@ -405,6 +413,8 @@ class LeadCommitmentService:
                         message_id=str(message_id),
                         text=body,
                         opted_out=opted_out,
+                        sent_at=said_at,
+                        transcript=transcript,
                         now=self.now(),
                     )
                 except Exception as queue_err:

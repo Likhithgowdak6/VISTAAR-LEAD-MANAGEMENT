@@ -384,6 +384,8 @@ export const createLeadCommitmentService = ({
             messageId: String(messageId),
             text: body,
             optedOut,
+            sentAt: sentAt ?? now(),
+            transcript,
             now: now(),
           });
         } catch (enqueueError: unknown) {

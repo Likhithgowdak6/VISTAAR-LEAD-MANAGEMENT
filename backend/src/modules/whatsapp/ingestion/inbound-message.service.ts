@@ -272,7 +272,7 @@ export interface CreateInboundMessageIngestionServiceOptions {
   /** Fetches and stores an inbound attachment's bytes; see media/inbound-media.service.ts. */
   inboundMediaService?: InboundMediaService;
   config?: Env;
-  logger?: { error?: (...args: unknown[]) => void };
+  logger?: { error?: (...args: unknown[]) => void; info?: (...args: unknown[]) => void };
   now?: () => Date;
 }
 
@@ -660,6 +660,18 @@ export const createInboundMessageIngestionService = ({
       type: messageType,
       body: tracePreview(body),
     }));
+
+    // The AI stays silent on a message with nothing in it, which from the outside looks exactly
+    // like the AI being broken. Naming the kind is what tells the two apart afterwards.
+    if (body.trim() === '' && messageType === MESSAGE_TYPES.TEXT) {
+      logger?.info?.(
+        {
+          conversationId: conversation._id.toString(),
+          payloadKind: inboundMessage.payloadKind ?? 'unknown',
+        },
+        'WHATSAPP_INBOUND: nothing readable in this message, so the AI will not answer it.',
+      );
+    }
 
     // The lead asking to stop is enforced here, at the front door, and again in the nurture
     // sweep's query and at the outbound send gate - three places because they fail differently:

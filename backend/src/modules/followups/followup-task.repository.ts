@@ -506,6 +506,8 @@ export const rescheduleReminder = ({
         dueAt,
         status: FOLLOWUP_STATUSES.PENDING,
         lastNotificationAt: null,
+        // The phone was told about the OLD time. Left set, a snoozed reminder never pushes again.
+        pushNotifiedAt: null,
         cancelledAt: null,
         missedAt: null,
         deliveryClaimedAt: null,

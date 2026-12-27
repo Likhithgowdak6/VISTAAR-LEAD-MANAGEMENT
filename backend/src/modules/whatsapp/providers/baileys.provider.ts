@@ -46,6 +46,38 @@ export interface BaileysMediaPayload {
   ptt?: boolean;
 }
 
+/** What a message says or carries, once any outer layer WhatsApp put around it is removed. */
+export interface BaileysMessageContent {
+  conversation?: string | null;
+  extendedTextMessage?: { text?: string | null } | null;
+  imageMessage?: BaileysMediaPayload | null;
+  videoMessage?: BaileysMediaPayload | null;
+  audioMessage?: BaileysMediaPayload | null;
+  documentMessage?: BaileysMediaPayload | null;
+  stickerMessage?: BaileysMediaPayload | null;
+  contactMessage?: { displayName?: string | null } | null;
+  contactsArrayMessage?: { displayName?: string | null } | null;
+  locationMessage?: { degreesLatitude?: number; degreesLongitude?: number } | null;
+  /** The customer tapped a reply button, a list row or a quick reply. */
+  buttonsResponseMessage?: { selectedDisplayText?: string | null } | null;
+  templateButtonReplyMessage?: { selectedDisplayText?: string | null } | null;
+  listResponseMessage?: { title?: string | null } | null;
+  interactiveResponseMessage?: { body?: { text?: string | null } | null } | null;
+  /** An edit, when WhatsApp sends it without the `editedMessage` layer. */
+  protocolMessage?: { editedMessage?: BaileysMessageContent | null } | null;
+  ephemeralMessage?: BaileysMessageLayer | null;
+  viewOnceMessage?: BaileysMessageLayer | null;
+  viewOnceMessageV2?: BaileysMessageLayer | null;
+  viewOnceMessageV2Extension?: BaileysMessageLayer | null;
+  documentWithCaptionMessage?: BaileysMessageLayer | null;
+  editedMessage?: BaileysMessageLayer | null;
+  associatedChildMessage?: BaileysMessageLayer | null;
+}
+
+export interface BaileysMessageLayer {
+  message?: BaileysMessageContent | null;
+}
+
 export interface BaileysInboundRawMessage {
   key?: {
     id?: string | null;
@@ -64,18 +96,7 @@ export interface BaileysInboundRawMessage {
     remoteJidAlt?: string | null;
     participantAlt?: string | null;
   };
-  message?: {
-    conversation?: string;
-    extendedTextMessage?: { text?: string };
-    imageMessage?: BaileysMediaPayload;
-    videoMessage?: BaileysMediaPayload;
-    audioMessage?: BaileysMediaPayload;
-    documentMessage?: BaileysMediaPayload;
-    stickerMessage?: BaileysMediaPayload;
-    contactMessage?: { displayName?: string };
-    contactsArrayMessage?: { displayName?: string };
-    locationMessage?: { degreesLatitude?: number; degreesLongitude?: number };
-  } | null;
+  message?: BaileysMessageContent | null;
   pushName?: string | null;
   messageTimestamp?: unknown;
 }
@@ -254,13 +275,71 @@ export const maskBaileysJid = (jid = ''): string => {
   return `${visibleStart}***${visibleEnd}@${domain}`;
 };
 
-export const extractBaileysText = (message: BaileysInboundRawMessage = {}): string =>
-  message?.message?.conversation ||
-  message?.message?.extendedTextMessage?.text ||
-  message?.message?.imageMessage?.caption ||
-  message?.message?.videoMessage?.caption ||
-  message?.message?.documentMessage?.caption ||
-  '';
+const VIEW_ONCE_LAYERS = [
+  'viewOnceMessage',
+  'viewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+] as const;
+
+const MESSAGE_LAYERS = [
+  'ephemeralMessage',
+  ...VIEW_ONCE_LAYERS,
+  'documentWithCaptionMessage',
+  'editedMessage',
+  'associatedChildMessage',
+] as const;
+
+/** Real messages nest two or three deep. The cap is there so a malformed one cannot loop. */
+const MAX_MESSAGE_LAYERS = 6;
+
+/**
+ * Takes a message out of the layers WhatsApp wraps around it.
+ *
+ * In a chat with disappearing messages switched on, "Hi" does not arrive as text. It arrives as
+ * an `ephemeralMessage` with the text inside, and read from the outside it is an empty message:
+ * a blank row in the inbox, and an AI that finds nothing to answer. Edits, view-once photos and
+ * documents with a caption are wrapped the same way.
+ */
+const openBaileysMessage = (
+  message: BaileysInboundRawMessage = {},
+): { content: BaileysMessageContent | null; viewOnce: boolean } => {
+  let content = message?.message ?? null;
+  let viewOnce = false;
+
+  for (let depth = 0; content && depth < MAX_MESSAGE_LAYERS; depth += 1) {
+    const current: BaileysMessageContent = content;
+    const layer = MESSAGE_LAYERS.find((key) => current[key]?.message);
+    const inner = layer ? current[layer]?.message : current.protocolMessage?.editedMessage;
+
+    if (!inner) {
+      break;
+    }
+
+    viewOnce ||= VIEW_ONCE_LAYERS.some((key) => key === layer);
+    content = inner;
+  }
+
+  return { content, viewOnce };
+};
+
+export const extractBaileysText = (message: BaileysInboundRawMessage = {}): string => {
+  const { content } = openBaileysMessage(message);
+
+  return (
+    content?.conversation ||
+    content?.extendedTextMessage?.text ||
+    content?.imageMessage?.caption ||
+    content?.videoMessage?.caption ||
+    content?.documentMessage?.caption ||
+    // What the customer tapped is what they said. The buttons and templates businesses SEND are
+    // deliberately not read here: those are adverts, and reading them would invite a reply.
+    content?.buttonsResponseMessage?.selectedDisplayText ||
+    content?.templateButtonReplyMessage?.selectedDisplayText ||
+    content?.listResponseMessage?.title ||
+    content?.interactiveResponseMessage?.body?.text ||
+    ''
+  );
+};
 
 /** Metadata about an inbound media message that is readable without downloading anything. */
 export interface BaileysInboundMedia {
@@ -299,7 +378,7 @@ const BAILEYS_MEDIA_KINDS = Object.freeze([
 export const resolveBaileysMessageType = (
   message: BaileysInboundRawMessage = {},
 ): MessageType => {
-  const payload = message?.message;
+  const payload = openBaileysMessage(message).content;
 
   if (!payload) {
     return MESSAGE_TYPES.TEXT;
@@ -342,9 +421,10 @@ const nonEmptyString = (value: unknown): string | null => {
 export const extractBaileysMedia = (
   message: BaileysInboundRawMessage = {},
 ): BaileysInboundMedia | null => {
-  const payload = message?.message;
+  const { content: payload, viewOnce } = openBaileysMessage(message);
 
-  if (!payload) {
+  // The sender asked for it to be seen once and then gone, so no copy is ever fetched.
+  if (!payload || viewOnce) {
     return null;
   }
 
@@ -472,15 +552,23 @@ export const shouldIgnoreBaileysInboundMessage = (
   // reply from their own phone (see automation/inbound-router.service.ts).
   describeBaileysGatewayDrop(message) !== null;
 
-/** The payload node WhatsApp actually sent, for the "a raw message arrived" trace line. */
+/**
+ * The payload node WhatsApp actually sent, for the "a raw message arrived" trace line and for the
+ * log line about a message nobody could read. Field names only, never anything a customer wrote.
+ */
 const rawPayloadKind = (message: BaileysInboundRawMessage = {}): string => {
-  const payload = message?.message;
+  const { content } = openBaileysMessage(message);
 
-  if (!payload) {
+  if (!content) {
     return '(none)';
   }
 
-  return Object.keys(payload)[0] ?? '(empty)';
+  const kinds = Object.entries(content)
+    .filter(([, value]) => value !== null && value !== undefined)
+    .map(([key]) => key);
+
+  // Sent alongside almost everything, so on its own it says nothing about the message.
+  return kinds.find((kind) => kind !== 'messageContextInfo') ?? kinds[0] ?? '(empty)';
 };
 
 export const isLidJid = (jid: unknown): jid is string =>
@@ -622,6 +710,7 @@ export const normalizeBaileysInboundMessage = (
     text,
     messageType,
     media,
+    payloadKind: rawPayloadKind(message),
     timestamp: message.messageTimestamp ?? null,
     fromMe: Boolean(message.key?.fromMe),
     isSelfChat: isSelfChatJid(remoteJid, ownJid, ownLid),

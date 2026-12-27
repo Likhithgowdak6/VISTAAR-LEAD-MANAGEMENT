@@ -159,7 +159,7 @@ async def claim_next_realtime_outbox_event(
     """
     Atomically claims the next pending or expired publishing outbox event.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[REALTIME_OUTBOX_COLLECTION]
     now_dt = now or datetime.now(timezone.utc)
     lease_expired_before = now_dt - timedelta(milliseconds=lease_ms)
@@ -231,7 +231,7 @@ async def mark_realtime_outbox_event_published(
     """
     Marks an in-flight outbox event as successfully published.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[REALTIME_OUTBOX_COLLECTION]
     now_dt = published_at or datetime.now(timezone.utc)
     oid = _to_oid(event_id)
@@ -264,7 +264,7 @@ async def release_realtime_outbox_event(
     """
     Releases an in-flight outbox event back to pending status for retry.
     """
-    database = db_override or db.get_database()
+    database = db_override if db_override is not None else db.get_database()
     coll = database[REALTIME_OUTBOX_COLLECTION]
     oid = _to_oid(event_id)
     now_dt = datetime.now(timezone.utc)

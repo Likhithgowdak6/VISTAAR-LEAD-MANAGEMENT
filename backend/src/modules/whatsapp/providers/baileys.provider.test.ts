@@ -334,6 +334,84 @@ describe('resolveBaileysMessageType', () => {
   });
 });
 
+describe('messages WhatsApp wraps in another layer', () => {
+  const read = (message: Record<string, unknown>) =>
+    normalizeBaileysInboundMessage({
+      key: { id: 'm1', remoteJid: '919999999999@s.whatsapp.net', fromMe: false },
+      message: message as never,
+    });
+
+  /**
+   * With disappearing messages switched on, this is what "Hi" looks like. It used to be saved as
+   * a blank message, and a customer who got no answer to a greeting is how that was reported.
+   */
+  it('reads "Hi" sent in a chat with disappearing messages', () => {
+    expect(
+      read({ ephemeralMessage: { message: { extendedTextMessage: { text: 'Hi' } } } }),
+    ).toMatchObject({ text: 'Hi', messageType: MESSAGE_TYPES.TEXT });
+  });
+
+  it.each([
+    ['an edit', { editedMessage: { message: { protocolMessage: { editedMessage: { conversation: 'Make it 2 pm' } } } } }],
+    ['an edit without its own layer', { protocolMessage: { editedMessage: { conversation: 'Make it 2 pm' } } }],
+    ['two layers', { ephemeralMessage: { message: { editedMessage: { message: { conversation: 'Make it 2 pm' } } } } }],
+    ['a tapped button', { buttonsResponseMessage: { selectedDisplayText: 'Make it 2 pm' } }],
+    ['a tapped template button', { templateButtonReplyMessage: { selectedDisplayText: 'Make it 2 pm' } }],
+    ['a list choice', { listResponseMessage: { title: 'Make it 2 pm' } }],
+    ['a quick reply', { interactiveResponseMessage: { body: { text: 'Make it 2 pm' } } }],
+  ])('reads %s', (_name, message) => {
+    expect(read(message)?.text).toBe('Make it 2 pm');
+  });
+
+  it('keeps the file and the caption of a wrapped document', () => {
+    expect(
+      read({
+        documentWithCaptionMessage: {
+          message: { documentMessage: { caption: 'Our venue plan', mimetype: 'application/pdf' } },
+        },
+      }),
+    ).toMatchObject({
+      text: 'Our venue plan',
+      messageType: MESSAGE_TYPES.DOCUMENT,
+      media: { mimeType: 'application/pdf' },
+    });
+  });
+
+  it('knows a wrapped voice note is a voice note', () => {
+    expect(
+      read({ ephemeralMessage: { message: { audioMessage: { mimetype: 'audio/ogg', ptt: true } } } }),
+    ).toMatchObject({ messageType: MESSAGE_TYPES.AUDIO, media: { isVoiceNote: true } });
+  });
+
+  it('never offers a view-once photo for download, but still says it was a photo', () => {
+    expect(
+      read({
+        viewOnceMessageV2: { message: { imageMessage: { caption: 'Like this', mimetype: 'image/jpeg' } } },
+      }),
+    ).toMatchObject({ text: 'Like this', messageType: MESSAGE_TYPES.IMAGE, media: null });
+  });
+
+  it('does not read the adverts businesses send as something the customer said', () => {
+    const advert = read({ interactiveMessage: { body: { text: 'Flat 50% off today' } } });
+
+    expect(advert?.text).toBe('');
+    expect(advert?.payloadKind).toBe('interactiveMessage');
+  });
+
+  it('names the kind of a message past the metadata that travels with every one', () => {
+    expect(read({ messageContextInfo: {}, reactionMessage: { text: 'x' } })?.payloadKind).toBe(
+      'reactionMessage',
+    );
+  });
+
+  it('stops on a message nested without end', () => {
+    const endless: { ephemeralMessage?: { message: unknown } } = {};
+    endless.ephemeralMessage = { message: endless };
+
+    expect(read(endless)?.text).toBe('');
+  });
+});
+
 describe('extractBaileysMedia', () => {
   it('reads mimetype, filename and size off a document without downloading it', () => {
     expect(

@@ -363,7 +363,9 @@ describe('PRODUCTION: the classifier timing out', () => {
     const h = createHarness();
     h.classifyCommitment.mockRejectedValue(abortError());
 
-    const outcome = await h.run('I will message you after 5 min');
+    const sentAt = new Date(NOW.getTime() - 60_000);
+    const transcript = [{ role: 'business', text: 'When suits you?' }];
+    const outcome = await h.run('I will message you after 5 min', { sentAt, transcript });
 
     // This used to be the end of the road - the turn was gone, the burst window had closed,
     // and the reminder the customer implicitly asked for never existed. Now the turn is
@@ -376,6 +378,9 @@ describe('PRODUCTION: the classifier timing out', () => {
         messageId: 'msg-1',
         text: 'I will message you after 5 min',
         conversationId,
+        // Without these the retry counts five minutes from ITSELF, and cannot read a bare yes.
+        sentAt,
+        transcript,
       }),
     );
   });
