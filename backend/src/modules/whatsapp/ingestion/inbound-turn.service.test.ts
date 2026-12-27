@@ -269,6 +269,19 @@ describe('a turn nobody finished', () => {
     expect(handleAutomation).toHaveBeenCalledTimes(4);
   });
 
+  it('passes earlier delivered context exactly once to reminder detection', async () => {
+    thread = [
+      inbound('old', 'Can we speak?', -3),
+      outbound('offer', 'Tomorrow at 11 am?', -2),
+      outbound('failed', 'Or 3 pm?', -1, { status: 'failed_permanent' }),
+      inbound('m1', 'Yes, 11 works', 0),
+    ];
+    await worker().runInboundTurn(turnFor('m1', 'Yes, 11 works'));
+    expect(extractLeadCommitment).toHaveBeenCalledWith(expect.objectContaining({
+      transcript: [{ role: 'lead', text: 'Can we speak?' }, { role: 'us', text: 'Tomorrow at 11 am?' }],
+    }));
+  });
+
   it('gets its answer when the AI comes back', async () => {
     handleAutomation.mockRejectedValueOnce(new Error('ECONNREFUSED'));
     await worker().runInboundTurn(turnFor('m1', 'Hi'));

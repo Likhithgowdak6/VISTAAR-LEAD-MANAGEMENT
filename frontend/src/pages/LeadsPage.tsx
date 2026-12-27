@@ -88,6 +88,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [stage, setStage] = useState<string | null>(null);
   const [enquiryClass, setEnquiryClass] = useState<EnquiryClass | null>(null);
   const [aiStatus, setAiStatus] = useState<AiResponseStatus | null>(null);
   const [needsAttention, setNeedsAttention] = useState(false);
@@ -161,6 +162,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
       listConversations({
         token,
         kind: 'lead',
+        stage,
         search: debouncedSearch || undefined,
         enquiryClass,
         aiStatus,
@@ -192,16 +194,16 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
     return () => {
       active = false;
     };
-  }, [authedRequest, debouncedSearch, enquiryClass, aiStatus, needsAttention, reloadKey, refreshKey, page]);
+  }, [authedRequest, debouncedSearch, stage, enquiryClass, aiStatus, needsAttention, reloadKey, refreshKey, page]);
 
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
 
   const searching = debouncedSearch.length > 0;
-  const filtering = Boolean(enquiryClass) || Boolean(aiStatus) || needsAttention;
+  const filtering = Boolean(stage) || Boolean(enquiryClass) || Boolean(aiStatus) || needsAttention;
   const firstLoad = loading && conversations.length === 0;
 
   const retry = useCallback(() => setReloadKey((key) => key + 1), []);
-  const clearFilters = () => { setPage(0); setEnquiryClass(null); setAiStatus(null); setNeedsAttention(false); };
+  const clearFilters = () => { setPage(0); setStage(null); setEnquiryClass(null); setAiStatus(null); setNeedsAttention(false); };
 
   /** Pull down to refetch, through `reloadKey` so the effect above stays the one path to the server. */
   const pull = usePullToRefresh({
@@ -268,6 +270,17 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
           </div>
         </div>
 
+        <nav aria-label="Sales pipeline" className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {[{ key: null, label: 'All stages', color: null }, ...stages].map((option) => (
+            <button type="button" key={option.key ?? 'all-stages'} aria-pressed={stage === option.key}
+              onClick={() => { setPage(0); setStage(option.key); }}
+              className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-ctl border px-3 py-2 text-dense font-medium',
+                stage === option.key ? 'border-brand bg-brand-soft text-brand-fg' : 'border-line text-fg-muted hover:bg-surface-hover')}>
+              {option.color ? <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: option.color }} /> : null}
+              {option.label}
+            </button>
+          ))}
+        </nav>
         <div className="flex flex-wrap items-center gap-1.5">
           <Menu label="Enquiry type" width={280} items={enquiryItems}
             trigger={({ toggle, ref, ...aria }) => (

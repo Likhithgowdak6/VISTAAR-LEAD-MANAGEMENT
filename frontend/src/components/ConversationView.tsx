@@ -5,6 +5,7 @@ import {
   deleteStarredMessage,
   getConversation,
   getMessages,
+  listConversationFollowUps,
   listSendableAccounts,
   listStages,
   listStarredMessages,
@@ -38,6 +39,7 @@ import { Button, EmptyState, ErrorState, IconButton, Spinner } from '../crm/ui/p
 import {
   type AuthValue,
   type ConversationDetail,
+  type FollowUpTask,
   type Message,
   errorMessage,
   type RealtimeEvent,
@@ -94,6 +96,7 @@ type Props = {
    * sitting there still showing what was just completed.
    */
   remindersRefreshKey?: number;
+  onOpenReminder?: (target: { conversationId: string; reminderId: string }) => void;
 };
 
 const ConversationView = ({
@@ -103,6 +106,7 @@ const ConversationView = ({
   onRemindersChanged,
   reminderAlarms,
   remindersRefreshKey,
+  onOpenReminder,
 }: Props) => {
   const { authedRequest, permissions } = useAuth() as AuthValue;
   const templatesAllowed = useFeature('templates');
@@ -123,6 +127,30 @@ const ConversationView = ({
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
 
   const isMobile = useIsMobileViewport();
+  const [chatReminder, setChatReminder] = useState<FollowUpTask | null>(null);
+  const [taskRevision, setTaskRevision] = useState(0);
+  const nextDue = detail?.conversation?.nextFollowUpAt;
+
+  useEffect(() => {
+    if (!onOpenReminder) return;
+    let active = true;
+    let ticket = 0;
+    const loadReminders = async () => {
+      const request = ++ticket;
+      try {
+        const result = await authedRequest((token) => listConversationFollowUps({ token, conversationId }));
+        const pending = (result.data ?? []).filter((task) =>
+          task.status === 'pending' && task.dueAt && task.conversationId === conversationId);
+        pending.sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!));
+        if (active && request === ticket) setChatReminder(pending[0] ?? null);
+      } catch {
+        if (active && request === ticket) setChatReminder(null);
+      }
+    };
+    void loadReminders();
+    const timer = setInterval(loadReminders, POLL_INTERVAL_MS);
+    return () => { active = false; clearInterval(timer); };
+  }, [authedRequest, conversationId, nextDue, onOpenReminder, remindersRefreshKey, taskRevision]);
 
   const { style: swipeStyle, isSwiping } = useEdgeSwipeBack({
     onBack: onBack ?? (() => {}),
@@ -592,6 +620,19 @@ const ConversationView = ({
           </header>
         )}
 
+        {onOpenReminder && chatReminder?.dueAt && chatReminder.conversationId === conversationId ? (
+          <button type="button" className="flex shrink-0 items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-left text-dense text-fg"
+            onClick={() => onOpenReminder({ conversationId, reminderId: chatReminder.id })}>
+            <Icon name="clock" size={16} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">
+                {chatReminder.source === 'lead_commitment' ? 'AI reminder' : 'Reminder'} · {chatReminder.title || chatReminder.note || chatReminder.type}
+              </span>
+              <time className="text-meta" dateTime={chatReminder.dueAt}>{new Date(chatReminder.dueAt).toLocaleString()}</time>
+            </span>
+            <span className="text-meta font-medium">View</span>
+          </button>
+        ) : null}
         <ConversationSummaryPanel key={conversationId} conversationId={conversationId} />
 
         {orderedMessages.length === 0 ? (
@@ -680,7 +721,10 @@ const ConversationView = ({
 
       {detailsOpen && conversation ? (
         <LeadPanel
-          onRemindersChanged={onRemindersChanged}
+          onRemindersChanged={() => {
+            setTaskRevision((value) => value + 1);
+            onRemindersChanged?.();
+          }}
           remindersRefreshKey={remindersRefreshKey}
           reminderAlarms={reminderAlarms}
           conversation={conversation}

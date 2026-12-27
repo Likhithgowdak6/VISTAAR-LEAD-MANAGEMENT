@@ -23,6 +23,7 @@ elsewhere in this system. So the prompt pushes hard towards `none`.
 """
 
 import logging
+import re
 
 from app import prompts
 from app.llm import complete_json
@@ -66,6 +67,22 @@ def classify(message: str, transcript=None) -> dict:
 
     if text == "":
         raise ValueError("nothing to classify")
+
+    # Require a complete standalone request. Conditions and negations need context.
+    explicit = re.fullmatch(
+        r"(?:let['’]s (?:connect|talk|speak)|(?:please )?call me) tomorrow (?:at )?"
+        r"(0?[1-9]|1[0-2])(:[0-5][0-9])? *(am|pm)[.!]?",
+        " ".join(text.lower().split()),
+    )
+    if explicit:
+        hour, minutes, period = explicit.groups()
+        return {
+            "action": "contact_lead",
+            "when": f"tomorrow at {int(hour)}{minutes or ''} {period}",
+            "task": "Call the customer" if "call me" in text.lower() else "Connect with the customer",
+            "quote": text[:300],
+            "confidence": 1.0,
+        }
 
     system = prompts.COMMITMENT_SYSTEM.format(
         transcript=_transcript_text(transcript) or "(no earlier messages)",

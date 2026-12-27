@@ -50,6 +50,17 @@ afterEach(() => {
 });
 
 describe('the leads list', () => {
+  it('filters the sales pipeline on the server', async () => {
+    render();
+    await screen.findByText('Riya Sharma');
+    fireEvent.click(screen.getByRole('button', { name: 'Qualified' }));
+    await waitFor(() => expect(endpoints.listConversations).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'qualified' }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'All stages' }));
+    await waitFor(() => expect(endpoints.listConversations.mock.lastCall[0].stage).toBeFalsy());
+  });
+
   it('excludes the internal assistant from customer rows and the lead count', async () => {
     endpoints.listConversations.mockResolvedValue({ data: [
       lead(),

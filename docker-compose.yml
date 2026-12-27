@@ -114,9 +114,10 @@ services:
       AI_BRAIN_SERVICE_URL: ${AI_BRAIN_SERVICE_URL:-}
       AI_BRAIN_SERVICE_KEY: ${AI_BRAIN_SERVICE_KEY:-}
       AI_BRAIN_REQUEST_TIMEOUT_MS: ${AI_BRAIN_REQUEST_TIMEOUT_MS:-90000}
-      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_ENABLED: ${AI_ENABLED:-${AI_BRAIN_ENABLED:-false}}
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       # Managed model for crm-api's own calls (inbox reply drafts). The code's old default,
       # claude-3-5-sonnet-20241022, is retired; set AI_MODEL explicitly in backend/.env.
@@ -225,9 +226,10 @@ services:
       AI_BRAIN_SERVICE_URL: ${AI_BRAIN_SERVICE_URL:-}
       AI_BRAIN_SERVICE_KEY: ${AI_BRAIN_SERVICE_KEY:-}
       AI_BRAIN_REQUEST_TIMEOUT_MS: ${AI_BRAIN_REQUEST_TIMEOUT_MS:-90000}
-      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_ENABLED: ${AI_ENABLED:-${AI_BRAIN_ENABLED:-false}}
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       # Managed model for crm-api's own calls (inbox reply drafts). The code's old default,
       # claude-3-5-sonnet-20241022, is retired; set AI_MODEL explicitly in backend/.env.

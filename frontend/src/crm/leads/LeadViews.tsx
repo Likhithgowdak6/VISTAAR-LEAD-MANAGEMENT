@@ -147,16 +147,16 @@ export function LeadTable({ rows, stages, tags, onOpen, activeId }: ViewProps) {
 export function LeadList({ rows, stages, tags, onOpen, activeId }: ViewProps) {
   const now = useNow();
   return (
-    <ul className="divide-y divide-line" aria-label="Leads">
+    <ul className="grid gap-3 bg-canvas p-3" aria-label="Leads">
       {rows.map((lead) => {
         const stage = describeStage(stages, lead.stage);
         const last = relative(lead.lastMessageAt, now);
         return (
-          <li key={lead.id}>
+          <li key={lead.id} className="overflow-hidden rounded-card border border-line border-l-4 bg-surface" style={{ borderLeftColor: stage.color }}>
             <button type="button" onClick={() => onOpen(lead.id)}
               className={cx('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-100 active:bg-surface-active',
                 activeId === lead.id ? 'bg-brand-soft' : 'hover:bg-surface-hover')}>
-              <LeadAvatar lead={lead} size={38} />
+
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1"><LeadName lead={lead} /></span>
@@ -171,6 +171,11 @@ export function LeadList({ rows, stages, tags, onOpen, activeId }: ViewProps) {
                   <ScoreChip lead={lead} />
                   <WaitingChip lead={lead} now={now} />
                   <TagList ids={lead.tags ?? []} tags={tags} max={1} />
+                  {lead.nextFollowUpAt ? (
+                    <time dateTime={lead.nextFollowUpAt} className="w-full border-t border-line pt-2">
+                      Follow-up · {new Date(lead.nextFollowUpAt).toLocaleString()}
+                    </time>
+                  ) : null}
                 </span>
               </span>
             </button>

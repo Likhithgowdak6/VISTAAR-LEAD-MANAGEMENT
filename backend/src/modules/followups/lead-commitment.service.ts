@@ -54,6 +54,7 @@ export interface ExtractLeadCommitmentParams {
   text?: string | null;
   /** The turn's last message id - the idempotency seed. */
   messageId?: ObjectIdLike | string | null;
+  sentAt?: Date | null;
   transcript?: { role: string; text: string }[];
   /** True when the lead has asked to stop. No reminder, no nudge. */
   optedOut?: boolean;
@@ -148,6 +149,7 @@ export const createLeadCommitmentService = ({
     conversationId,
     text,
     messageId,
+    sentAt,
     transcript = [],
     optedOut = false,
   }: ExtractLeadCommitmentParams = {}): Promise<{
@@ -218,7 +220,7 @@ export const createLeadCommitmentService = ({
       }
 
       // The model returned a PHRASE. This is where it becomes an instant - or doesn't.
-      const when = resolveReminderTime(verdict.when, { now: now(), timezone });
+      const when = resolveReminderTime(verdict.when, { now: sentAt ?? now(), timezone });
 
       // "I'll get back to you" with no time, or "in the evening", which is not a time. No
       // reminder rather than one at an hour nobody chose. The message is still in the inbox.

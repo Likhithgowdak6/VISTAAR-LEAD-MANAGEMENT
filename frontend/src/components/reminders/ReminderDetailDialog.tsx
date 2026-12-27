@@ -21,6 +21,8 @@ import {
   errorMessage,
   type FollowUpTask,
 } from '../types';
+import CallAction from '../lead/CallAction';
+import RevealPhone from '../lead/RevealPhone';
 import CallOutcomeDialog from '../calls/CallOutcomeDialog';
 import RescheduleReminderDialog from './RescheduleReminderDialog';
 
@@ -87,6 +89,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
   useMobileBackLayer({ active: true, onBack: onClose });
 
   const [task, setTask] = useState<FollowUpTask | null>(null);
+  const [contactId, setContactId] = useState<string | null>(null);
   const [leadName, setLeadName] = useState<string | null>(null);
   const [leadId, setLeadId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,6 +141,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
     // acted on.
     authedRequest((token) => getConversation({ token, conversationId }))
       .then((payload) => {
+        setContactId(payload.data?.contact?.id ?? null);
         setLeadName(payload.data?.conversation?.displayName ?? null);
         setLeadId(payload.data?.conversation?.leadId ?? null);
       })
@@ -222,12 +226,16 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
               >
                 Delete
               </Button>
+              <Button variant="ghost" disabled={busy} onClick={dismiss}>Open chat</Button>
               {pending ? (
                 <>
                   <Button variant="ghost" disabled={busy} onClick={handleCancel}
                     className="hover:bg-negative-soft hover:text-negative max-sm:h-10">
                     Cancel
                   </Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => void transition((token) =>
+                    rescheduleFollowUp({ token, taskId: reminderId, dueAt: new Date(Date.now() + 10 * 60_000).toISOString() }),
+                  )}>Snooze 10 min</Button>
                   <Button variant="secondary" icon="clock" disabled={busy}
                     onClick={() => setRescheduling(true)} className="max-sm:h-10">
                     Reschedule
@@ -299,6 +307,15 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
                   </dd>
                 </div>
 
+                {contactId && hasPermission(permissions, PERMISSIONS.CLIENT_PII_REVEAL) ? (
+                  <div>
+                    <dt className="text-meta text-fg-subtle">Phone</dt>
+                    <dd className="flex flex-wrap items-center gap-2">
+                      <RevealPhone key={contactId} contactId={contactId} />
+                      <CallAction conversationId={conversationId} contactId={contactId} />
+                    </dd>
+                  </div>
+                ) : null}
                 {task.note ? (
                   <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
                     <dt className="text-meta text-fg-subtle sm:leading-5">Notes</dt>

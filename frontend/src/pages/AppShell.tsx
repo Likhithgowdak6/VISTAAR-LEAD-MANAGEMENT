@@ -445,6 +445,19 @@ const AppShell = () => {
   // every other modal in the app now does. Two layers for one dialog would need two back
   // presses to dismiss it.
 
+  const openTaskTarget = useCallback(
+    ({ conversationId, reminderId }: { conversationId: string | null; reminderId: string }) => {
+      if (conversationId) {
+        openConversation(conversationId);
+        setOpenReminder({ reminderId, conversationId });
+      } else {
+        setOpenReminder(null);
+        setView('tasks');
+      }
+    },
+    [openConversation],
+  );
+
   /**
    * MOUNTED ONCE, HERE. AppShell renders only when authenticated and only once per session, so
    * this is the one place a device-wide concern belongs - putting it in the reminders page
@@ -463,22 +476,7 @@ const AppShell = () => {
   } = useReminderAlarms({
     authedRequest,
     enabled: Boolean(isAuthenticated),
-    onOpenReminder: useCallback(
-      ({ conversationId }: { reminderId: string; conversationId: string | null }) => {
-        // A lead reminder opens its conversation. A personal one - or a lead whose thread has
-        // since been deleted - has nowhere specific to land now that reminders live inside a
-        // lead's details, so it falls back to the inbox, which is always reachable. The
-        // notification itself still fires and still carries its text; only the destination
-        // changed.
-        if (conversationId) {
-          openConversation(conversationId);
-          return;
-        }
-
-        goToInbox();
-      },
-      [openConversation, goToInbox],
-    ),
+    onOpenReminder: openTaskTarget,
   });
 
   /**
@@ -493,19 +491,8 @@ const AppShell = () => {
   const { register: registerPush, unregister: unregisterPush } = usePushRegistration({
     authedRequest,
     enabled: Boolean(isAuthenticated),
-    onOpenReminder: useCallback(
-      ({ conversationId }: { taskId: string; conversationId?: string }) => {
-        // Same destination rule as a tapped local alarm: a lead reminder opens its thread, a
-        // personal one falls back to the inbox.
-        if (conversationId) {
-          openConversation(conversationId);
-          return;
-        }
-
-        goToInbox();
-      },
-      [openConversation, goToInbox],
-    ),
+    onOpenReminder: ({ taskId, conversationId }) =>
+      openTaskTarget({ reminderId: taskId, conversationId: conversationId ?? null }),
   });
 
   // Asked for once the session exists, not on mount: a permission prompt before sign-in has
@@ -549,30 +536,6 @@ const AppShell = () => {
   // exactly the people who can already see and act on reminders.
   const canManageTasks = can('reminders') && hasPermission(permissions, PERMISSIONS.CRM_TASKS_MANAGE);
   const canUseInstagram = can('instagram');
-
-  /**
-   * Opening a task from the Tasks screen.
-   *
-   * THE SAME PATH A TAPPED WHATSAPP LINK TAKES. `openConversation` plus `setOpenReminder` is
-   * exactly what the deep-link handler above does, so a task opened here and a reminder opened
-   * from a notification land on the same thread with the same dialog over it - one destination
-   * concept, not two that drift apart.
-   *
-   * `conversationOriginRef` inside `openConversation` is what makes closing the thread return
-   * to Tasks rather than stranding the owner in the inbox.
-   */
-  const openTaskTarget = useCallback(
-    ({ conversationId, reminderId }: { conversationId: string | null; reminderId: string }) => {
-      if (!conversationId) {
-        // A personal reminder has no lead and no destination. The card does not offer this.
-        return;
-      }
-
-      openConversation(conversationId);
-      setOpenReminder({ reminderId, conversationId });
-    },
-    [openConversation],
-  );
 
   /**
    * The same sections the masthead strip offers, as data, for the phone's menu sheet. Built
@@ -802,6 +765,7 @@ const AppShell = () => {
                 // Reminders are managed inside the lead panel now, so the two things the old
                 // Reminders page owned - re-arming device alarms after a change, and telling the
                 // owner whether this phone will ring - are handed down to it here.
+                onOpenReminder={canManageTasks ? openTaskTarget : undefined}
                 onRemindersChanged={syncAlarms}
                 remindersRefreshKey={remindersRefreshKey}
                 reminderAlarms={
@@ -883,6 +847,7 @@ const AppShell = () => {
           the link lands. Gated on the selection so it can never hang over a different thread. */}
       {openReminder && selectedId === openReminder.conversationId ? (
         <ReminderDetailDialog
+          key={openReminder.reminderId}
           reminderId={openReminder.reminderId}
           conversationId={openReminder.conversationId}
           onClose={() => setOpenReminder(null)}

@@ -22,6 +22,7 @@ import { env } from '../../../config/env.js';
 import { logger as defaultLogger } from '../../../config/logger.js';
 import { isTooLateToAnswer } from '../../../constants/late-reply.js';
 import { MESSAGE_DIRECTIONS } from '../../../constants/message-directions.js';
+import { buildTranscript } from '../../ai-brain/ai-brain-transcript.js';
 import { MESSAGE_TYPES, type MessageType } from '../../../constants/message-types.js';
 import { SALES_REJECTION_PAUSED_REASON } from '../../../constants/sales-rejection.js';
 import { type ObjectIdLike } from '../../../types/common.js';
@@ -337,7 +338,13 @@ export const createInboundTurnService = ({
     // queue for a classifier that did not answer. Skipped on an old message as well: "tomorrow at
     // 5" would be counted from today.
     if (!conversation.aiTurn?.reason && readableForReminder) {
-      await extractLeadCommitment?.({ ...common, messageId: turn.messageId });
+      // Only include earlier delivered turns. The current burst is already in text.
+      const first = thread[0];
+      const earlier = first ? messages.slice(messages.indexOf(first) + 1) : [];
+      const transcript = buildTranscript(earlier.filter((message) =>
+        message.direction === MESSAGE_DIRECTIONS.IN || REACHED_CUSTOMER.has(message.status ?? ''),
+      ));
+      await extractLeadCommitment?.({ ...common, messageId: turn.messageId, sentAt, transcript });
     }
 
     // THEN: has this lead decided not to go ahead at all?

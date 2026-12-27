@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { canBuyCredits, pauseCopy as pauseCopyFor } from '../api/aiCredits';
+import { ApiError } from '../api/client';
 import { generateAiDraft } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
@@ -59,7 +60,9 @@ const ReplySuggestionDialog = ({ conversationId, onClose, onUse }: Props) => {
       setText(draft);
     } catch (failure) {
       if (!request.signal.aborted) {
-        if (aiPauseCode(failure)) setPausedByServer(errorMessage(failure, 'AI is paused for this workspace.'));
+        if (failure instanceof ApiError && failure.code === 'AI_DISABLED') {
+          setError('Reply drafts are disabled on this server. Ask the server administrator to enable AI_ENABLED. You can still write a reply here.');
+        } else if (aiPauseCode(failure)) setPausedByServer(errorMessage(failure, 'AI is paused for this workspace.'));
         else setError(errorMessage(failure, 'Unable to suggest a reply.'));
       }
     } finally {

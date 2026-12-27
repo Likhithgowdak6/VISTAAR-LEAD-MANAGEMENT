@@ -75,6 +75,8 @@ describe('showing the reminder', () => {
     expect(screen.getByText(/Still open/)).toBeInTheDocument();
     expect(await screen.findByText(/Vaishu/)).toBeInTheDocument();
     expect(screen.getByText(/L-1042/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open chat' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Snooze 10 min' })).toBeEnabled();
   });
 
   it('SCOPES THE LOOKUP TO THE LEAD THE LINK NAMED', async () => {

@@ -127,6 +127,13 @@ describe('creating a reminder from a commitment', () => {
     );
   });
 
+  it('uses the calendar day of the message for a delayed turn', async () => {
+    const h = createHarness();
+    await h.run('contact me tomorrow at 5 pm', { sentAt: new Date('2026-10-10T18:29:00Z') });
+    const [[params]] = h.createFollowUpTask.mock.calls;
+    expect((params.dueAt as Date).toISOString()).toBe('2026-10-11T11:30:00.000Z');
+  });
+
   it('resolves the phrase the model returned into an instant, in the business timezone', async () => {
     const h = createHarness();
 
