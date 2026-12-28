@@ -587,6 +587,19 @@ export const applyProviderDeliveryStatus = async ({
   ).exec();
 };
 
+/** Never cancel staff messages, payment notices or an already claimed provider send. */
+export const cancelWaitingAiReplies = ({ conversationId, organizationId, now = new Date() }: {
+  conversationId: ObjectIdLike; organizationId?: ObjectIdLike; now?: Date;
+}) => Message.updateMany(
+  {
+    conversationId, organizationId, direction: MESSAGE_DIRECTIONS.OUT, authoredBy: MESSAGE_AUTHORS.AI,
+    status: { $in: [MESSAGE_STATUSES.CREATED, MESSAGE_STATUSES.QUEUED, MESSAGE_STATUSES.FAILED] },
+    paymentContext: null, createdAt: { $lte: now },
+  },
+  { $set: { status: MESSAGE_STATUSES.FAILED_PERMANENT, statusUpdatedAt: now,
+    lastDeliveryError: 'superseded_by_staff', nextAttemptAt: null } },
+).exec();
+
 export interface CancelQueuedMessagesForConversationParams {
   conversationId?: ObjectIdLike;
   organizationId?: ObjectIdLike;

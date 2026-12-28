@@ -78,7 +78,7 @@ export const createDeliveryRunner = ({
     asBoolean(config.WHATSAPP_SEND_TEXT_POC_ENABLED) &&
     asBoolean(config.WHATSAPP_OUTBOUND_DELIVERY_ENABLED);
 
-  const intervalMs = Number(config.WHATSAPP_OUTBOUND_POLL_INTERVAL_MS ?? 5000);
+  const intervalMs = Number(config.WHATSAPP_OUTBOUND_POLL_INTERVAL_MS ?? 1000);
 
   const drainActiveAccounts = async () => {
     if (running) {

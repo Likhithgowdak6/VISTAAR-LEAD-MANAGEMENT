@@ -109,6 +109,7 @@ export interface ConversationDocument {
    */
   aiMode: AiMode;
   /** When the owner was last detected typing manually into this chat from their own phone. */
+  staffResume?: { at: Date; anchor: Date; actor: Types.ObjectId } | null;
   ownerLastTypedAt: Date | null;
   /** The owner wrote first, from their phone. Such a chat is never read or asked about. */
   phoneStartedAt: Date | null;
@@ -571,6 +572,7 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
       default: AI_MODES.QUALIFYING,
     },
 
+    staffResume: { type: mongoose.Schema.Types.Mixed, default: undefined },
     ownerLastTypedAt: {
       type: Date,
       default: null,

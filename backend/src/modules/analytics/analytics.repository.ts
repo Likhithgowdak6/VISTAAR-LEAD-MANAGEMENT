@@ -522,6 +522,7 @@ export const buildAiMessagePipeline = (input: ConversationMatchInput): PipelineS
       organizationId: input.scope.organizationId,
       direction: MESSAGE_DIRECTIONS.OUT,
       authoredBy: MESSAGE_AUTHORS.AI,
+      lastDeliveryError: { $nin: ['automation_paused_before_send', 'superseded_by_staff', 'HUMAN_TAKEOVER', 'superseded_by_inbound', 'stale_ai_message_dropped', 'recipient_opted_out', 'lead_rejected_service'] },
       sentAt: { $gte: input.from, $lt: input.to },
     },
   },

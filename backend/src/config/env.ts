@@ -183,7 +183,7 @@ export const envSchema = z.object({
 
   WHATSAPP_OUTBOUND_LEASE_MS: z.coerce.number().int().min(30_000).max(900_000).default(120_000),
 
-  WHATSAPP_OUTBOUND_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(60000).default(5000),
+  WHATSAPP_OUTBOUND_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(60000).default(1000),
 
   // Where attachment bytes live. Outside the git checkout and outside anything Caddy serves:
   // media is read back only through an authenticated route, never as a static file.
@@ -230,9 +230,9 @@ export const envSchema = z.object({
   WHATSAPP_OWNER_NUMBER: z.string().default(''),
 
   // Human-like delay window applied before an AI-authored message is eligible to send.
-  WHATSAPP_HUMAN_DELAY_MIN_MS: z.coerce.number().int().min(0).default(60000),
+  WHATSAPP_HUMAN_DELAY_MIN_MS: z.coerce.number().int().min(0).default(250),
 
-  WHATSAPP_HUMAN_DELAY_MAX_MS: z.coerce.number().int().min(0).default(120000),
+  WHATSAPP_HUMAN_DELAY_MAX_MS: z.coerce.number().int().min(0).default(750),
 
   // AI-authored sends are held back during this local-hour window. start === end (default
   // 0/0) disables quiet hours (24/7 sending allowed).
@@ -249,7 +249,7 @@ export const envSchema = z.object({
   // four replies talking over someone who is still typing. With it, they are one turn and one
   // answer. Capped at 30s because this is latency a waiting customer feels directly - the goal
   // is to catch a burst, not to make the studio look slow. 0 disables batching entirely.
-  WHATSAPP_INBOUND_DEBOUNCE_MS: z.coerce.number().int().min(0).max(30_000).default(3_000),
+  WHATSAPP_INBOUND_DEBOUNCE_MS: z.coerce.number().int().min(0).max(30_000).default(2200),
 
   // Step-by-step pipeline tracing for a message travelling through the system (see
   // observability/pipeline-trace.ts): one aligned terminal line per stage, and a loud STOPPED

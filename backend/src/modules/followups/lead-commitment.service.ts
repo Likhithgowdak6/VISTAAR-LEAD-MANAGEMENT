@@ -29,6 +29,7 @@ import { getOwnerActorForOrganization as defaultGetOwnerActor } from '../ai-brai
 import { setPromisedFollowUp as defaultSetPromisedFollowUp } from '../conversations/conversation.repository.js';
 import { workspaceFeatureEnabled } from '../organizations/feature-access.service.js';
 import {
+  cancelLeadCommitment as defaultCancelLeadCommitment,
   createFollowUpTask as defaultCreateFollowUpTask,
   findFollowUpTasksByConversation as defaultFindTasksByConversation,
   rescheduleReminder as defaultRescheduleReminder,
@@ -68,6 +69,7 @@ export interface CreateLeadCommitmentServiceOptions {
   getOwnerActor?: typeof defaultGetOwnerActor;
   createFollowUpTask?: typeof defaultCreateFollowUpTask;
   findTasksByConversation?: typeof defaultFindTasksByConversation;
+  cancelLeadCommitment?: typeof defaultCancelLeadCommitment;
   rescheduleReminder?: typeof defaultRescheduleReminder;
   /** Records the lead-facing half of the promise. See promise-follow-up.service.ts. */
   setPromisedFollowUp?: typeof defaultSetPromisedFollowUp;
@@ -86,6 +88,7 @@ export const createLeadCommitmentService = ({
   getOwnerActor = defaultGetOwnerActor,
   createFollowUpTask = defaultCreateFollowUpTask,
   findTasksByConversation = defaultFindTasksByConversation,
+  cancelLeadCommitment = defaultCancelLeadCommitment,
   rescheduleReminder = defaultRescheduleReminder,
   setPromisedFollowUp = defaultSetPromisedFollowUp,
   enqueueCommitmentRetry = defaultEnqueueCommitmentRetry,
@@ -181,6 +184,23 @@ export const createLeadCommitmentService = ({
 
       if (!remindersOn && !promisesOn) {
         return nothing;
+      }
+
+      // A narrow cancellation request must never become a new outgoing promise.
+      if (/^(?:please )?(?:cancel (?:tomorrow['’]s call|(?:the |our )?call tomorrow)|don['’]t call me tomorrow)[.!]?$/i.test(body)) {
+        if (!remindersOn) return nothing;
+        const day = resolveReminderTime('tomorrow at 12 pm', { now: sentAt ?? now(), timezone });
+        if (day.kind !== 'resolved') return nothing;
+        const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: timezone });
+        const tasks = await findTasksByConversation({ organizationId, conversationId, status: FOLLOWUP_STATUSES.PENDING, limit: 50 });
+        const matches = tasks.filter((task) => task.source === REMINDER_SOURCES.LEAD_COMMITMENT &&
+          calendar.format(task.dueAt) === calendar.format(day.dueAt) &&
+          /\b(call|connect|speak|phone|ring)\b/i.test([task.title, task.sourceQuote].join(' ')));
+        if (tasks.length >= 50 || matches.length !== 1) return nothing;
+        const task = matches[0]!;
+        const cancelled = await cancelLeadCommitment({ taskId: task._id, organizationId, conversationId, dueAt: task.dueAt });
+        if (cancelled) await getNextFollowUpSync().syncQuietly({ organizationId, conversationId });
+        return { created: false, updated: Boolean(cancelled) };
       }
 
       const verdict = await aiBrainClient.classifyCommitment({
@@ -281,6 +301,8 @@ export const createLeadCommitmentService = ({
           dueAt: when.dueAt,
           timezone: when.timezone,
         });
+
+        await getNextFollowUpSync().syncQuietly({ organizationId, conversationId });
 
         // "Make it 6 instead" moves BOTH halves. An unconditional `$set` on the conversation,
         // so the lead is messaged once, at the time they last named - not twice, at both. Only

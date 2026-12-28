@@ -512,6 +512,7 @@ def build_ai_message_pipeline(input: ConversationMatchInput) -> list[dict[str, A
                 "organizationId": input.scope.organization_id,
                 "direction": MESSAGE_OUT,
                 "authoredBy": AUTHOR_AI,
+                "lastDeliveryError": {"$nin": ['automation_paused_before_send', 'superseded_by_staff', 'HUMAN_TAKEOVER', 'superseded_by_inbound', 'stale_ai_message_dropped', 'recipient_opted_out', 'lead_rejected_service']},
                 "sentAt": {"$gte": input.from_, "$lt": input.to},
             }
         },

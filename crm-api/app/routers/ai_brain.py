@@ -233,6 +233,38 @@ async def resolve_approval(
         raise map_ai_brain_error(error)
 
 
+class TakeoverDuration(BaseModel):
+    duration: Literal["manual", "15", "30", "60", "next"]
+
+
+@router.post("/conversations/{conversationId}/staff-resume")
+async def schedule_resume(conversationId: str, body: TakeoverDuration, auth: AuthContext = Depends(_require_automation)):
+    from datetime import datetime, timezone
+    from app import db
+    from app.takeover import STAFF, deadline
+    cid = _validate_object_id(conversationId)
+    await _instagram_lock_guard(auth, cid)
+    try:
+        conv = await load_visible_conversation_for_actor(
+            conversation_id=cid, organization_id=auth.organization_id,
+            actor_id=auth.user_id, permissions=auth.permissions)
+    except (ConversationAccessDenied, ConversationNotFound) as exc:
+        raise map_ai_brain_error(exc)
+    anchor = conv.get("ownerLastTypedAt")
+    if not anchor:
+        raise HTTPException(409, "No current staff takeover.")
+    at = deadline(datetime.now(timezone.utc), body.duration)
+    plan = {"at": at, "anchor": anchor, "actor": auth.user_id} if at else None
+    result = await db.get_database()["conversations"].update_one(
+        {"_id": conv["_id"], "organizationId": auth.organization_id, "aiAutomationEnabled": False,
+         "aiAutomationPausedReason": STAFF, "ownerLastTypedAt": anchor, "optedOutAt": None,
+         "salesRejectedAt": None, "deletedAt": None},
+        {"$set": {"staffResume": plan}})
+    if not result.matched_count:
+        raise HTTPException(409, "The conversation changed. Refresh the chat.")
+    return {"data": {"at": at}}
+
+
 @router.post("/conversations/{conversationId}/automation")
 async def set_automation(
     conversationId: str,

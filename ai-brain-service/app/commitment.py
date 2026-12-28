@@ -84,6 +84,10 @@ def classify(message: str, transcript=None) -> dict:
             "confidence": 1.0,
         }
 
+    # No appointment or sales rejection can be expressed by a standalone greeting.
+    if text.lower().strip(" .!?") in {"hi", "hii", "hello", "hey", "good morning", "good evening", "namaste"}:
+        return {"action": NONE_ACTION, "when": "", "task": "", "quote": "", "confidence": 0.0}
+
     system = prompts.COMMITMENT_SYSTEM.format(
         transcript=_transcript_text(transcript) or "(no earlier messages)",
         message=text,

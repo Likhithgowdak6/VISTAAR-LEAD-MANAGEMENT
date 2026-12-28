@@ -20,6 +20,7 @@ export interface SerializedMessage {
   body: unknown;
   mediaObjectKey: unknown;
   media: SerializedMessageMedia;
+  authoredBy: unknown;
   sentByUserId: string | null;
   status: unknown;
   sentAt: string | null;
@@ -63,6 +64,7 @@ export const serializeMessage = (message: unknown): SerializedMessage | null => 
       storageStatus: media?.storageStatus ?? 'not_applicable',
       isVoiceNote: media?.isVoiceNote === true,
     },
+    authoredBy: value.authoredBy ?? null,
     sentByUserId: serializeId(value.sentByUserId),
     status: value.status,
     sentAt: serializeDate(value.sentAt),

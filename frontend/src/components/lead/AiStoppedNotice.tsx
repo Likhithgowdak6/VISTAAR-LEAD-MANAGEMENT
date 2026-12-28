@@ -9,7 +9,7 @@
  */
 import { useState } from 'react';
 
-import { setAiAutomation } from '../../api/endpoints';
+import { scheduleStaffResume, setAiAutomation } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Icon } from '../../crm/ui/icons';
 import { Button } from '../../crm/ui/primitives';
@@ -20,7 +20,7 @@ import { type AuthValue, type ConversationSummary, errorMessage } from '../types
 const ENDLESS_CHAT_PREFIX = 'Stopped to avoid an endless chat: ';
 
 type Props = {
-  conversation: Pick<ConversationSummary, 'id' | 'kind' | 'aiAutomationEnabled' | 'aiAutomationPausedReason' | 'optedOutAt'>;
+  conversation: Pick<ConversationSummary, 'id' | 'kind' | 'aiAutomationEnabled' | 'aiAutomationPausedReason' | 'optedOutAt'> & { staffResumeAt?: string | null };
   onResumed: () => void;
 };
 
@@ -34,8 +34,22 @@ const AiStoppedNotice = ({ conversation, onResumed }: Props) => {
     return null;
   }
 
+  const takeover = reason.startsWith('You replied here');
   const endlessChat = reason.startsWith(ENDLESS_CHAT_PREFIX);
   const detail = endlessChat ? reason.slice(ENDLESS_CHAT_PREFIX.length) : reason;
+
+  const schedule = async (duration: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await authedRequest((token) => scheduleStaffResume({ token, conversationId: conversation.id, duration }));
+      onResumed();
+    } catch (failure) {
+      setError(errorMessage(failure, 'Unable to schedule AI resume.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const resume = async () => {
     setBusy(true);
@@ -56,13 +70,28 @@ const AiStoppedNotice = ({ conversation, onResumed }: Props) => {
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-dense font-semibold text-fg">
-            {endlessChat ? 'The AI stopped: this looks like another chatbot' : 'The AI is not replying in this chat'}
+            {takeover ? 'AI paused — staff takeover' : endlessChat ? 'The AI stopped: this looks like another chatbot' : 'The AI is not replying in this chat'}
           </p>
           <p className="line-clamp-2 text-meta text-fg-muted" title={detail}>{detail.charAt(0).toUpperCase() + detail.slice(1)}</p>
           {error ? <p role="alert" className="mt-1 text-meta font-medium text-negative">{error}</p> : null}
         </div>
         {hasPermission(permissions, PERMISSIONS.AI_AUTOMATION_MANAGE) ? (
-          <Button size="sm" variant="secondary" loading={busy} onClick={() => void resume()}>Turn AI back on</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {takeover ? (
+              <select className="max-w-full rounded-ctl border border-line bg-surface p-2 text-meta text-fg"
+                aria-label="Resume AI automatically" disabled={busy} value=""
+                onChange={(event) => void schedule(event.target.value)}>
+                <option value="" disabled>{conversation.staffResumeAt
+                  ? 'Resumes ' + new Date(conversation.staffResumeAt).toLocaleString() : 'Resume manually'}</option>
+                <option value="manual">Keep paused</option>
+                <option value="15">In 15 minutes</option>
+                <option value="30">In 30 minutes</option>
+                <option value="60">In 1 hour</option>
+                <option value="next">Next weekday at 9 am</option>
+              </select>
+            ) : null}
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => void resume()}>Resume AI</Button>
+          </div>
         ) : null}
       </div>
     </section>

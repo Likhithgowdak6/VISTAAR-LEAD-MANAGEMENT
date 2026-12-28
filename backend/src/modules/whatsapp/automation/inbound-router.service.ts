@@ -67,6 +67,8 @@ import {
   type PhoneStartedChatService,
 } from './phone-started-chat.service.js';
 
+import { cancelWaitingAiReplies } from '../../messages/message.repository.js';
+
 export const OWNER_TAKEOVER_REASON = 'You replied here, so the AI stepped back.';
 
 export interface ContactRepositoryLike {
@@ -82,6 +84,7 @@ export interface ConversationRepositoryLike {
     whatsappAccountId?: ObjectIdLike;
     contactId?: ObjectIdLike;
   }) => Promise<ConversationDocument | null>;
+  cancelWaitingAiReplies?: typeof cancelWaitingAiReplies;
   markOwnerTookOver: (options: {
     conversationId?: ObjectIdLike;
     organizationId?: ObjectIdLike;
@@ -168,6 +171,7 @@ export const createInboundMessageRouter = ({
   conversationRepository = {
     findConversationByAccountAndContact: defaultFindConversationByAccountAndContact,
     markOwnerTookOver: defaultMarkOwnerTookOver,
+    cancelWaitingAiReplies,
   },
   ownerPhoneMessages = createOwnerPhoneMessageService(),
   computeContactProviderKey = defaultComputeContactProviderKey as (jid: unknown) => string | null,
@@ -333,6 +337,13 @@ export const createInboundMessageRouter = ({
       organizationId,
       pausedReason: OWNER_TAKEOVER_REASON,
     });
+
+    try {
+      await conversationRepository.cancelWaitingAiReplies?.({ organizationId, conversationId: conversation._id });
+    } catch {
+      // The send-time automation check remains authoritative if queue cleanup fails.
+      logger?.error?.('Could not cancel waiting AI replies on takeover.', {});
+    }
 
     // After the pause, never before it: stepping back is the part that cannot wait.
     await ownerPhoneMessages.record({

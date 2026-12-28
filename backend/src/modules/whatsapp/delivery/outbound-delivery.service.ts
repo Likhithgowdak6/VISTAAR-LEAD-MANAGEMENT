@@ -343,6 +343,7 @@ export const createOutboundDeliveryService = ({
 
     trace.pass(PIPELINE_STAGE.OUTBOUND_DELIVERY, () => ({
       step: 'claimed',
+      queueMs: message.createdAt ? now().getTime() - message.createdAt.getTime() : null,
       message: message._id.toString(),
       conversation: message.conversationId?.toString(),
       author: message.authoredBy,
@@ -794,6 +795,8 @@ export const createOutboundDeliveryService = ({
               text: message.body,
             });
 
+      const acceptedAt = now().getTime();
+
       // FIRST, before any database write. WhatsApp reflects our own send back within a tenth of a
       // second, and a reflection the echo guard does not know yet reads as the owner typing: the AI
       // steps back from a lead nobody took over. It never throws.
@@ -820,6 +823,8 @@ export const createOutboundDeliveryService = ({
         organizationId,
         authoredByAi: message.authoredBy === MESSAGE_AUTHORS.AI,
         outcome: 'sent',
+        ...(message.authoredBy === MESSAGE_AUTHORS.AI && message.sentAt && message.body
+          ? { preview: { at: message.sentAt, text: message.body } } : {}),
         now: now(),
       }).catch((error: unknown) => {
         const err = error as { code?: unknown; name?: unknown };
@@ -831,6 +836,7 @@ export const createOutboundDeliveryService = ({
 
       trace.pass(PIPELINE_STAGE.OUTBOUND_DELIVERY, () => ({
         step: 'sent',
+        queuedToAcceptedMs: message.createdAt ? acceptedAt - message.createdAt.getTime() : null,
         message: message._id.toString(),
         to: maskTraceJid(recipient),
         providerMessageId: result?.providerMessageId ?? '(none returned)',

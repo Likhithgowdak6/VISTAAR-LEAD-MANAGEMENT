@@ -46,6 +46,7 @@ const createHarness = ({
   const conversationRepository = {
     findConversationByAccountAndContact: vi.fn(),
     markOwnerTookOver: vi.fn(),
+    cancelWaitingAiReplies: vi.fn(),
   };
   const computeContactProviderKey = vi.fn((jid: unknown) => (jid ? `key:${jid}` : null));
   const publishEvent = vi.fn().mockResolvedValue(true);
@@ -203,6 +204,9 @@ describe('routeInboundMessage', () => {
       } as never,
     });
 
+    expect(conversationRepository.cancelWaitingAiReplies).toHaveBeenCalledWith({
+      conversationId: 'conv-1', organizationId: 'org-1',
+    });
     expect(conversationRepository.markOwnerTookOver).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: 'conv-1', organizationId: 'org-1' }),
     );

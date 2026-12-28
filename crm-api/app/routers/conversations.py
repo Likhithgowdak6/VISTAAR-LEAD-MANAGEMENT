@@ -346,6 +346,7 @@ async def get_messages(
         limit=limit,
     )
 
+    from app.takeover import SAFE_CODES
     serialized_msgs = []
     for m in messages:
         serialized_msgs.append({
@@ -353,6 +354,9 @@ async def get_messages(
             "conversationId": serialize_id(m.get("conversationId")),
             "direction": m.get("direction"),
             "senderType": m.get("senderType"),
+            "sentByUserId": serialize_id(m.get("sentByUserId")),
+            "authoredBy": m.get("authoredBy"),
+            "lastDeliveryError": m.get("lastDeliveryError") if m.get("lastDeliveryError") in SAFE_CODES else None,
             "status": m.get("status"),
             "body": m.get("body"),
             "media": m.get("media"),
@@ -1032,9 +1036,11 @@ async def post_message(
     res = await db.get_database()["messages"].insert_one(msg_doc)
     msg_doc["_id"] = res.inserted_id
 
+    from app.takeover import staff_sent
+    await staff_sent(db.get_database(), _to_object_id(org_id), _to_object_id(conversationId), now_dt)
     # Touch conversation
     await db.get_database()["conversations"].update_one(
-        {"_id": _to_object_id(conversationId)},
+        {"_id": _to_object_id(conversationId), "organizationId": _to_object_id(org_id)},
         {
             "$set": {
                 "lastMessageAt": now_dt,

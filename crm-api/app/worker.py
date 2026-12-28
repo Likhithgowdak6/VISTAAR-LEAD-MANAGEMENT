@@ -35,6 +35,8 @@ async def run_worker() -> None:
     # Ensure database indexes - fail fast if safety index cannot be ensured
     try:
         await ensure_daily_jobs_indexes()
+        await db.get_database()["conversations"].create_index(
+            [("staffResume.at", 1)], sparse=True, name="staff_resume_due")
         from app.billing_indexes import ensure_billing_indexes
         await ensure_billing_indexes()
         logger.info("Verified MongoDB unique compound index `uniq_daily_job_run`.")

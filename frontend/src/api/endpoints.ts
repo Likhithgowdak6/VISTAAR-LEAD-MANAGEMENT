@@ -1521,6 +1521,11 @@ export interface SetAiAutomationParams extends ConversationIdParams {
   enabled: boolean;
 }
 
+export const scheduleStaffResume = ({ token, conversationId, duration }: ConversationIdParams & { duration: string }) =>
+  apiFetch(`/ai-brain/conversations/${conversationId}/staff-resume`, {
+    method: 'POST', token, body: { duration },
+  });
+
 export const setAiAutomation = ({
   token,
   conversationId,

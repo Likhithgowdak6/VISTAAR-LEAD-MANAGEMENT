@@ -413,6 +413,7 @@ export interface Conversation {
   /** Whether ai-brain-service may auto-run the qualifying chat for this conversation. */
   aiAutomationEnabled: boolean;
   /** Set when the AI escalated and stopped automating; cleared when a human re-enables it. */
+  staffResumeAt?: string | null;
   aiAutomationPausedReason: string | null;
   /** What the agent is for here. `post_booking` never sells; `off` is silent. */
   aiMode: AiMode;
@@ -492,6 +493,7 @@ export interface Message {
   body: string | null;
   mediaObjectKey: string | null;
   media: MessageMedia;
+  authoredBy?: 'ai' | 'human' | null;
   sentByUserId: string | null;
   status: MessageStatus;
   sentAt: string | null;

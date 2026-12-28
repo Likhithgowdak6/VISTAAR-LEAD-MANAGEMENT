@@ -1118,6 +1118,7 @@ export const markOwnerTookOver = ({
         aiAutomationEnabled: false,
         aiAutomationPausedReason: pausedReason,
         ownerLastTypedAt: now,
+        staffResume: null,
         ...(startedFromPhone ? { phoneStartedAt: now } : {}),
       },
     } as UpdateQuery<ConversationDocument>,
@@ -2898,6 +2899,7 @@ export interface RecordOutboundDeliveryOutcomeParams {
   organizationId?: ObjectIdLike;
   /** True when the message that just settled was written by the AI rather than a person. */
   authoredByAi?: boolean;
+  preview?: { at: Date; text: string };
   /** 'sent' - it reached WhatsApp. 'failed' - it will not be retried. */
   outcome: 'sent' | 'failed';
   now?: Date;
@@ -2920,6 +2922,7 @@ export const recordOutboundDeliveryOutcome = ({
   conversationId,
   organizationId,
   authoredByAi = false,
+  preview,
   outcome,
   now = new Date(),
 }: RecordOutboundDeliveryOutcomeParams) => {
@@ -2942,7 +2945,15 @@ export const recordOutboundDeliveryOutcome = ({
   return Conversation.updateOne(
     { _id: conversationId, organizationId },
     { $set: update },
-  ).exec();
+  ).exec().then(async (result) => {
+    if (preview && authoredByAi && outcome === 'sent') {
+      await Conversation.updateOne(
+        { _id: conversationId, organizationId, lastMessageAt: preview.at },
+        { $set: { lastMessagePreview: preview.text.slice(0, 500) } },
+      ).exec();
+    }
+    return result;
+  });
 };
 
 export const confirmLeadQualification = ({

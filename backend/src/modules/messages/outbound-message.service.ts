@@ -193,7 +193,10 @@ export const createOutboundMessageService = ({
           conversationId: conversation._id,
           organizationId,
           lastMessageAt: sentAt,
-          lastMessagePreview: preview.slice(0, CONVERSATION_PREVIEW_MAX_LENGTH),
+          // AI drafts can still be cancelled. Publish their text only after WhatsApp accepts it.
+          ...(authoredBy === MESSAGE_AUTHORS.AI ? {} : {
+            lastMessagePreview: preview.slice(0, CONVERSATION_PREVIEW_MAX_LENGTH),
+          }),
           unreadCountIncrement: 0,
           // Set at enqueue time, same as `lastMessageAt` above and Phase 1's existing timing for
           // this call site - not deferred to actual delivery.

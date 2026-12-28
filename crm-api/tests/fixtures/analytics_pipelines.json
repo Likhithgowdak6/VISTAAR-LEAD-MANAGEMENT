@@ -9597,6 +9597,17 @@
             "$lt": {
               "__d": "2026-03-31T18:30:00.000Z"
             }
+          },
+          "lastDeliveryError": {
+            "$nin": [
+              "automation_paused_before_send",
+              "superseded_by_staff",
+              "HUMAN_TAKEOVER",
+              "superseded_by_inbound",
+              "stale_ai_message_dropped",
+              "recipient_opted_out",
+              "lead_rejected_service"
+            ]
           }
         }
       },
@@ -9724,6 +9735,17 @@
             "$lt": {
               "__d": "2026-03-31T18:30:00.000Z"
             }
+          },
+          "lastDeliveryError": {
+            "$nin": [
+              "automation_paused_before_send",
+              "superseded_by_staff",
+              "HUMAN_TAKEOVER",
+              "superseded_by_inbound",
+              "stale_ai_message_dropped",
+              "recipient_opted_out",
+              "lead_rejected_service"
+            ]
           }
         }
       },
@@ -9855,6 +9877,17 @@
             "$lt": {
               "__d": "2026-03-31T18:30:00.000Z"
             }
+          },
+          "lastDeliveryError": {
+            "$nin": [
+              "automation_paused_before_send",
+              "superseded_by_staff",
+              "HUMAN_TAKEOVER",
+              "superseded_by_inbound",
+              "stale_ai_message_dropped",
+              "recipient_opted_out",
+              "lead_rejected_service"
+            ]
           }
         }
       },

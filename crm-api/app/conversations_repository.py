@@ -1560,6 +1560,7 @@ async def update_automation_state(
             "$set": {
                 "aiAutomationEnabled": ai_automation_enabled,
                 "aiAutomationPausedReason": ai_automation_paused_reason,
+                "staffResume": None,
                 "updatedAt": now_dt,
             }
         },

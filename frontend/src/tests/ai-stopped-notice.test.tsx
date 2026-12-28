@@ -22,6 +22,15 @@ const show = (conversation: object = paused, onResumed = vi.fn()) => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('AiStoppedNotice', () => {
+  it('offers a scoped, optional takeover timer', async () => {
+    signIn([PERMISSIONS.AI_AUTOMATION_MANAGE]);
+    endpoints.scheduleStaffResume.mockResolvedValue({ data: {} });
+    const onResumed = show({ ...paused, aiAutomationPausedReason: 'You replied here, so the AI stepped back.' });
+    fireEvent.change(await screen.findByLabelText('Resume AI automatically'), { target: { value: '15' } });
+    expect(endpoints.scheduleStaffResume).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'c1', duration: '15' }));
+    await waitFor(() => expect(onResumed).toHaveBeenCalledOnce());
+  });
+
   it('says the other side looks like a chatbot, and turns the AI back on', async () => {
     signIn([PERMISSIONS.AI_AUTOMATION_MANAGE]);
     endpoints.setAiAutomation.mockResolvedValue({ data: {} });
@@ -29,7 +38,7 @@ describe('AiStoppedNotice', () => {
 
     expect(await screen.findByText(/looks like another chatbot/)).toBeInTheDocument();
     expect(screen.getByText('The same message arrived 3 times.')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn AI back on' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume AI' }));
 
     await waitFor(() => expect(onResumed).toHaveBeenCalledOnce());
     expect(endpoints.setAiAutomation).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'c1', enabled: true }));
@@ -40,7 +49,7 @@ describe('AiStoppedNotice', () => {
     endpoints.setAiAutomation.mockRejectedValue(new Error('Server is busy.'));
     const onResumed = show();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn AI back on' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume AI' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Server is busy.');
     expect(onResumed).not.toHaveBeenCalled();

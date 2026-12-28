@@ -360,9 +360,9 @@ const ConversationView = ({
   }, [loadInitial]);
 
   useEffect(() => {
-    const timer = setInterval(pollLatest, POLL_INTERVAL_MS);
+    const timer = setInterval(() => { void pollLatest(); void refreshDetail(); }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [pollLatest]);
+  }, [pollLatest, refreshDetail]);
 
   // Realtime: refetch this thread when its own conversation changes.
   useEffect(
@@ -620,6 +620,12 @@ const ConversationView = ({
           </header>
         )}
 
+        {conversation && conversation.kind !== 'owner_assistant' && !conversation.aiAutomationPausedReason ? (
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-1 text-meta text-fg-muted">
+            <span className={conversation.aiAutomationEnabled && !conversation.optedOutAt ? 'size-2 rounded-full bg-positive' : 'size-2 rounded-full bg-fg-subtle'} />
+            {conversation.optedOutAt ? 'AI disabled · Customer opted out' : conversation.aiAutomationEnabled ? 'AI replies enabled' : 'AI replies disabled'}
+          </div>
+        ) : null}
         {onOpenReminder && chatReminder?.dueAt && chatReminder.conversationId === conversationId ? (
           <button type="button" className="flex shrink-0 items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-left text-dense text-fg"
             onClick={() => onOpenReminder({ conversationId, reminderId: chatReminder.id })}>

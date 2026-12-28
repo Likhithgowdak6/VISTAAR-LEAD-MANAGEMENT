@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from app.takeover import CANCELLED
 from fastapi import APIRouter, Depends, Query, Response
 
 from app import db
@@ -47,7 +48,7 @@ async def monthly_report(auth: AuthContext, month: str | None, now: datetime) ->
         database.conversations.count_documents({**lead_match(org_id), "createdAt": window}),
         database.messages.count_documents({**automated, "status": {"$in": ["sent", "delivered", "read"]}}),
         database.messages.count_documents({**automated, "status": {"$in": list(FAILED_STATUSES)},
-                                          "lastDeliveryError": {"$ne": "HUMAN_TAKEOVER"}}),
+                                          "lastDeliveryError": {"$nin": list(CANCELLED)}}),
         database.capi_events.count_documents({"organizationId": org_id, "createdAt": window, "state": "failed"}),
     )
     return {

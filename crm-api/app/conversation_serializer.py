@@ -174,6 +174,7 @@ def serialize_conversation(conversation: Any) -> dict[str, Any] | None:
         "status": value.get("status"),
         "aiAutomationEnabled": value.get("aiAutomationEnabled") if value.get("aiAutomationEnabled") is not None else False,
         "aiAutomationPausedReason": value.get("aiAutomationPausedReason"),
+        "staffResumeAt": serialize_date(_to_date((value.get("staffResume") or {}).get("at"))),
         "aiMode": value.get("aiMode") or AI_MODES["QUALIFYING"],
         "nurtureEnabled": value.get("nurtureEnabled") if value.get("nurtureEnabled") is not None else True,
         "optedOutAt": serialize_date(_to_date(value.get("optedOutAt"))),

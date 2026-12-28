@@ -199,6 +199,16 @@ export const findDuePendingTasks = ({
     .limit(limit)
     .exec();
 
+/** Only cancel the exact pending commitment read by the detector. */
+export const cancelLeadCommitment = ({ taskId, organizationId, conversationId, dueAt }: {
+  taskId: ObjectIdLike; organizationId: ObjectIdLike; conversationId: ObjectIdLike; dueAt: Date;
+}) => FollowUpTask.findOneAndUpdate(
+  { _id: taskId, organizationId, conversationId, dueAt, deletedAt: null, source: 'lead_commitment',
+    status: FOLLOWUP_STATUSES.PENDING },
+  { $set: { status: FOLLOWUP_STATUSES.CANCELLED, cancelledAt: new Date() }, $inc: { version: 1 } },
+  { returnDocument: 'after' },
+).exec();
+
 export interface UpdateTaskStatusParams {
   taskId?: ObjectIdLike;
   organizationId?: ObjectIdLike;

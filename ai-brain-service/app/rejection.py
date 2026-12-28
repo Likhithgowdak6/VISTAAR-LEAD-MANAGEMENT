@@ -61,6 +61,10 @@ def classify(message: str, transcript=None) -> dict:
     if text == "":
         raise ValueError("nothing to classify")
 
+    # No appointment or sales rejection can be expressed by a standalone greeting.
+    if text.lower().strip(" .!?") in {"hi", "hii", "hello", "hey", "good morning", "good evening", "namaste"}:
+        return {"verdict": NONE_VERDICT, "quote": "", "confidence": 0.0}
+
     system = prompts.REJECTION_SYSTEM.format(
         transcript=_transcript_text(transcript) or "(no earlier messages)",
         message=text,

@@ -251,7 +251,9 @@ def create_all_runners() -> RunnerRegistry:
     from app.ai_billing import create_ai_action_sweep_runner
     from app.ai_credit_topups import create_ai_credit_reconciliation_runner
 
+    from app.takeover import resume_due
     registry = RunnerRegistry()
+    registry.register(IntervalRunner(name="staff_resume", tick=resume_due, interval_seconds=30))
     registry.register(create_delivery_runner())
     registry.register(create_realtime_outbox_runner())
     registry.register(create_lead_import_runner())

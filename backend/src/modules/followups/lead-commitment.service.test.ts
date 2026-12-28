@@ -56,6 +56,7 @@ const createHarness = ({
   }));
   const createFollowUpTask = vi.fn(async (p: Record<string, unknown>) => ({ _id: 'task-new', ...p }));
   const findTasksByConversation = vi.fn(async (_p?: Record<string, unknown>) => existing);
+  const cancelLeadCommitment = vi.fn(async () => ({ _id: "task-old" }));
   const rescheduleReminder = vi.fn(async (_p?: Record<string, unknown>) => null);
   // Injected for the same reason as enqueueCommitmentRetry below: uninjected, the real
   // repository reaches the Mongoose model, and recordPromise would swallow the resulting error
@@ -71,6 +72,7 @@ const createHarness = ({
     getOwnerActor: getOwnerActor as never,
     createFollowUpTask: createFollowUpTask as never,
     findTasksByConversation: findTasksByConversation as never,
+    cancelLeadCommitment: cancelLeadCommitment as never,
     rescheduleReminder: rescheduleReminder as never,
     setPromisedFollowUp: setPromisedFollowUp as never,
     enqueueCommitmentRetry: enqueueCommitmentRetry as never,
@@ -99,6 +101,7 @@ const createHarness = ({
     getOwnerActor,
     createFollowUpTask,
     findTasksByConversation,
+    cancelLeadCommitment,
     rescheduleReminder,
     setPromisedFollowUp,
   };
@@ -236,6 +239,17 @@ describe('a changed commitment moves the reminder', () => {
       dueAt: new Date('2026-10-12T11:30:00.000Z'),
     },
   ];
+
+  it('cancels a unique extracted call but leaves ambiguous dates alone', async () => {
+    const call = { ...existing[0]!, title: 'Call back' };
+    const h = createHarness({ existing: [call] });
+    expect(await h.run("Cancel tomorrow's call.")).toEqual({ created: false, updated: true });
+    expect(h.cancelLeadCommitment).toHaveBeenCalledOnce();
+    expect(h.classifyCommitment).not.toHaveBeenCalled();
+    const ambiguous = createHarness({ existing: [call, { ...call, _id: 'other' }] });
+    await ambiguous.run("Don't call me tomorrow");
+    expect(ambiguous.cancelLeadCommitment).not.toHaveBeenCalled();
+  });
 
   it('reschedules rather than creating a second one', async () => {
     const h = createHarness({ existing });

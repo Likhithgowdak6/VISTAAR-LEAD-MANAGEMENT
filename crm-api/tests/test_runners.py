@@ -255,6 +255,7 @@ class TestTheRegistry:
         registry = create_all_runners()
 
         assert {runner.name for runner in registry.runners} == {
+            "staff_resume",
             "delivery",
             "realtime_outbox",
             "lead_import",

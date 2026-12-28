@@ -374,6 +374,7 @@ export const createInboundTurnService = ({
       return turnOutcome('waiting', AI_ELIGIBILITY_REASONS.MESSAGE_TOO_OLD);
     }
 
+    const generationStart = now().getTime();
     const outcome = await handleAutomation?.({
       organizationId: turn.organizationId,
       conversation,
@@ -397,6 +398,11 @@ export const createInboundTurnService = ({
       hasStaffReplied: async () => answeredByStaff(await loadThread(turn), turn.messageId),
     });
 
+    logger?.info?.({
+      status: outcome?.status,
+      sentToAutomationMs: sentAt ? generationStart - sentAt.getTime() : null,
+      automationMs: now().getTime() - generationStart,
+    }, 'AI_TURN: timing');
     return outcome ?? turnOutcome('skipped', AI_TURN_REASONS.NO_REPLY_NEEDED);
   };
 

@@ -17,6 +17,32 @@ const OUTBOUND_STATUS: Record<string, { label: string; icon: IconName; tone: str
   failed_permanent: { label: 'Failed', icon: 'alertCircle', tone: 'failed' },
 };
 
+const cancellations = new Map<string, string>([
+  ['automation_paused_before_send', 'AI paused before sending'],
+  ['superseded_by_staff', 'Staff already replied'],
+  ['HUMAN_TAKEOVER', 'A team member took over'],
+  ['superseded_by_inbound', 'A newer customer message arrived'],
+  ['stale_ai_message_dropped', 'The reply expired'],
+  ['recipient_opted_out', 'Customer opted out'],
+  ['lead_rejected_service', 'Customer declined the service'],
+]);
+
+export function outboundStatus(message: Pick<Message, 'status' | 'lastDeliveryError'>) {
+  const status = OUTBOUND_STATUS[message.status ?? ''];
+  if (message.status !== 'failed_permanent') return status;
+  const code = message.lastDeliveryError ?? '';
+  const reason = cancellations.get(code);
+  if (reason) return { label: 'Cancelled · Not sent — ' + reason, icon: 'pause' as const, tone: 'cancelled' };
+  const failures = new Map([
+    ['window_closed', 'WhatsApp reply window closed'],
+    ['media_missing', 'Attachment missing'],
+    ['no_recipient', 'Recipient unavailable'],
+    ['template_unsupported', 'Template unsupported'],
+    ['media_unsupported', 'Attachment unsupported'],
+  ]);
+  return failures.has(code) ? { ...status, label: 'Failed — ' + failures.get(code) } : status;
+}
+
 type MessageBubbleProps = {
   message: Message;
   /**
@@ -41,7 +67,7 @@ type MessageBubbleProps = {
  */
 const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = false, continued = false }: MessageBubbleProps) => {
   const isOutbound = message.direction === 'out';
-  const isAi = isOutbound && !message.sentByUserId;
+  const isAi = isOutbound && (message.authoredBy ? message.authoredBy === 'ai' : !message.sentByUserId);
   const isPerson = isOutbound && !isAi;
   // Anything that is not plain text has an attachment block, which shows the file itself when
   // the bytes were stored and falls back to a label when they were not. See MediaAttachment.
@@ -50,7 +76,7 @@ const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = fals
   // Only text can be starred. A saved message is something to send again, and the composer
   // sends text - starring a photo would save an empty string that does nothing when reused.
   const canStar = Boolean(onToggleStar) && body.trim() !== '';
-  const status = isOutbound ? OUTBOUND_STATUS[message.status ?? ''] : undefined;
+  const status = isOutbound ? outboundStatus(message) : undefined;
   const statusLabel = isOutbound ? (status?.label ?? message.status) : null;
 
   return (
@@ -107,6 +133,7 @@ const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = fals
           {isOutbound ? (
             <span
               className={cx('inline-flex items-center gap-1',
+                status?.tone === 'cancelled' && 'rounded bg-surface px-1.5 py-1 text-fg-muted',
                 status?.tone === 'failed' && (isPerson ? 'font-medium text-fg-on-solid' : 'font-medium text-negative'),
                 status?.tone === 'read' && !isPerson && 'text-brand')}
               title={statusLabel ?? undefined}
@@ -114,7 +141,7 @@ const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = fals
               {status ? <Icon name={status.icon} size={12} /> : null}
               {/* The word stays for failures (it has to be read) and is otherwise for assistive
                   tech: the tick says it to everyone else. */}
-              <span className={status && status.tone !== 'failed' ? 'sr-only' : ''}>{statusLabel}</span>
+              <span className={status && status.tone !== 'failed' && status.tone !== 'cancelled' ? 'sr-only' : ''}>{statusLabel}</span>
             </span>
           ) : null}
         </div>
