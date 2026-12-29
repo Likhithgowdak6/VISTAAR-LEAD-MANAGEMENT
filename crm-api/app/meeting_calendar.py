@@ -190,40 +190,6 @@ async def reconcile(row, event):
         {"$set": {"state": state, "link": link if link.startswith("https://meet.google.com/") else ""}})
 
 
-async def transcripts(row):
-    import re
-    if not settings.meet_transcripts_enabled:
-        fail(409, "Meet transcript import is off. Paste authorised notes instead.")
-    if not re.fullmatch(r"https://meet.google.com/[a-z]{3}-[a-z]{4}-[a-z]{3}", row.get("link", "")):
-        fail(409, "No verified Google Meet code.")
-    _, token, _, _ = await access(row["organizationId"], row["userId"])
-    base = "https://meet.googleapis.com/v2/"
-    code = row["link"].split("/")[-1]
-    records = await google("GET", base+"conferenceRecords", token, params={"filter": f'space.meeting_code = "{code}"'})
-    rows = [r for r in records.get("conferenceRecords", []) if r.get("endTime") and
-            abs((datetime.fromisoformat(r["startTime"].replace("Z", "+00:00"))-utc(row["start"])).total_seconds()) <= 3600]
-    if len(rows) != 1:
-        fail(409, "No unique completed conference. Paste an authorised transcript instead.")
-    result = await google("GET", base+rows[0]["name"]+"/transcripts", token)
-    lines = []
-    for transcript in result.get("transcripts", []):
-        if transcript.get("state") not in ("ENDED", "FILE_GENERATED"):
-            continue
-        page = ""
-        for _ in range(20):
-            data = await google("GET", base+transcript["name"]+"/entries", token, params={"pageToken": page, "pageSize": 100})
-            lines.extend(entry.get("text", "") for entry in data.get("transcriptEntries", []))
-            page = data.get("nextPageToken")
-            if not page:
-                break
-        if page:
-            fail(413, "Import this long meeting in sections.")
-    text = "\n".join(lines)
-    if not text or len(text) > 32000:
-        fail(409, "No usable transcript. Paste authorised notes in sections.")
-    return text
-
-
 def requested_start(message, policy, now):
     """Only resolve an explicit date and hour, never infer a missing AM/PM."""
     import re
