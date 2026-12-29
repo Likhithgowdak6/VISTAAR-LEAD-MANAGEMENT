@@ -1,10 +1,11 @@
 import { type ReactNode } from 'react';
 
+import type { GoogleCalendarStatusResponse } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, Pill, type Tone } from '../../crm/ui/primitives';
 import { hasPermission, PERMISSIONS } from '../../lib/permissions';
 
-export type MeetTranscriptState = 'off' | 'not_connected' | 'permission_missing' | 'ready';
+export type MeetTranscriptState = NonNullable<GoogleCalendarStatusResponse['meetTranscripts']>;
 
 const SCOPE = 'https://www.googleapis.com/auth/meetings.space.readonly';
 

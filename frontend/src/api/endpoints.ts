@@ -2096,6 +2096,8 @@ export interface GoogleCalendarStatusResponse {
   connection: GoogleCalendarConnectionInfo | null;
   calendars: GoogleCalendarItem[];
   uncertainCount: number;
+  /** Whether Meet transcripts can be imported. Missing from servers older than the feature. */
+  meetTranscripts?: 'off' | 'not_connected' | 'permission_missing' | 'ready';
 }
 
 export interface UncertainEventItem {
