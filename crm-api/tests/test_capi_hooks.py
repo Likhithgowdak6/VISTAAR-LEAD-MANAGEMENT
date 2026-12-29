@@ -25,6 +25,7 @@ from app.capi_hooks import (
     on_stage_changed,
 )
 from app.domain.capi_events import EVENT_NAMES
+from app.encryption import CONTACT_EMAIL, CONTACT_PHONE, encrypt_string
 
 from tests.test_capi_service import ORG, OTHER_ORG, mock_db  # noqa: F401 - fixture reuse
 
@@ -95,7 +96,7 @@ class TestStageChange:
     async def test_qualifying_a_lead_queues_a_milestone(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "email": "riya@example.com"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedEmail": encrypt_string("riya@example.com", CONTACT_EMAIL)}
         )
 
         await on_stage_changed(
@@ -119,7 +120,7 @@ class TestStageChange:
         """
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "email": "riya@example.com"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedEmail": encrypt_string("riya@example.com", CONTACT_EMAIL)}
         )
 
         conversation = {
@@ -138,7 +139,7 @@ class TestStageChange:
     async def test_qualified_then_won_are_two_milestones(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "email": "riya@example.com"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedEmail": encrypt_string("riya@example.com", CONTACT_EMAIL)}
         )
 
         conversation = {
@@ -180,7 +181,7 @@ class TestStageChange:
     async def test_does_not_reach_another_tenants_contact(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": OTHER_ORG, "email": "someone@else.test"}
+            {"_id": CONTACT, "organizationId": OTHER_ORG, "encryptedEmail": encrypt_string("someone@else.test", CONTACT_EMAIL)}
         )
 
         await on_stage_changed(
@@ -191,7 +192,7 @@ class TestStageChange:
 
         # No contact of ours, no lead id, nothing to match on - so nothing is queued rather than
         # an event built from somebody else's email.
-        assert await mock_db[EVENTS].count_documents({}) == 0
+        assert [row["state"] async for row in mock_db[EVENTS].find({})] == ["unmatchable"]
 
 
 class TestPaymentRecorded:
@@ -199,7 +200,7 @@ class TestPaymentRecorded:
     async def test_money_arriving_queues_a_purchase(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "phone": "+919845012345"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedPhone": encrypt_string("919845012345", CONTACT_PHONE)}
         )
 
         await on_payment_recorded(
@@ -219,7 +220,7 @@ class TestPaymentRecorded:
     async def test_a_part_payment_and_the_balance_are_two_purchases(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "phone": "+919845012345"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedPhone": encrypt_string("919845012345", CONTACT_PHONE)}
         )
 
         for payment_id, paise in (("pay1", 5000000), ("pay2", 12700000)):
@@ -236,7 +237,7 @@ class TestPaymentRecorded:
     async def test_the_same_payment_replayed_is_one_purchase(self, mock_db):
         await _enable(mock_db, ORG)
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "phone": "+919845012345"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedPhone": encrypt_string("919845012345", CONTACT_PHONE)}
         )
 
         for _ in range(3):
@@ -254,7 +255,7 @@ class TestPaymentRecorded:
         # Selected qualified and won, but not purchase.
         await _enable(mock_db, ORG, events=["lead_qualified", "lead_won"])
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "phone": "+919845012345"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedPhone": encrypt_string("919845012345", CONTACT_PHONE)}
         )
 
         await on_payment_recorded(
@@ -291,7 +292,7 @@ class TestLeadImported:
     async def test_a_meta_lead_arriving_queues_the_raw_event(self, mock_db):
         await _enable(mock_db, ORG, events=["lead_received", "purchase"])
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "email": "riya@example.com"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedEmail": encrypt_string("riya@example.com", CONTACT_EMAIL)}
         )
 
         await on_lead_imported(
@@ -314,7 +315,7 @@ class TestLeadImported:
         # Somebody filling the same form twice is one lead, not two.
         await _enable(mock_db, ORG, events=["lead_received", "purchase"])
         await mock_db["contacts"].insert_one(
-            {"_id": CONTACT, "organizationId": ORG, "email": "riya@example.com"}
+            {"_id": CONTACT, "organizationId": ORG, "encryptedEmail": encrypt_string("riya@example.com", CONTACT_EMAIL)}
         )
 
         for _ in range(2):

@@ -62,8 +62,8 @@ class CapiRunner:
             getattr(cfg, "capi_poll_interval_ms", DEFAULT_INTERVAL_MS) or DEFAULT_INTERVAL_MS
         )
 
-        # Rides on the same switch as the other background work, so an API process that is not
-        # meant to run jobs does not quietly start posting to Meta.
+        # `create_all_runners` passes True. Built on its own it follows the API's switch, so an API
+        # process that is not meant to run jobs does not quietly start posting to Meta.
         self.enabled = (
             enabled
             if enabled is not None

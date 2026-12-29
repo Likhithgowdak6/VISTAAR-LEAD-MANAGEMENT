@@ -219,3 +219,31 @@ async def test_polled_leads_keep_the_form_they_were_fetched_from():
     rows = await db.get_database()["leadsubmissions"].find({}).to_list(length=10)
     assert {r["externalId"]: (r["formId"], r["formName"]) for r in rows} == {
         "a": ("11", "Enquiry"), "b": ("99", None), "c": ("22", "Enquiry")}
+
+
+@pytest.mark.asyncio
+async def test_a_lead_from_later_on_the_day_a_source_was_added_is_imported():
+    """The submission TIME matters: cut down to midnight, it looked older than the source itself."""
+    source = await create_lead_source(
+        organization_id=ObjectId(),
+        name="Enquiries",
+        kind=LEAD_SOURCE_KINDS.META_LEAD_ADS,
+        meta={"pageId": "p1", "formId": "11", "accessToken": "t"},
+        whatsapp_account_id=ObjectId(),
+        import_from_time=datetime(2026, 6, 15, 10, tzinfo=timezone.utc),
+    )
+
+    def lead(external_id, clock, phone):
+        return {"id": external_id, "created_time": f"2026-06-15T{clock}+0000",
+                "field_data": [{"name": "phone_number", "values": [phone]}]}
+
+    async def fetch(form_id, access_token, **kwargs):
+        return {"leads": [lead("before", "09:00:00", "+91 98765 43210"),
+                          lead("after", "15:30:00", "+91 98765 43211")], "truncated": False}
+
+    importer = create_meta_lead_import_service(pipeline=create_lead_pipeline(), fn_fetch_leads=fetch)
+    with patch.object(settings, "meta_lead_ads_enabled", True):
+        await importer.import_from_source(source)
+
+    rows = await db.get_database()["leadsubmissions"].find({}).to_list(length=10)
+    assert [(r["externalId"], r["submittedAt"].hour) for r in rows] == [("after", 15)]

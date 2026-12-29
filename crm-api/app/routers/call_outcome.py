@@ -238,7 +238,7 @@ async def record_call_outcome(
     # the call said nothing new about the sale — leaving the stage exactly where the rest of the
     # CRM put it.
     if rule["stage"]:
-        await db.get_database()[CONVERSATIONS].find_one_and_update(
+        before = await db.get_database()[CONVERSATIONS].find_one_and_update(
             {"_id": conversation["_id"], "organizationId": auth.organization_id},
             {
                 "$set": {
@@ -247,8 +247,13 @@ async def record_call_outcome(
                     "lastHandledAt": now,
                 }
             },
-            return_document=True,
         )
+
+        # Same report to Meta as a stage changed anywhere else, and only when it really moved.
+        if before and before.get("stage") != rule["stage"]:
+            from app.capi_hooks import on_stage_changed
+
+            await on_stage_changed({**before, "updatedAt": now}, stage=rule["stage"])
 
     # ---- 3. What the AI may do next ---------------------------------------------------------
     #

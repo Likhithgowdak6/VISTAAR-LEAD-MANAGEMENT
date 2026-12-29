@@ -313,19 +313,27 @@ async def update_stage(
         update_doc["lastHandledAt"] = now_dt
 
     query = {"_id": cid, "organizationId": oid}
-    if expected_stage is not None:
-        query["stage"] = expected_stage
-    updated = await db.get_database()[CONVERSATIONS].find_one_and_update(
+    # Asked first for a lead in a DIFFERENT stage, so the write itself says whether the stage moved.
+    query["stage"] = {"$ne": stage} if expected_stage is None else expected_stage
+    moved = updated = await db.get_database()[CONVERSATIONS].find_one_and_update(
         query,
         {"$set": update_doc},
         session=session,
         return_document=True,
     )
+    if expected_stage is None and updated is None:
+        updated = await db.get_database()[CONVERSATIONS].find_one_and_update(
+            {"_id": cid, "organizationId": oid},
+            {"$set": update_doc},
+            session=session,
+            return_document=True,
+        )
 
     # Reported from HERE rather than from each caller, because `update_stage` has several and a
     # missed one is a conversion Meta never hears about - a silence nobody notices. The hook
     # returns immediately for a workspace with no Conversions API dataset, and can never raise.
-    if updated is not None:
+    # Choosing the stage a lead already has is not a transition, so it reports nothing.
+    if moved is not None and expected_stage != stage:
         from app.capi_hooks import on_stage_changed
 
         await on_stage_changed(updated, stage=stage)

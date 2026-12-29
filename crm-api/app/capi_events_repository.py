@@ -31,6 +31,7 @@ from typing import Any
 from bson import ObjectId
 
 from app import db
+from app.domain.capi_events import MAX_BACKFILL_DAYS, SAFE_RESEND_HOURS
 
 EVENTS = "capi_events"
 
@@ -44,7 +45,8 @@ DEFAULT_LEASE_SECONDS = 180
 #: not something to retry forever.
 MAX_ATTEMPTS = 6
 
-STATES = ("pending", "sent", "failed", "expired", "unmatchable")
+#: `cancelled` is a queued event dropped because its dataset was disconnected or replaced.
+STATES = ("pending", "sent", "failed", "expired", "unmatchable", "cancelled")
 
 
 def _to_object_id(value: Any) -> ObjectId | None:
@@ -73,6 +75,13 @@ async def ensure_capi_indexes(db_override: Any = None) -> None:
     # The delivery sweep: what is still owed, oldest first.
     await database[EVENTS].create_index([("state", 1), ("nextAttemptAt", 1)])
 
+    # Owner answers saved by the Node service, which the sweep reads. See `capi_service`.
+    await database["activitylogs"].create_index(
+        [("organizationId", 1), ("createdAt", 1)],
+        name="capi_owner_stage_answers",
+        partialFilterExpression={"eventType": "ai_brain.handover_resolved"},
+    )
+
     # The status panel: this workspace's recent deliveries.
     await database[EVENTS].create_index([("organizationId", 1), ("createdAt", -1)])
 
@@ -88,6 +97,8 @@ def build_event_document(
     conversation_id: Any = None,
     subject_id: Any = None,
     now: datetime | None = None,
+    state: str = "pending",
+    reason: str | None = None,
 ) -> dict[str, Any]:
     moment = now or db.utc_now()
 
@@ -104,13 +115,15 @@ def build_event_document(
         "contactId": _to_object_id(contact_id),
         "conversationId": _to_object_id(conversation_id),
         "subjectId": str(subject_id) if subject_id is not None else None,
-        "state": "pending",
+        "state": state,
         "attempts": 0,
         "leaseUntil": None,
         "nextAttemptAt": moment,
         "sentAt": None,
-        "lastError": None,
-        "lastErrorAt": None,
+        # When a send first ended without a clear answer, so Meta may already have the event.
+        "uncertainAt": None,
+        "lastError": reason,
+        "lastErrorAt": moment if reason else None,
         "createdAt": moment,
         "updatedAt": moment,
     }
@@ -224,11 +237,17 @@ async def mark_failed(
     ids: list[Any],
     error: str,
     retry_in_seconds: int,
+    count_attempt: bool = True,
+    uncertain: bool = False,
     now: datetime | None = None,
     db_override: Any = None,
 ) -> int:
     """
     Hands a batch back for another attempt, or gives up once it has had enough.
+
+    `count_attempt=False` is for "slow down": Meta never looked at the events, so waiting must not
+    use up their attempts. Only pending rows are touched, so an event cancelled while it was being
+    sent is not revived.
 
     THE ERROR IS KEPT ON THE ROW, not only logged. A conversion that never reached Meta is a
     number an advertiser is missing from their reporting, and "check the worker logs from
@@ -240,8 +259,11 @@ async def mark_failed(
     # reads whatever the gap between the two happened to be.
     moment = now or db.utc_now()
 
+    if uncertain:
+        await mark_uncertain(ids=ids, now=moment, db_override=database)
+
     result = await database[EVENTS].update_many(
-        {"_id": {"$in": list(ids)}},
+        {"_id": {"$in": list(ids)}, "state": "pending"},
         {
             "$set": {
                 "leaseUntil": None,
@@ -250,14 +272,115 @@ async def mark_failed(
                 "lastErrorAt": moment,
                 "updatedAt": moment,
             },
-            "$inc": {"attempts": 1},
+            "$inc": {"attempts": 1 if count_attempt else 0},
         },
     )
 
     # Anything that has exhausted its attempts stops being pending and starts being visible.
     await database[EVENTS].update_many(
-        {"_id": {"$in": list(ids)}, "attempts": {"$gte": MAX_ATTEMPTS}},
+        {"_id": {"$in": list(ids)}, "state": "pending", "attempts": {"$gte": MAX_ATTEMPTS}},
         {"$set": {"state": "failed", "updatedAt": moment}},
+    )
+
+    return result.modified_count
+
+
+async def mark_uncertain(
+    *, ids: list[Any], now: datetime, lease_seconds: int | None = None, db_override: Any = None
+) -> None:
+    """Notes that Meta may have these events, and optionally holds them for longer."""
+    database = db_override if db_override is not None else db.get_database()
+
+    await database[EVENTS].update_many(
+        {"_id": {"$in": list(ids)}, "uncertainAt": None}, {"$set": {"uncertainAt": now}}
+    )
+
+    if lease_seconds is not None:
+        await database[EVENTS].update_many(
+            {"_id": {"$in": list(ids)}, "state": "pending"},
+            {"$set": {"leaseUntil": now + timedelta(seconds=lease_seconds)}},
+        )
+
+
+async def cancel_pending(
+    *, organization_id: Any, reason: str, now: datetime | None = None, db_override: Any = None
+) -> int:
+    """
+    Stops everything unsent for a dataset that is going away.
+
+    Failed events too: left as failed, "try again" would send them to whichever dataset is
+    connected next, which belongs to another ad account.
+    """
+    database = db_override if db_override is not None else db.get_database()
+    moment = now or db.utc_now()
+
+    result = await database[EVENTS].update_many(
+        {
+            "organizationId": _to_object_id(organization_id),
+            "state": {"$in": ["pending", "failed"]},
+        },
+        {
+            "$set": {
+                "state": "cancelled",
+                "leaseUntil": None,
+                "lastError": reason,
+                "lastErrorAt": moment,
+                "updatedAt": moment,
+            }
+        },
+    )
+
+    return result.modified_count
+
+
+async def release_pending(
+    *, organization_id: Any, now: datetime | None = None, db_override: Any = None
+) -> None:
+    """Makes waiting events due now, once an admin has replaced the token they were stuck behind."""
+    database = db_override if db_override is not None else db.get_database()
+    moment = now or db.utc_now()
+
+    await database[EVENTS].update_many(
+        {
+            "organizationId": _to_object_id(organization_id),
+            "state": "pending",
+            "nextAttemptAt": {"$gt": moment},
+        },
+        {"$set": {"nextAttemptAt": moment, "updatedAt": moment}},
+    )
+
+
+async def retry_failed(
+    *, organization_id: Any, now: datetime | None = None, db_override: Any = None
+) -> int:
+    """
+    Queues failed events again, with the SAME event id and payload.
+
+    Left out: events past Meta's 7-day limit, and events Meta may already have that are too old for
+    it to recognise as a repeat. Sending those could count one conversion twice.
+    """
+    database = db_override if db_override is not None else db.get_database()
+    moment = now or db.utc_now()
+
+    result = await database[EVENTS].update_many(
+        {
+            "organizationId": _to_object_id(organization_id),
+            "state": "failed",
+            "eventTime": {"$gt": moment - timedelta(days=MAX_BACKFILL_DAYS)},
+            "$or": [
+                {"uncertainAt": None},
+                {"uncertainAt": {"$gt": moment - timedelta(hours=SAFE_RESEND_HOURS)}},
+            ],
+        },
+        {
+            "$set": {
+                "state": "pending",
+                "attempts": 0,
+                "nextAttemptAt": moment,
+                "leaseUntil": None,
+                "updatedAt": moment,
+            }
+        },
     )
 
     return result.modified_count
@@ -266,7 +389,7 @@ async def mark_failed(
 async def mark_state(
     *, ids: list[Any], state: str, reason: str, now: datetime | None = None, db_override: Any = None
 ) -> int:
-    """Retires events that can never be delivered - too old for Meta, or nothing to match on."""
+    """Retires events that can never be delivered - too old for Meta, or refused by it."""
     if state not in STATES:
         raise ValueError(f"Not a queue state: {state}.")
 
@@ -274,7 +397,7 @@ async def mark_state(
     moment = now or db.utc_now()
 
     result = await database[EVENTS].update_many(
-        {"_id": {"$in": list(ids)}},
+        {"_id": {"$in": list(ids)}, "state": "pending"},
         {
             "$set": {
                 "state": state,

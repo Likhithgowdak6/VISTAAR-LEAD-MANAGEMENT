@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
 
 import {
+  connectCapi,
+  disconnectCapi,
   getCapiConnection,
   getCapiStatus,
+  retryCapiEvents,
+  sendCapiTestEvent,
   setCapiEnabled,
   setCapiEvents,
   type CapiConnection,
@@ -15,6 +19,7 @@ import { Button, ErrorState, Field, Input, Pill } from '../../crm/ui/primitives'
 import {
   Callout, NATIVE_CHECK, PAD, PanelFooter, SettingRow, SettingsPanel, SettingsSkeleton, StatusLine, TOUCH,
 } from '../../crm/settings/parts';
+import ConfirmDialog from '../ConfirmDialog';
 import { errorMessage } from '../types';
 
 /** How each milestone reads to somebody who has never seen Meta's funnel vocabulary. */
@@ -46,7 +51,10 @@ const STATE_LABELS: Record<string, string> = {
   failed: 'Failed',
   expired: 'Too old to send',
   unmatchable: 'Nothing to match on',
+  cancelled: 'Cancelled',
 };
+
+const DATASET_HELP = 'https://www.facebook.com/events_manager2';
 
 /**
  * Connecting a Meta dataset and choosing which CRM milestones get reported.
@@ -58,10 +66,9 @@ const STATE_LABELS: Record<string, string> = {
  *
  * Delivery starts only when a workspace manager explicitly enables it.
  *
- * THE TEST EVENT CODE IS THE SAFE WAY TO PROVE IT. With one set, everything lands in Meta's Test
- * Events tab and nothing touches the advertiser's reporting — so the real milestones flow through
- * the real code path while the numbers stay untouched. There is deliberately no "send a test
- * event" button: that would prove the button works.
+ * THE TEST EVENT CODE IS NOT A SANDBOX. Meta shows those events on its Test Events tab and still
+ * uses them for targeting and measurement, so the copy says to clear it. The test button sends
+ * made-up details under its own event name, never a real lead.
  */
 const ConversionsApiPanel = () => {
   const { authedRequest } = useAuth();
@@ -73,6 +80,10 @@ const ConversionsApiPanel = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [datasetId, setDatasetId] = useState('');
+  const [accessToken, setAccessToken] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [testEventCode, setTestEventCode] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -85,7 +96,10 @@ const ConversionsApiPanel = () => {
 
       setConnection(connectionPayload.data);
       setStatus(statusPayload?.data ?? null);
-      setSelected(connectionPayload.data.selectedEvents ?? []);
+      setSelected(connectionPayload.data.connected
+        ? connectionPayload.data.selectedEvents ?? []
+        : ['lead_qualified', 'lead_won']);
+      setDatasetId(connectionPayload.data.datasetId ?? '');
       setTestEventCode(connectionPayload.data.testEventCode ?? '');
       setError(null);
     } catch (loadError: unknown) {
@@ -105,21 +119,47 @@ const ConversionsApiPanel = () => {
       current.includes(key) ? current.filter((value) => value !== key) : [...current, key],
     );
 
-  const run = async (action: () => Promise<unknown>, success: string) => {
+  const run = async <T,>(action: () => Promise<T>, success: string | ((result: T) => string)) => {
     setBusy(true);
     setError(null);
     setNotice(null);
 
     try {
-      await action();
-      setNotice(success);
+      const result = await action();
+      setNotice(typeof success === 'function' ? success(result) : success);
       await load();
+
+      return true;
     } catch (actionError: unknown) {
-      // The server's messages are written for whoever is reading the screen — "Meta needs at
-      // least two funnel stages to model a conversion rate" — so they are shown as written.
+      // The server's messages are written for whoever is reading the screen, so they are shown
+      // as written.
       setError(errorMessage(actionError, 'That did not work.'));
+
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveConnection = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const saved = await run(
+      () => authedRequest((token) => connectCapi({
+        token,
+        datasetId: datasetId.trim(),
+        accessToken: accessToken.trim(),
+        testEventCode: testEventCode.trim() || null,
+        selectedEvents: selected,
+      })),
+      connection?.connected && connection.datasetId === datasetId.trim()
+        ? 'Saved. The new access token is in use.'
+        : 'Connected. Nothing is sent until you choose Start sending.',
+    );
+
+    if (saved) {
+      setAccessToken('');
+      setReplacing(false);
     }
   };
 
@@ -158,9 +198,8 @@ const ConversionsApiPanel = () => {
             ? <Pill tone="positive" icon="send">Sending</Pill>
             : <Pill tone="neutral" icon="pause">Paused</Pill>}
 
-          {/* Live and test look identical from here otherwise, and the difference is whether
-              an advertiser's reported conversions are changing. */}
-          {connection.testEventCode ? <Pill tone="caution" icon="alert">Test events only</Pill> : null}
+          {/* Real events carry the code for as long as it is saved, which Meta asks not to do. */}
+          {connection.testEventCode ? <Pill tone="caution" icon="alert">Test code on</Pill> : null}
         </>
       ) : null}
     >
@@ -169,9 +208,9 @@ const ConversionsApiPanel = () => {
           {loadFailed ? <ErrorState message={error} /> : null}
 
           {connection?.lastError ? (
-            <Callout tone="caution" title="Meta reported a problem">
-              {/* Meta's own words, verbatim. Paraphrasing them loses the error code somebody needs
-                  to search for. */}
+            <Callout tone={connection.needsAttention ? 'negative' : 'caution'}
+              title={connection.needsAttention ? 'Sending has stopped' : 'Meta reported a problem'}>
+              {/* The server keeps Meta's error code in this line, for searching. */}
               <p>{connection.lastError}</p>
             </Callout>
           ) : null}
@@ -187,19 +226,46 @@ const ConversionsApiPanel = () => {
         </div>
       ) : null}
 
-      {!loadFailed && !connection?.connected ? (
-        <div className={cx('py-4', PAD)}>
-          <Callout tone="neutral" title="Dataset authorization is awaiting platform setup">
-            <p>Contact Aiware Os support for access to Meta conversion reporting.</p>
-          </Callout>
-        </div>
+      {!loadFailed && (!connection?.connected || replacing) ? (
+        <form onSubmit={saveConnection} autoComplete="off" className="border-b border-line"
+          aria-label={connection?.connected ? 'Replace access token' : 'Connect a Meta dataset'}>
+          <SettingRow label="Dataset" htmlFor="capi-dataset"
+            hint={<>In <a href={DATASET_HELP} target="_blank" rel="noreferrer" className="underline">Meta Events
+              Manager</a>, open Data sources, pick the dataset linked to your lead ads and copy its ID.</>}>
+            <Input id="capi-dataset" value={datasetId} onChange={(e) => setDatasetId(e.target.value)}
+              inputMode="numeric" placeholder="1234567890123456" autoComplete="off" disabled={busy}
+              className={cx('font-code max-w-96', TOUCH)} />
+          </SettingRow>
+          <SettingRow label="Access token" htmlFor="capi-token"
+            hint="In the same dataset, open Settings, then Conversions API, and choose Generate access token. It is stored encrypted and never shown again.">
+            <Input id="capi-token" type="password" value={accessToken}
+              onChange={(e) => setAccessToken(e.target.value)} autoComplete="new-password" spellCheck={false}
+              disabled={busy} className={cx('font-code max-w-96', TOUCH)} />
+          </SettingRow>
+          <PanelFooter status={connection?.connected ? null : messages}>
+            {replacing ? (
+              <Button variant="ghost" disabled={busy} className={TOUCH}
+                onClick={() => {
+                  setReplacing(false);
+                  setAccessToken('');
+                  setDatasetId(connection?.datasetId ?? '');
+                }}>
+                Cancel
+              </Button>
+            ) : null}
+            <Button type="submit" variant="primary" loading={busy}
+              disabled={busy || !datasetId.trim() || !accessToken.trim()} className={TOUCH}>
+              {connection?.connected ? 'Save' : 'Connect dataset'}
+            </Button>
+          </PanelFooter>
+        </form>
       ) : null}
 
       {connection?.connected ? <div className="divide-y divide-line">
         <SettingRow label="Test delivery">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Test event code" htmlFor="capi-test-code"
-              hint="While this is set, nothing reaches your real reporting.">
+              hint="From the Test events tab in Events Manager. Meta still counts events sent with a code, so clear it when you finish testing.">
               <Input
                 id="capi-test-code"
                 value={testEventCode}
@@ -209,11 +275,26 @@ const ConversionsApiPanel = () => {
                 className={cx('font-code', TOUCH)}
               />
             </Field>
+            <div className="grid content-start justify-items-start gap-1.5">
+              <Button variant="secondary" icon="send" className={cx('sm:mt-5.5', TOUCH)}
+                disabled={busy || !connection.testEventCode}
+                onClick={() => run(
+                  () => authedRequest((token) => sendCapiTestEvent({ token })),
+                  'Meta accepted the test event. Look for AiwareTestEvent on the Test events tab.',
+                )}>
+                Send test event
+              </Button>
+              <p className="text-meta text-fg-subtle">
+                {connection.testEventCode
+                  ? 'Sends one event with made-up details. No lead is used.'
+                  : 'Save a test event code first.'}
+              </p>
+            </div>
           </div>
         </SettingRow>
 
         <SettingRow label="What gets reported" labelId={eventsLabelId}
-          hint="Meta needs at least two of these to work out a conversion rate. Reporting only payments is refused.">
+          hint="Choose one or more. To optimise ads for better leads, Meta recommends at least two, including Lead received. Leads that did not come from a Meta form are matched by scrambled (hashed) email and phone.">
           <fieldset aria-labelledby={eventsLabelId}
             className="divide-y divide-line overflow-hidden rounded-card border border-line">
             {events.map((event) => {
@@ -246,9 +327,15 @@ const ConversionsApiPanel = () => {
         </SettingRow>
       </div> : null}
 
-      <PanelFooter status={messages}>
-        {connection?.connected ? (
+      {connection?.connected ? (
+        <PanelFooter status={messages}>
           <>
+            <Button variant="ghost" onClick={() => setConfirmingDisconnect(true)} disabled={busy} className={TOUCH}>
+              Disconnect
+            </Button>
+            <Button variant="secondary" onClick={() => setReplacing(true)} disabled={busy || replacing} className={TOUCH}>
+              Replace token
+            </Button>
             <Button
               variant="secondary"
               onClick={() =>
@@ -264,7 +351,7 @@ const ConversionsApiPanel = () => {
                   'Saved.',
                 )
               }
-              disabled={busy}
+              disabled={busy || selected.length === 0}
               className={TOUCH}
             >
               Save what gets reported
@@ -280,8 +367,8 @@ const ConversionsApiPanel = () => {
                       setCapiEnabled({ token, enabled: !connection.enabled }),
                     ),
                   connection.enabled
-                    ? 'Delivery paused. Milestones stop being queued.'
-                    : 'Delivery on. New milestones will be reported to Meta.',
+                    ? 'Delivery paused. New changes are not reported.'
+                    : 'Delivery on. Changes from now on will be reported to Meta.',
                 )
               }
               disabled={busy}
@@ -290,13 +377,25 @@ const ConversionsApiPanel = () => {
               {connection.enabled ? 'Pause delivery' : 'Start sending'}
             </Button>
           </>
-        ) : null}
-
-      </PanelFooter>
+        </PanelFooter>
+      ) : null}
 
       {status ? (
         <div className={cx('border-t border-line py-4', PAD)}>
-          <h3 className="text-dense font-semibold text-fg">Delivery</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-dense font-semibold text-fg">Delivery</h3>
+            {status.counts.failed && connection?.enabled ? (
+              <Button variant="secondary" size="sm" icon="refresh" disabled={busy} className={TOUCH}
+                onClick={() => run(
+                  () => authedRequest((token) => retryCapiEvents({ token })),
+                  (result) => (result.data.queued
+                    ? `Trying ${result.data.queued} again. Meta counts each one once.`
+                    : 'Nothing can be tried again. These events are too old for Meta to accept or count safely.'),
+                )}>
+                Try failed again
+              </Button>
+            ) : null}
+          </div>
 
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
             {Object.entries(status.counts).map(([state, count]) => (
@@ -326,6 +425,26 @@ const ConversionsApiPanel = () => {
             </p>
           )}
         </div>
+      ) : null}
+
+      {confirmingDisconnect ? (
+        <ConfirmDialog
+          title="Disconnect this dataset?"
+          message="The access token is deleted and events not sent yet are cancelled, including failed ones. Events Meta already has stay there. To start again you will need a new token."
+          confirmLabel="Disconnect"
+          tone="danger"
+          busy={busy}
+          onCancel={() => setConfirmingDisconnect(false)}
+          onConfirm={() => {
+            void run(
+              () => authedRequest((token) => disconnectCapi({ token })),
+              'Disconnected. Nothing more is sent to Meta.',
+            ).then(() => {
+              setReplacing(false);
+              setConfirmingDisconnect(false);
+            });
+          }}
+        />
       ) : null}
     </SettingsPanel>
   );

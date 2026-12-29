@@ -18,7 +18,8 @@ import pytest
 from app.domain.capi_events import (
     EVENT_NAMES,
     GRAPH_API_VERSION,
-    MINIMUM_SELECTED_EVENTS,
+    DEFAULT_SELECTED_EVENTS,
+    EVENT_KEYS,
     build_event,
     event_id,
     hash_email,
@@ -75,6 +76,11 @@ class TestHashing:
     def test_phone_hash_is_sha256_of_the_digits(self):
         assert hash_phone("+919845012345") == hashlib.sha256(b"919845012345").hexdigest()
 
+    def test_a_local_number_with_a_leading_zero_has_no_country_code(self):
+        # Eleven characters, but only ten digits of number: hashing it would never match.
+        assert hash_phone("09845012345") is None
+        assert hash_phone("00919845012345") == hash_phone("+919845012345")
+
     def test_refuses_a_number_with_no_country_code(self):
         """
         A ten-digit Indian number hashed without its 91 never matches anything.
@@ -90,14 +96,14 @@ class TestHashing:
 
 
 class TestSelection:
-    def test_refuses_a_single_stage(self):
-        # Meta cannot model a conversion rate from one point and rejects the stream.
-        with pytest.raises(ValueError, match="at least two funnel stages"):
-            validate_selection(["purchase"])
+    @pytest.mark.parametrize("key", EVENT_KEYS)
+    def test_each_milestone_can_be_chosen_alone(self, key):
+        # Meta recommends two or more for optimisation, but its API accepts one.
+        assert validate_selection([key]) == [key]
 
-    def test_refuses_purchase_only_by_name(self):
-        with pytest.raises(ValueError, match="only a purchase is refused"):
-            validate_selection(["purchase"])
+    def test_refuses_an_empty_choice(self):
+        with pytest.raises(ValueError, match="at least one"):
+            validate_selection([])
 
     def test_accepts_two_stages(self):
         assert validate_selection(["lead_qualified", "purchase"]) == [
@@ -116,8 +122,8 @@ class TestSelection:
         with pytest.raises(ValueError, match="Not a reportable milestone"):
             validate_selection(["lead_qualified", "purchase", "abducted_by_aliens"])
 
-    def test_the_minimum_is_two(self):
-        assert MINIMUM_SELECTED_EVENTS == 2
+    def test_a_new_connection_reports_qualified_and_won(self):
+        assert DEFAULT_SELECTED_EVENTS == ("lead_qualified", "lead_won")
 
 
 class TestEventId:

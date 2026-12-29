@@ -26,13 +26,15 @@ export interface CapiConnection {
   enabled: boolean;
   datasetId: string | null;
   accessTokenLast4: string | null;
-  /** Present means events go to Meta's Test Events tab, not the advertiser's live reporting. */
+  /** Present means events also show on Meta's Test Events tab. Meta still counts them. */
   testEventCode: string | null;
   selectedEvents: string[];
   connectedAt: string | null;
   lastDeliveredAt: string | null;
   lastError: string | null;
   lastErrorAt: string | null;
+  /** Meta refuses the token or dataset, so nothing is sent until somebody fixes it. */
+  needsAttention?: boolean;
   availableEvents?: CapiAvailableEvent[];
 }
 
@@ -66,6 +68,24 @@ export const connectCapi = ({
   selectedEvents: string[];
 }): Promise<ApiSuccessResponse<CapiConnection>> =>
   apiFetch('/settings/capi', { method: 'PUT', token, body });
+
+/** Forgets the credentials and cancels queued events. */
+export const disconnectCapi = ({
+  token,
+}: TokenParams): Promise<ApiSuccessResponse<CapiConnection & { cancelledEvents: number }>> =>
+  apiFetch('/settings/capi', { method: 'DELETE', token });
+
+/** Sends one made-up event. The server refuses unless a test event code is saved. */
+export const sendCapiTestEvent = ({
+  token,
+}: TokenParams): Promise<ApiSuccessResponse<{ accepted: boolean }>> =>
+  apiFetch('/settings/capi/test', { method: 'POST', token });
+
+/** Queues failed events again under their original event IDs. */
+export const retryCapiEvents = ({
+  token,
+}: TokenParams): Promise<ApiSuccessResponse<{ queued: number }>> =>
+  apiFetch('/settings/capi/retry', { method: 'POST', token });
 
 export const setCapiEnabled = ({
   token,

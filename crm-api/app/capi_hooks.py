@@ -42,6 +42,10 @@ async def on_stage_changed(
     """
     Reports a pipeline stage that Meta cares about.
 
+    THE CALLER ONLY CALLS THIS WHEN THE STAGE REALLY MOVED. Choosing Qualified on a lead that is
+    already Qualified is not a qualification, and for a lead qualified before the workspace switched
+    this on it would send history.
+
     `subject_id` IS THE CONVERSATION PLUS THE STAGE, so a thread moved to `qualified`, back to
     `contacted`, and forward to `qualified` again reports one qualification rather than two. The
     lead did not qualify twice because somebody corrected a mis-click.
@@ -105,13 +109,20 @@ async def on_lead_imported(
     `external_id` comes straight from the importer, which already has it. It is only a Meta lead
     id when the lead actually came from Meta - a sheet or CSV import stores a row hash in the same
     field - and `normalize_lead_id` rejects those by shape, so a non-Meta lead reports nothing
-    rather than reporting a hash as though it were a lead id.
+    rather than being told to Meta as one of its own leads.
+
+    A lead with no submission time is skipped as well: an old sheet being imported today must not
+    be reported as a lead that arrived today.
     """
-    if not conversation:
+    if not conversation or occurred_at is None:
         return
 
     try:
         from app.capi_service import capi_enabled_for, record_milestone
+        from app.domain.capi_events import normalize_lead_id
+
+        if normalize_lead_id(external_id) is None:
+            return
 
         if not await capi_enabled_for(
             organization_id=organization_id, db_override=db_override
@@ -200,6 +211,10 @@ async def _load_contact(
     """
     The contact's email and phone, for Meta's fallback match keys.
 
+    Contacts store both encrypted. They are decrypted here only to be hashed a moment later, and
+    the plain values are never stored or logged. One that cannot be decrypted is left out, because
+    the Meta lead id alone is still a good match.
+
     READ ONLY WHEN A MILESTONE IS ACTUALLY BEING REPORTED - the caller checks `capi_enabled_for`
     before getting here, so a workspace that has not connected a dataset never pays for this.
     """
@@ -210,10 +225,32 @@ async def _load_contact(
 
     database = db_override if db_override is not None else db.get_database()
 
-    return await database["contacts"].find_one(
+    contact = await database["contacts"].find_one(
         {"_id": contact_id, "organizationId": organization_id},
-        {"email": 1, "phone": 1},
+        {"encryptedEmail": 1, "encryptedPhone": 1},
     )
+
+    if not contact:
+        return None
+
+    from app.encryption import CONTACT_EMAIL, CONTACT_PHONE
+
+    return {
+        "_id": contact["_id"],
+        "email": _decrypt_or_none(contact.get("encryptedEmail"), CONTACT_EMAIL),
+        "phone": _decrypt_or_none(contact.get("encryptedPhone"), CONTACT_PHONE),
+    }
+
+
+def _decrypt_or_none(value: Any, purpose: str) -> str | None:
+    from app.encryption import decrypt_string
+
+    try:
+        return decrypt_string(value, purpose)
+    except Exception as exc:  # noqa: BLE001 - the event can still match on the Meta lead id
+        logger.warning("A contact detail could not be read for Meta: %s", type(exc).__name__)
+
+        return None
 
 
 async def _load_conversation(

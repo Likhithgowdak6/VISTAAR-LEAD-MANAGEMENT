@@ -4,11 +4,9 @@ Workspace settings for Meta's Conversions API.
 GATED ON `settings.manage`, like the Razorpay panel beside it: connecting a dataset decides where
 a business's conversion data is reported, which is an owner's decision rather than a salesperson's.
 
-THREE ROUTES AND NO FOURTH. Connect, enable, and read the status. There is deliberately no
-"send a test event" button that posts arbitrary data - Meta's own Test Events tab is the documented
-way to prove an integration, and it is driven by the `testEventCode` on the connection, so
-the real milestones flow through the real code path while nothing touches live reporting. A
-synthetic event sent from a button would prove that the button works.
+THE TEST BUTTON SENDS MADE-UP DATA AND NEEDS A TEST CODE. It proves the dataset, the token and the
+code belong together before any lead is involved. It takes nothing from the caller, so it cannot be
+used to post arbitrary data.
 """
 
 from __future__ import annotations
@@ -22,9 +20,22 @@ from app.capi_credentials import (
     normalize_test_event_code,
     serialize_connection,
 )
-from app.capi_service import delivery_status
+from app.capi_service import (
+    delivery_status,
+    disconnect,
+    retry_failed_events,
+    save_connection,
+    send_test_event,
+    set_delivery_enabled,
+)
 from app.deps import AuthContext, require_permission, require_feature
-from app.domain.capi_events import EVENT_KEYS, EVENT_NAMES, validate_selection
+from app.domain.capi_events import (
+    DEFAULT_SELECTED_EVENTS,
+    EVENT_KEYS,
+    EVENT_NAMES,
+    validate_selection,
+)
+from app.lead_sources_common import MetaGraphError
 from app.payments_service import error
 from app.permissions import SETTINGS_MANAGE
 
@@ -40,7 +51,8 @@ class ConnectCapiBody(BaseModel):
     #: `SecretStr` so an accidental log line or repr prints `**********` rather than the token.
     accessToken: SecretStr
     testEventCode: str | None = None
-    selectedEvents: list[str] = Field(default_factory=list)
+    #: Qualified and Won unless the admin chooses otherwise.
+    selectedEvents: list[str] = Field(default_factory=lambda: list(DEFAULT_SELECTED_EVENTS))
 
 
 class CapiToggleBody(BaseModel):
@@ -102,23 +114,60 @@ async def connect_capi(
     except ValueError as exc:
         raise error(400, "CAPI_CONFIG_INVALID", str(exc)) from None
 
-    # `enabled` is preserved rather than reset: re-pasting a rotated token on a live connection
-    # should not silently stop delivery, and should not silently start it either.
-    existing = await db.get_database()["organizations"].find_one(
-        {"_id": auth.organization_id}, {"capi.enabled": 1}
-    )
-    connection["enabled"] = bool(((existing or {}).get("capi") or {}).get("enabled"))
-    connection["needsAttention"] = False
-
-    await db.get_database()["organizations"].update_one(
-        {"_id": auth.organization_id}, {"$set": {"capi": connection}}
+    # Re-pasting a rotated token on a live connection neither stops nor starts delivery. A different
+    # dataset does start switched off - see `save_connection`.
+    organization = await save_connection(
+        organization_id=auth.organization_id, connection=connection
     )
 
+    return {"data": serialize_connection(organization)}
+
+
+@settings_router.delete("/capi")
+async def disconnect_capi(auth: AuthContext = Depends(_require_settings)):
+    """Removes the dataset and token, and cancels anything still queued."""
+    cancelled = await disconnect(organization_id=auth.organization_id)
+
+    return {"data": {**serialize_connection(None), "cancelledEvents": cancelled}}
+
+
+@settings_router.post("/capi/test")
+async def test_capi(auth: AuthContext = Depends(_require_settings)):
+    """Sends one made-up event, so the setup can be checked before any lead is reported."""
+    organization = await db.get_database()["organizations"].find_one(
+        {"_id": auth.organization_id}, {"capi": 1}
+    )
+    capi = (organization or {}).get("capi") or {}
+
+    if not serialize_connection(organization)["connected"]:
+        raise error(409, "CAPI_NOT_CONFIGURED", "Connect a Meta dataset first.")
+
+    if not capi.get("testEventCode"):
+        raise error(
+            409,
+            "CAPI_TEST_CODE_REQUIRED",
+            "Save a test event code first. It is on the Test Events tab in Events Manager.",
+        )
+
+    try:
+        await send_test_event(capi=capi)
+    except MetaGraphError as exc:
+        raise error(502, "CAPI_TEST_FAILED", str(exc)) from None
+
+    return {"data": {"accepted": True}}
+
+
+@settings_router.post("/capi/retry")
+async def retry_capi(auth: AuthContext = Depends(_require_settings)):
+    """Queues failed events again under their original event ids."""
     organization = await db.get_database()["organizations"].find_one(
         {"_id": auth.organization_id}, {"capi": 1}
     )
 
-    return {"data": serialize_connection(organization)}
+    if not serialize_connection(organization)["enabled"]:
+        raise error(409, "CAPI_NOT_SENDING", "Start sending before trying failed events again.")
+
+    return {"data": {"queued": await retry_failed_events(organization_id=auth.organization_id)}}
 
 
 @settings_router.post("/capi/enabled")
@@ -132,28 +181,18 @@ async def set_capi_enabled(
     Refuses to enable an unconfigured connection rather than accepting a setting that cannot do
     anything - a toggle that reads "on" while nothing is sent is worse than a refusal.
     """
-    organization = await db.get_database()["organizations"].find_one(
-        {"_id": auth.organization_id}, {"capi": 1}
+    organization = await set_delivery_enabled(
+        organization_id=auth.organization_id, enabled=body.enabled
     )
 
-    capi = (organization or {}).get("capi") or {}
-
-    if body.enabled and not (capi.get("datasetId") and capi.get("encryptedAccessToken")):
+    if organization is None:
         raise error(
             409,
             "CAPI_NOT_CONFIGURED",
             "Connect a Meta dataset before switching delivery on.",
         )
 
-    await db.get_database()["organizations"].update_one(
-        {"_id": auth.organization_id}, {"$set": {"capi.enabled": bool(body.enabled)}}
-    )
-
-    refreshed = await db.get_database()["organizations"].find_one(
-        {"_id": auth.organization_id}, {"capi": 1}
-    )
-
-    return {"data": serialize_connection(refreshed)}
+    return {"data": serialize_connection(organization)}
 
 
 @settings_router.post("/capi/events")
@@ -161,7 +200,7 @@ async def set_capi_events(
     body: CapiSelectionBody,
     auth: AuthContext = Depends(_require_settings),
 ):
-    """Changes which milestones are reported, and whether they go to Test Events."""
+    """Changes which milestones are reported, and the test event code sent with them."""
     try:
         selected = validate_selection(body.selectedEvents)
         test_code = normalize_test_event_code(body.testEventCode)

@@ -273,7 +273,9 @@ def create_all_runners() -> RunnerRegistry:
     registry.register(create_google_calendar_runner())
     registry.register(create_razorpay_reconciliation_runner())
     registry.register(create_recurring_invoice_runner())
-    registry.register(create_capi_runner())
+    # This registry is only built where background jobs belong, so the runner is told to start. Its
+    # own check of ENABLE_BACKGROUND_RUNNERS kept it off in crm-worker, which never sets that.
+    registry.register(create_capi_runner(enabled=True))
     registry.register(create_ai_action_sweep_runner())
     registry.register(create_ai_credit_reconciliation_runner())
 

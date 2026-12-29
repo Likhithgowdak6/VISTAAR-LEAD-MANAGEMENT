@@ -17,9 +17,15 @@ WHAT MUST BE HASHED, AND WHAT MUST NOT. Email and phone are SHA-256 of a normali
 `lead_id` is not. Getting this backwards in either direction silently drops the match rate to
 nothing, and the symptom is an advertiser being told their CRM "isn't sending events" when it is.
 
-MINIMUM TWO FUNNEL STAGES. Meta rejects a stream that reports only the sale: it cannot model a
-conversion rate from one point. So a workspace enabling CAPI must select a qualifying stage as
-well as the purchase, which `validate_selection` enforces here rather than leaving to the UI.
+ANY ONE STAGE MAY BE SENT ALONE. Meta's API accepts it. Its guidance for Conversion Leads
+optimisation asks for at least two stages including the new lead, and three if possible, so the
+settings screen recommends that instead of refusing a smaller choice.
+
+Checked against Meta's documentation on 2026-12-29:
+  https://developers.facebook.com/docs/marketing-api/conversions-api/conversion-leads-integration/payload-specification/
+  https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/faq.md
+  https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters
+  https://developers.facebook.com/docs/marketing-api/conversions-api/using-the-api/
 """
 
 from __future__ import annotations
@@ -56,14 +62,22 @@ EVENT_NAMES = {
 
 EVENT_KEYS = tuple(EVENT_NAMES)
 
-#: A purchase alone cannot be modelled. Meta requires at least two stages and prefers three.
-MINIMUM_SELECTED_EVENTS = 2
+#: What a new connection reports unless the admin chooses otherwise.
+DEFAULT_SELECTED_EVENTS = ("lead_qualified", "lead_won")
+
+#: Name used by the "send test event" button. Not one of the CRM milestones, because Meta counts
+#: test events too and a made-up lead must not look like a qualified one.
+TEST_EVENT_NAME = "AiwareTestEvent"
 
 #: Meta discards an event whose `event_time` is more than this far in the past.
 MAX_BACKFILL_DAYS = 7
 
+#: Meta remembers an `event_id` for 48 hours. After that a repeat counts as a new conversion, so an
+#: event Meta may already have is not sent again past this (one hour of margin).
+SAFE_RESEND_HOURS = 47
+
 #: Meta accepts up to 1,000 per batch. We send far fewer on purpose: a single malformed event
-#: fails the WHOLE batch, so a large batch turns one bad row into 999 lost ones.
+#: fails the WHOLE request, and finding it means sending the batch again in smaller pieces.
 BATCH_SIZE = 50
 
 #: A Meta lead id is a 15-17 digit number. Anything else is a different identifier entirely -
@@ -112,7 +126,8 @@ def hash_phone(value: Any) -> str | None:
     reported as absent rather than guessed at, because guessing wrong produces a confident
     mismatch instead of a visible gap.
     """
-    digits = re.sub(r"\D", "", str(value or ""))
+    # Leading zeros go too, per Meta's rules: they are dialling prefixes, not a country code.
+    digits = re.sub(r"\D", "", str(value or "")).lstrip("0")
 
     # Below 11 digits there is no room for a country code plus a subscriber number, so whatever
     # this is, it is not dialable internationally.
@@ -126,12 +141,11 @@ def validate_selection(selected: Any) -> list[str]:
     """
     The events a workspace has chosen to report.
 
-    Enforces Meta's two-stage minimum here rather than in the form, because the form is not the
-    only caller and a one-event stream is refused by Meta with an error that does not explain
-    itself.
+    Each one can be chosen alone (see the module docstring); choosing none is refused, because
+    pausing delivery is how to send nothing.
     """
     if not isinstance(selected, (list, tuple, set)):
-        raise ValueError("Choose which CRM milestones to report.")
+        raise ValueError("Choose which CRM actions to send.")
 
     chosen = [key for key in EVENT_KEYS if key in set(selected)]
     unknown = sorted(set(selected) - set(EVENT_KEYS))
@@ -139,11 +153,8 @@ def validate_selection(selected: Any) -> list[str]:
     if unknown:
         raise ValueError(f"Not a reportable milestone: {', '.join(unknown)}.")
 
-    if len(chosen) < MINIMUM_SELECTED_EVENTS:
-        raise ValueError(
-            "Meta needs at least two funnel stages to model a conversion rate. "
-            "Reporting only a purchase is refused - add a qualifying stage as well."
-        )
+    if not chosen:
+        raise ValueError("Choose at least one CRM action to send.")
 
     return chosen
 
@@ -237,6 +248,18 @@ def build_event(
         "action_source": "system_generated",
         "user_data": user_data,
         "custom_data": custom_data,
+    }
+
+
+def build_test_event(*, event_id_value: str, now: datetime) -> dict[str, Any]:
+    """A made-up event for the test button. `example.com` is reserved, so it is nobody's address."""
+    return {
+        "event_name": TEST_EVENT_NAME,
+        "event_time": int(now.timestamp()),
+        "event_id": event_id_value,
+        "action_source": "system_generated",
+        "user_data": {"em": [hash_email("capi-test@example.com")]},
+        "custom_data": {"event_source": "crm", "lead_event_source": LEAD_EVENT_SOURCE},
     }
 
 
