@@ -149,6 +149,16 @@ async def proxy_brain_post(path: str, request: Request) -> Any:
 
     await _require_entitlement(brain_path, body, organization_id, conversation_oid)
 
+    if organization_id and conversation_oid and brain_path.endswith("/lead-message"):
+        from app.meeting_calendar import sales_slot_hint
+        import asyncio
+        try:
+            hint = await asyncio.wait_for(sales_slot_hint(organization_id, conversation_oid, body.get("text")), timeout=5)
+        except Exception:
+            hint = "No verified calendar availability. Ask the team before confirming."
+        if hint:
+            body["rules_text"] = (body.get("rules_text") or "") + "\n" + hint
+
     action_key = request.headers.get("x-ai-action-key") or None
     if action_key is not None and not _KEY_PATTERN.fullmatch(action_key):
         raise billing_error(400, "AI_PROXY_INVALID", "X-AI-Action-Key is not a valid key.")

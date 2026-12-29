@@ -35,6 +35,14 @@ async def run_worker() -> None:
     # Ensure database indexes - fail fast if safety index cannot be ensured
     try:
         await ensure_daily_jobs_indexes()
+        database = db.get_database()
+        await database.leadnotes.create_index("expires", expireAfterSeconds=0)
+        await database.leadnotes.create_index([("organizationId", 1), ("conversationId", 1), ("kind", 1), ("fingerprint", 1)], unique=True)
+        await database.meetingprefs.create_index([("organizationId", 1), ("userId", 1)], unique=True)
+        await database.leadmeetings.create_index([("organizationId", 1), ("userId", 1), ("start", 1)])
+        await database.calendlyrefs.create_index("key", unique=True)
+        await database.calendlyrefs.create_index([("organizationId", 1), ("userId", 1), ("conversationId", 1)], unique=True)
+        await database.leadmeetings.create_index("external", unique=True, sparse=True)
         await db.get_database()["conversations"].create_index(
             [("staffResume.at", 1)], sparse=True, name="staff_resume_due")
         from app.billing_indexes import ensure_billing_indexes

@@ -139,6 +139,7 @@ describe('what a lock screen is allowed to say', () => {
 
     expect(sent).not.toContain('9876543210');
     expect(sent).not.toContain('wedding');
+    expect(sent).not.toContain('Rahul');
   });
 
   it('falls back to a generic line when the reminder has no title', async () => {
@@ -150,7 +151,7 @@ describe('what a lock screen is allowed to say', () => {
     const body = buildPushBody('x'.repeat(400));
 
     expect(body.length).toBeLessThanOrEqual(120);
-    expect(body.endsWith('…')).toBe(true);
+    expect(body).toBe('A follow-up is due now.');
   });
 });
 

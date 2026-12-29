@@ -77,6 +77,7 @@ export const notificationIdFor = (reminderId: string): number => {
 };
 
 export interface ReconcileOptions {
+  pushManaged?: boolean;
   /** What this device armed last time: reminder id -> version. Survives restarts via storage. */
   armedVersions: Record<string, number>;
   now?: Date;
@@ -94,6 +95,7 @@ export const reconcileReminderAlarms = async (
   reminders: DeviceReminder[],
   {
     armedVersions,
+    pushManaged = false,
     now = new Date(),
     plugin = LocalNotifications,
     platform = () => Capacitor.getPlatform(),
@@ -116,6 +118,13 @@ export const reconcileReminderAlarms = async (
   const pending = await plugin.getPending();
   const pendingIds = new Set((pending.notifications ?? []).map((entry) => Number(entry.id)));
 
+  if (pushManaged) {
+    const ids = new Set(Object.keys(armedVersions).map(notificationIdFor));
+    const notifications = pending.notifications.filter((entry) => ids.has(entry.id) || entry.extra?.reminderId)
+      .map(({ id }) => ({ id }));
+    if (notifications.length) await plugin.cancel({ notifications });
+    return { ...EMPTY, skipped: null, cancelled: Object.keys(armedVersions) };
+  }
   const toSchedule: DeviceReminder[] = [];
   const toCancelIds: number[] = [];
   const scheduled: string[] = [];
@@ -167,7 +176,7 @@ export const reconcileReminderAlarms = async (
       notifications: toSchedule.map((reminder) => ({
         id: notificationIdFor(reminder.id),
         title: '⏰ Aiware Os Reminder',
-        body: reminder.title,
+        body: 'A follow-up is due now.',
         channelId: REMINDER_CHANNEL_ID,
         // STATED RATHER THAN INHERITED. `isExactNotification` already defaults to true in the
         // plugin, so this changes no behaviour - it is here because the default is the entire

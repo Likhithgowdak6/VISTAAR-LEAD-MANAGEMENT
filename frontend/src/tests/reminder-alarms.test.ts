@@ -89,6 +89,20 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+it('clears local alarms when push is active and leaves other notifications alone', async () => {
+  const id = notificationIdFor('task-1');
+  const plugin = createPlugin({pendingIds:[id, 91]});
+  await reconcileReminderAlarms([reminder()], {armedVersions:{'task-1':1}, plugin:plugin as never, platform:()=> 'android',pushManaged:true});
+  expect(plugin.cancel).toHaveBeenCalledWith({notifications:[{id}]});
+  expect(plugin.schedule).not.toHaveBeenCalled();
+});
+
+it('protects the local lock screen even without push', async () => {
+  const plugin = createPlugin();
+  await run([reminder()], plugin);
+  expect(plugin.schedule.mock.calls[0]![0].notifications[0]?.body).toBe('A follow-up is due now.');
+});
+
 describe('notificationIdFor', () => {
   it('is stable for the same reminder', () => {
     // Stability is what lets a later pass find and replace an alarm rather than add one.

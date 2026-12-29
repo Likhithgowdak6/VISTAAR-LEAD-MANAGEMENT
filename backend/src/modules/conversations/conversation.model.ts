@@ -172,6 +172,9 @@ export interface ConversationDocument {
   /** What caused the current status. See LEAD_QUALIFICATION_SOURCES. */
   leadQualificationSource: LeadQualificationSource | null;
   /** Facts the AI has learned about this lead so far - sent back to ai-brain-service every call. */
+  leadMemory?: string;
+  callbackRequest?: { state: string; source: string; context: string; at: Date };
+  bookingRequest?: { state: string; source: string; context: string; at: Date };
   aiFacts: Record<string, unknown>;
   /** How many nurture follow-ups (day-2/5/9/15 style) have already fired for this conversation. */
   nurtureStep: number;
@@ -650,6 +653,9 @@ const conversationSchema = new mongoose.Schema<ConversationDocument>(
       default: null,
     },
 
+    leadMemory: { type: String, maxlength: 3500 },
+    callbackRequest: { type: mongoose.Schema.Types.Mixed },
+    bookingRequest: { type: mongoose.Schema.Types.Mixed },
     aiFacts: {
       type: mongoose.Schema.Types.Mixed,
       default: () => ({}),

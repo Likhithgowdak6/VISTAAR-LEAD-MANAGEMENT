@@ -680,6 +680,9 @@ export const normalizeBaileysInboundMessage = (
   trace.pass(PIPELINE_STAGE.PROVIDER_GATEWAY, () => ({ verdict: 'not a group, channel or broadcast' }));
 
   const text = extractBaileysText(message);
+  const context = Object.values(openBaileysMessage(message).content ?? {})
+    .map((part) => (part as { contextInfo?: { stanzaId?: unknown } } | null)?.contextInfo)
+    .find((info) => typeof info?.stanzaId === 'string');
   const media = extractBaileysMedia(message);
   const messageType = resolveBaileysMessageType(message);
 
@@ -696,6 +699,7 @@ export const normalizeBaileysInboundMessage = (
     normalized: true,
     eventType: 'message.received',
     messageId: message.key?.id ?? null,
+    ...(typeof context?.stanzaId === 'string' ? { quotedProviderId: context.stanzaId.slice(0, 256) } : {}),
     remoteJid,
     // Use participant only when it is a non-empty value; newer WhatsApp/LID direct
     // messages set `participant` to '' which must fall back to remoteJid (|| not ??).

@@ -63,6 +63,7 @@ from app.routers import (
     users,
     whatsapp_accounts,
     google_calendar,
+    lead_studio,
     platform_operations,
     venue_bookings,
     website_enquiries,
@@ -356,6 +357,7 @@ app.include_router(
     prefix=f"{API_PREFIX}/conversations/{{conversationId}}/follow-ups",
     tags=["follow-ups"],
 )
+app.include_router(lead_studio.router, prefix=f"{API_PREFIX}/studio", tags=["lead-studio"])
 app.include_router(followups.router, prefix=f"{API_PREFIX}/follow-ups", tags=["follow-ups"])
 
 # Phase 9. The THIRD router in Node's calls module, deferred until followups was ported because

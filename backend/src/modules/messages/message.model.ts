@@ -102,6 +102,7 @@ export interface MessageDocument {
   conversationId: Types.ObjectId;
   contactId: Types.ObjectId;
   channel?: 'whatsapp' | 'instagram';
+  quotedContext?: { id: string; role: 'lead' | 'us'; text: string };
   providerMessageId: string | null;
   idempotencyKey: string | null;
   direction: MessageDirection;
@@ -227,6 +228,7 @@ const messageSchema = new mongoose.Schema<MessageDocument>(
       index: true,
     },
 
+    quotedContext: { type: mongoose.Schema.Types.Mixed, default: undefined },
     providerMessageId: {
       type: String,
       trim: true,

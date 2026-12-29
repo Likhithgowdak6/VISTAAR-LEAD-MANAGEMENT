@@ -232,6 +232,10 @@ class Settings(BaseSettings):
     payment_recovery_test_calls_enabled: bool = False
 
     # Google Calendar Two-Way Integration
+    studio_transcription_key: str = ""
+    studio_audio_limit: int = 20
+    studio_retention_days: int = 90
+    meet_transcripts_enabled: bool = False
     google_calendar_enabled: bool = False
     google_client_id: str = ""
     google_client_secret: str = ""

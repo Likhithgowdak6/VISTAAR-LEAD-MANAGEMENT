@@ -183,6 +183,7 @@ export interface MessageRepositoryLike {
     whatsappAccountId?: ObjectIdLike;
     conversationId?: ObjectIdLike;
     contactId?: ObjectIdLike;
+    quotedContext?: MessageDocument['quotedContext'];
     providerMessageId?: string | null;
     body?: string;
     type?: MessageType;
@@ -614,7 +615,17 @@ export const createInboundMessageIngestionService = ({
     };
 
     try {
+      // Only quote a message that we can independently locate in this very thread.
+      const ref = inboundMessage.quotedProviderId;
+      const original = ref && whatsappAccountId && organizationId
+        ? await messageRepository.findMessageByProviderId?.({ organizationId, whatsappAccountId, providerMessageId: ref }).catch(() => null)
+        : null;
+      const quote = ref && original?.body && String(original.conversationId) === String(conversation._id)
+        && (original.direction === 'in' || ['sent', 'delivered', 'read'].includes(original.status))
+        ? { id: ref, role: original.direction === 'in' ? 'lead' as const : 'us' as const, text: original.body.slice(0, 900) }
+        : undefined;
       message = await messageRepository.createInboundMessage({
+        ...(quote ? { quotedContext: quote } : {}),
         organizationId,
         whatsappAccountId,
         conversationId: conversation._id,

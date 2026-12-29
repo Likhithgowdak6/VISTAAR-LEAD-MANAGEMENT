@@ -434,6 +434,7 @@ export interface Conversation {
   eventDate: string | null;
   aiCategory: string;
   aiIntent: AiIntent;
+  openRequest?: 'callbackRequest' | 'bookingRequest' | null;
   aiFacts: Record<string, unknown>;
   /** 0-100, built from what this lead has told us and done. 0 until they tell us something. */
   leadScore: number;

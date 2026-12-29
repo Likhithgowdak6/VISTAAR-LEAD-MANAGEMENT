@@ -204,6 +204,7 @@ class SyncReminders(BaseModel):
     """
 
     since: datetime | None = None
+    pushToken: str | None = Field(default=None, max_length=4096, repr=False)
     acknowledgedIds: list[str] = Field(default_factory=list, max_length=ACKNOWLEDGED_IDS_MAX)
 
     @field_validator("acknowledgedIds")
@@ -405,6 +406,14 @@ async def sync_reminders(
     notification will fire, and a WhatsApp delivery says nothing about the first three.
     """
     body = payload or SyncReminders()
+    push_managed = False
+    if body.pushToken:
+        from app.push_config import describe_configuration
+        cfg = describe_configuration()
+        if cfg["enabled"] and cfg["configured"]:
+            push_managed = bool(await db.get_database()["pushdevices"].find_one(
+                {"organizationId": auth.organization_id, "userId": auth.user_id,
+                 "token": body.pushToken, "disabledAt": None}, {"_id": 1}))
     at = db.utc_now()
 
     # Acknowledgements FIRST, so a device that armed alarms last time is recorded as having them
@@ -431,6 +440,7 @@ async def sync_reminders(
                 for task in tasks
             ],
             "syncedAt": serialize_date(at),
+            **({"pushManaged": push_managed} if body.pushToken else {}),
         }
     }
 

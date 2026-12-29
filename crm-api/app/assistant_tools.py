@@ -427,7 +427,17 @@ async def get_conversation_messages(
     messages = [serialize_message(row) for row in rows]
     messages.sort(key=lambda m: m.get("sentAt") or "")
 
+    extra = {}
+    if CRM_TASKS_MANAGE in context.permissions:
+        notes = await db.get_database().leadnotes.find({"organizationId": context.organization_id,
+            "conversationId": conversation["_id"]}).sort("at", -1).limit(3).to_list(length=3)
+        if notes:
+            extra["reviewNotes"] = [{"kind": n["kind"], "at": n["at"].isoformat(), "summary": n["analysis"]["summary"],
+                                     "nextStep": n["analysis"]["nextStep"]} for n in notes]
+        if conversation.get("leadMemory"):
+            extra["verifiedContext"] = conversation["leadMemory"]
     return {
+        **extra,
         "conversationId": str(conversation.get("_id")),
         "displayName": conversation.get("displayName"),
         "messages": messages,
@@ -1401,7 +1411,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         ToolSpec(
             name="get_conversation_messages",
             description=(
-                "Recent WhatsApp messages on one lead, oldest first, for quoting as evidence."
+                "Recent WhatsApp messages and authorised call and meeting summaries, commitments and suggested actions for one customer."
             ),
             permission=_READ,
             input_model=ConversationMessagesInput,

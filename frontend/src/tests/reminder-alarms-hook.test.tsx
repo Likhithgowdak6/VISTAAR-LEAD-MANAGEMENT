@@ -160,6 +160,7 @@ describe('startup', () => {
   });
 
   it('passes the stored cursor back for an incremental pull', async () => {
+    window.localStorage.setItem('aiware.privateAlarms', '1');
     window.localStorage.setItem(
       'vistaar.reminders.syncedAt',
       JSON.stringify('2026-10-01T00:00:00.000Z'),

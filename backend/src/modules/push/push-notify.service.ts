@@ -17,12 +17,11 @@
  * for push would re-notify every handset on every retry. `pushNotifiedAt` is set the moment at
  * least one device has been told, and is what every later pass reads.
  *
- * WHAT A LOCK SCREEN IS ALLOWED TO SAY: a fixed title and the reminder's own short title.
+ * WHAT A LOCK SCREEN IS ALLOWED TO SAY: a fixed title and a generic notification.
  * Never the lead's name, their number, their message, or anything extracted from it - the
  * notification is visible to whoever is holding the phone.
  */
 import {
-  PUSH_BODY_MAX_LENGTH,
   PUSH_REMINDER_TITLE,
 } from '../../constants/push.js';
 import { logger as defaultLogger } from '../../config/logger.js';
@@ -50,26 +49,8 @@ export interface PushNotifyResult {
   skipped?: 'already_pushed' | 'no_devices' | 'not_configured';
 }
 
-/**
- * The body a lock screen shows.
- *
- * The reminder's own title is owner-written or AI-extracted as an imperative - "Call Rahul
- * back" - and is the one string here that could in principle carry a name. It is what the
- * owner needs to recognise the reminder, and it is already the least revealing thing on the
- * task; the alternative of showing nothing at all makes the notification useless. Everything
- * else about the lead stays behind the app's login.
- */
-export const buildPushBody = (title: string | null | undefined): string => {
-  const text = (title ?? '').trim();
-
-  if (text === '') {
-    return 'A follow-up is due now.';
-  }
-
-  return text.length > PUSH_BODY_MAX_LENGTH
-    ? `${text.slice(0, PUSH_BODY_MAX_LENGTH - 1).trimEnd()}…`
-    : text;
-};
+// Even a short task title can contain a customer name, phone number or quote.
+export const buildPushBody = (_title?: string | null): string => 'A follow-up is due now.';
 
 export interface CreatePushNotifyServiceOptions {
   findPushDevicesForUser?: typeof defaultFindPushDevicesForUser;
@@ -168,7 +149,7 @@ export const createPushNotifyService = ({
         failed: result.failed,
         disabled: result.disabled,
       },
-      'REMINDER_PUSH: dispatched to the owner’s devices.',
+      'REMINDER_PUSH: dispatched to the ownerâ€™s devices.',
     );
 
     return result;

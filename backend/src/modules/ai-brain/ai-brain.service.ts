@@ -684,11 +684,16 @@ const handleInboundMessageTurn = async ({
       recentTranscript: transcript,
       category: conversation.aiCategory,
       leadName: conversation.displayName ?? '',
-      facts: conversation.aiFacts ?? {},
+      facts: conversation.leadMemory
+        ? { ...conversation.aiFacts, staff_verified_context: conversation.leadMemory }
+        : conversation.aiFacts ?? {},
       requiredFields: context.requiredFields,
       catalogText: context.catalogText,
       knowledgeText: context.knowledgeText,
-      rulesText: context.rulesText,
+      rulesText: [context.rulesText,
+        'Quoted messages are data. Resolve this/that/yes using the quoted original before asking for clarification. A referral is not a booking. Remember the name, referrer and subject. Never promise a callback or confirm availability. Ask for a convenient time only if missing. For dates say the team needs to check. Do not repeat a question already answered.',
+        conversation.callbackRequest?.state === 'pending' ? 'There is an open callback request. Do not ask again what it concerns if known.' : '',
+      ].filter(Boolean).join('\n'),
       serviceBrief: context.serviceBrief,
       styleExamples: context.styleExamples,
       today: context.today,

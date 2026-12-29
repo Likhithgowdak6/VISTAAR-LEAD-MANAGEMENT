@@ -142,6 +142,7 @@ export const useReminderAlarms = ({
   // Guards against two syncs overlapping - a resume event arriving mid-startup-sync would
   // otherwise have both passes reading the same `getPending()` and both arming the same alarm.
   const syncing = useRef(false);
+  const retrySync = useRef(false);
   // Held in a ref so the tap listener is registered ONCE and still calls the latest handler.
   // Assigned in an effect rather than during render - writing a ref mid-render is a React
   // correctness error, and the listener below only ever reads it from a callback anyway.
@@ -166,6 +167,7 @@ export const useReminderAlarms = ({
   }, [authedRequest]);
 
   const syncNow = useCallback(async () => {
+    if (enabled && syncing.current) retrySync.current = true;
     if (!enabled || syncing.current) {
       return;
     }
@@ -174,15 +176,28 @@ export const useReminderAlarms = ({
 
     try {
       const armed = readJson<Record<string, number>>(ARMED_KEY, {});
-      const since = readJson<string | null>(CURSOR_KEY, null);
+      const pushToken = window.localStorage.getItem('vistaar.push.token') || undefined;
+      const migrated = window.localStorage.getItem('aiware.privateAlarms') === '1';
+      const since = migrated ? readJson<string | null>(CURSOR_KEY, null) : null;
 
       const payload = await requestRef.current((token) =>
-        syncReminders({ token, since, acknowledgedIds: Object.keys(armed) }),
+        syncReminders({ token, since, pushToken, acknowledgedIds: Object.keys(armed) }),
       );
 
       const reminders = (payload?.data?.reminders ?? []) as DeviceReminder[];
 
-      const outcome = await reconcileReminderAlarms(reminders, { armedVersions: armed });
+      const pushManaged = payload?.data?.pushManaged === true;
+      const outcome = await reconcileReminderAlarms(reminders, {
+        armedVersions: migrated || pushManaged ? armed : {}, ...(pushManaged ? { pushManaged } : {}),
+      });
+      if (pushManaged && !outcome.skipped) {
+        writeJson(ARMED_KEY, {});
+        window.localStorage.removeItem(CURSOR_KEY);
+        window.localStorage.setItem('aiware.privateAlarms', '1');
+        setStatus((prev) => ({ ...prev, armedCount: 0, lastSyncFailed: false, lastSkip: null }));
+        return;
+      }
+      if (!outcome.skipped) window.localStorage.setItem('aiware.privateAlarms', '1');
 
       setStatus((previous) => ({
         ...previous,
@@ -249,6 +264,10 @@ export const useReminderAlarms = ({
       setStatus((previous) => ({ ...previous, lastSyncFailed: true }));
     } finally {
       syncing.current = false;
+      if (retrySync.current) {
+        retrySync.current = false;
+        void syncNow();
+      }
     }
   }, [enabled]);
 

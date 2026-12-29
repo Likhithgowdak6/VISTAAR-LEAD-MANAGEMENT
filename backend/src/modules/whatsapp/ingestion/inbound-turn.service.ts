@@ -71,6 +71,14 @@ export const REMINDER_MAX_AGE_MS = 12 * 60 * MINUTE_MS;
 /** Messages further apart than this are two conversations, not one question. */
 export const TURN_GAP_MS = 30 * MINUTE_MS;
 
+export function requestKind(input: string) {
+  const text = input.trim().toLowerCase();
+  if (/\b(?:cancel|stop|never|no|not|don't|don’t|cannot)\b/.test(text)) return null;
+  if (/\b(?:call (?:me|back|us)|give (?:me|us) a call|callback|can we (?:talk|speak)|discuss (?:it )?(?:over|on) a call|call kar(?:na|o))\b/.test(text)) return 'callbackRequest';
+  if (/\b(?:available|availability|free on|book a|schedule a|set up a|arrange a|google meet|meeting link)\b/.test(text)) return 'bookingRequest';
+  return null;
+}
+
 const TURN_MESSAGE_LIMIT = 10;
 const TURN_HISTORY_LIMIT = 20;
 const RECOVERY_BATCH = 10;
@@ -78,7 +86,7 @@ const RECOVERY_BATCH = 10;
 type ThreadMessage = Pick<MessageDocument, 'direction' | 'body' | 'status' | 'sentAt' | 'type'> & {
   _id: { toString: () => string };
   media?: { isVoiceNote?: boolean | null } | null;
-} & Partial<Pick<MessageDocument, 'authoredBy' | 'sentByUserId' | 'idempotencyKey'>>;
+} & Partial<Pick<MessageDocument, 'quotedContext' | 'authoredBy' | 'sentByUserId' | 'idempotencyKey'>>;
 
 const timeOf = (message: ThreadMessage): number => message.sentAt?.getTime() ?? 0;
 
@@ -318,6 +326,8 @@ export const createInboundTurnService = ({
 
     const thread = unansweredMessages(messages, turn.messageId);
     const text = joinBurstTexts(thread.map((message) => message.body ?? '')) || turn.text;
+    const latest = thread.at(-1);
+    const quoted = latest?.quotedContext;
     const common = {
       organizationId: turn.organizationId,
       whatsappAccountId: turn.whatsappAccountId,
@@ -344,7 +354,38 @@ export const createInboundTurnService = ({
       const transcript = buildTranscript(earlier.filter((message) =>
         message.direction === MESSAGE_DIRECTIONS.IN || REACHED_CUSTOMER.has(message.status ?? ''),
       ));
-      await extractLeadCommitment?.({ ...common, messageId: turn.messageId, sentAt, transcript });
+      const commitment = await extractLeadCommitment?.({ ...common, latestText: latest?.body, messageId: turn.messageId, sentAt,
+        transcript: quoted ? [...transcript, { role: quoted.role, text: quoted.text }] : transcript });
+      const kind = requestKind(latest?.body || text);
+      // Only a persisted chat can own a request. Do not fabricate an appointment time.
+      if (typeof conversation.updateOne === 'function' && !conversation.salesRejectedAt && !conversation.optedOutAt) {
+        try {
+          if (kind === 'callbackRequest' && (commitment?.created || commitment?.updated)) {
+            await conversation.updateOne({ $unset: { callbackRequest: 1 } });
+          } else if (kind) {
+            const { workspaceFeatureEnabled } = await import('../../organizations/feature-access.service.js');
+            if (await workspaceFeatureEnabled(turn.organizationId, 'reminders')) {
+              const subject = quoted?.text || transcript.filter((t) => t.role === 'lead').slice(-2).map((t) => t.text).join(' ');
+              const source = String(turn.messageId);
+              const request = { state: 'pending', source, at: now(), context: [subject, text].filter(Boolean).join(' — ').slice(-850) };
+              const result = await conversation.updateOne({ $set: { [kind]: request } }).where({
+                organizationId: turn.organizationId, optedOutAt: null, salesRejectedAt: null,
+                [kind + '.state']: { $ne: 'pending' }, [kind + '.source']: { $ne: source },
+              });
+              if (result.modifiedCount) {
+                const { createOwnerNotifyService } = await import('../automation/owner-notify.service.js');
+                await createOwnerNotifyService().notifyOwner({
+                  organizationId: turn.organizationId, accountId: turn.whatsappAccountId,
+                  text: (kind === 'callbackRequest' ? 'Callback requested' : 'Booking request') +
+                    ' — ' + (conversation.displayName || 'Lead') + '\n' + request.context + '\nOpen the chat to review and schedule.',
+                });
+              }
+            }
+          }
+        } catch (error) {
+          logFailure(error, conversation._id, 'Could not record or notify the owner of the request.');
+        }
+      }
     }
 
     // THEN: has this lead decided not to go ahead at all?
@@ -381,7 +422,7 @@ export const createInboundTurnService = ({
       // The turn's identity: what the reply is keyed on, so a burst can only produce one reply
       // however many messages were in it and however often it is attempted.
       inboundMessageId: turn.messageId,
-      inboundText: text,
+      inboundText: quoted ? JSON.stringify({ quoted, currentMessage: latest?.body, burst: text }) : text,
       inboundMessageCount: Math.max(turn.messageCount, thread.length),
       onServiceEnquiry: () => alertOwner(turn, text),
       messageType: turn.messageType,

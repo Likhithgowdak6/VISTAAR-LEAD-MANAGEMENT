@@ -488,12 +488,16 @@ const AppShell = () => {
    * the server can reach it through the operating system instead, with the app closed and the
    * phone locked. The two are complementary and neither reports the other's success.
    */
-  const { register: registerPush, unregister: unregisterPush } = usePushRegistration({
+  const { register: registerPush, unregister: unregisterPush, status: pushStatus } = usePushRegistration({
     authedRequest,
     enabled: Boolean(isAuthenticated),
     onOpenReminder: ({ taskId, conversationId }) =>
       openTaskTarget({ reminderId: taskId, conversationId: conversationId ?? null }),
   });
+
+  useEffect(() => {
+    if (pushStatus === 'registered') void syncAlarms();
+  }, [pushStatus, syncAlarms]);
 
   // Asked for once the session exists, not on mount: a permission prompt before sign-in has
   // no reminder to justify it.
@@ -689,7 +693,7 @@ const AppShell = () => {
         </SectionScreen>
       ) : view === 'calendar' ? (
         <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Calendar">
-          <CalendarPage />
+          <CalendarPage onOpen={openConversation} />
         </SectionScreen>
       ) : (view === 'stages-and-tags' || view === 'stages' || view === 'tags') && (canManageStages || canManageTags) ? (
         <SectionScreen mobile={isMobileViewport} onBack={goToInbox} title="Stages & tags">

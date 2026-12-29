@@ -245,6 +245,8 @@ describe('a changed commitment moves the reminder', () => {
     const h = createHarness({ existing: [call] });
     expect(await h.run("Cancel tomorrow's call.")).toEqual({ created: false, updated: true });
     expect(h.cancelLeadCommitment).toHaveBeenCalledOnce();
+    await h.run("Are you there? Cancel tomorrow's call", { latestText: "Cancel tomorrow's call" });
+    expect(h.cancelLeadCommitment).toHaveBeenCalledTimes(2);
     expect(h.classifyCommitment).not.toHaveBeenCalled();
     const ambiguous = createHarness({ existing: [call, { ...call, _id: 'other' }] });
     await ambiguous.run("Don't call me tomorrow");

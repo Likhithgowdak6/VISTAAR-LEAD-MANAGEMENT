@@ -209,6 +209,23 @@ async def sync_calendar_events_from_google(
                         break
 
             for item in events_to_process:
+                # Google deletion tombstones can contain only an event id.
+                if item.get("status") == "cancelled" and ObjectId.is_valid(item.get("id")):
+                    meeting = await database.leadmeetings.find_one_and_update(
+                        {"_id": ObjectId(item["id"]), "organizationId": org_id, "userId": user_id,
+                         "calendar": cal_id, "state": "booked"},
+                        {"$set": {"state": "cancelled", "link": ""}, "$inc": {"revision": 1}})
+                    if meeting:
+                        await database.followuptasks.update_many(
+                            {"_id": {"$in": meeting.get("alerts", [])}, "organizationId": org_id,
+                             "conversationId": meeting["conversationId"], "status": "pending"},
+                            {"$set": {"status": "cancelled", "cancelledAt": now, "updatedAt": now},
+                             "$inc": {"version": 1}})
+                        from app.next_follow_up import sync_quietly
+                        await sync_quietly(organization_id=org_id, conversation_id=meeting["conversationId"])
+                        continue
+                if ((item.get("extendedProperties") or {}).get("private") or {}).get("aiwareLeadMeeting"):
+                    continue
                 google_event_id = item["id"]
                 is_cancelled = item.get("status") == "cancelled"
                 etag = item.get("etag")

@@ -39,6 +39,7 @@ export interface NormalizedInboundMedia {
 
 /** Normalized inbound message handed to session ingestion callbacks. */
 export interface NormalizedInboundMessage {
+  quotedProviderId?: string;
   provider: WhatsAppProviderName;
   normalized: boolean;
   eventType: string;

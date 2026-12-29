@@ -32,6 +32,7 @@ export interface CreateInboundMessageParams {
   conversationId?: ObjectIdLike;
   contactId?: ObjectIdLike;
   providerMessageId?: string | null;
+  quotedContext?: MessageDocument['quotedContext'];
   body?: string | null;
   type?: MessageType;
   mediaObjectKey?: string | null;
@@ -47,6 +48,7 @@ export const createInboundMessage = ({
   conversationId,
   contactId,
   providerMessageId,
+  quotedContext,
   body,
   type = MESSAGE_TYPES.TEXT,
   mediaObjectKey,
@@ -66,6 +68,7 @@ export const createInboundMessage = ({
     conversationId,
     contactId,
     providerMessageId,
+    ...(quotedContext ? { quotedContext } : {}),
     direction: MESSAGE_DIRECTIONS.IN,
     type,
     body,

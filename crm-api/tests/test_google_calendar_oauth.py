@@ -93,6 +93,7 @@ def test_build_google_authorization_url():
     assert q["response_type"] == ["code"]
     assert set(q["scope"][0].split()) == {
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
     }

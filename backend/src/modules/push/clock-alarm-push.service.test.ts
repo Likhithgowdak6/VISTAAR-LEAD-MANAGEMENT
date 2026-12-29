@@ -106,7 +106,7 @@ describe('the message that reaches a closed phone', () => {
 
     const [, data] = harness.sendDataToToken.mock.calls[0]!;
 
-    expect(data.label).toBe('Call Rahul back');
+    expect(data.label).toBe('A follow-up is due now.');
     expect(Object.keys(data).sort()).toEqual(['dueAtMillis', 'label', 'taskId', 'type']);
   });
 });

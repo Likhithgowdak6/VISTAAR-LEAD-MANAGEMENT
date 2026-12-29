@@ -1761,6 +1761,7 @@ export interface DeviceReminderPayload {
 }
 
 export interface SyncRemindersResponse {
+  pushManaged?: boolean;
   reminders: DeviceReminderPayload[];
   syncedAt: string;
 }
@@ -1769,6 +1770,7 @@ export interface SyncRemindersParams extends TokenParams {
   /** The `syncedAt` from the previous sync, for an incremental pull. */
   since?: string | null;
   /** Reminder ids this device currently has armed locally. */
+  pushToken?: string;
   acknowledgedIds?: string[];
 }
 
@@ -1782,12 +1784,13 @@ export interface SyncRemindersParams extends TokenParams {
 export const syncReminders = ({
   token,
   since = null,
+  pushToken,
   acknowledgedIds = [],
 }: SyncRemindersParams = {}): Promise<ApiSuccessResponse<SyncRemindersResponse>> =>
   apiFetch('/follow-ups/sync', {
     method: 'POST',
     token,
-    body: { since: since ?? undefined, acknowledgedIds },
+    body: { since: since ?? undefined, acknowledgedIds, ...(pushToken ? { pushToken } : {}) },
   });
 
 export interface CreatePersonalReminderParams extends TokenParams {

@@ -18,6 +18,7 @@ const {
   AI_TURN_LEASE_MS,
   AI_TURN_RETRY_DELAYS_MS,
   REMINDER_MAX_AGE_MS,
+  requestKind,
   answeredByStaff,
   createInboundTurnRecoveryRunner,
   createInboundTurnService,
@@ -267,6 +268,17 @@ describe('a turn nobody finished', () => {
     clock += 60 * MINUTE;
     expect(await worker().recoverDueTurns()).toBe(0);
     expect(handleAutomation).toHaveBeenCalledTimes(4);
+  });
+
+  it('resolves short replies to their verified quoted source', async () => {
+    thread = [inbound('m1', 'this!', 0, {quotedContext:{ id:'quoted', role:'lead', text:'Sagar referred me about the studio sale' }})];
+    await worker().runInboundTurn(turnFor('m1','this!'));
+    expect(handleAutomation).toHaveBeenCalledWith(expect.objectContaining({
+      inboundText: expect.stringContaining('Sagar referred me'),
+    }));
+    expect(requestKind('call back when you got time.')).toBe('callbackRequest');
+    expect(requestKind("Don't call me")).toBeNull();
+    expect(requestKind('Are you available tomorrow?')).toBe('bookingRequest');
   });
 
   it('passes earlier delivered context exactly once to reminder detection', async () => {

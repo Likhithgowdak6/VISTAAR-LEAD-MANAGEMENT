@@ -182,6 +182,8 @@ def serialize_conversation(conversation: Any) -> dict[str, Any] | None:
         "aiCategory": value.get("aiCategory") or "unknown",
         "aiIntent": value.get("aiIntent") or DEFAULT_AI_INTENT,
         "leadQualificationStatus": value.get("leadQualificationStatus") or DEFAULT_LEAD_QUALIFICATION_STATUS,
+        "openRequest": next((key for key in ("callbackRequest", "bookingRequest")
+                             if (value.get(key) or {}).get("state") == "pending"), None),
         "aiFacts": value.get("aiFacts") if value.get("aiFacts") is not None else {},
         "leadScore": lead_score,
         "leadScoreBand": band_for_score(lead_score),

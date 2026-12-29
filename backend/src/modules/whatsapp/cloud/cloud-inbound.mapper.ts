@@ -263,6 +263,9 @@ export const normalizeCloudMessage = ({
     normalized: true,
     eventType: 'messages.upsert',
     messageId,
+    ...(asString((record.context as { id?: unknown })?.id) ? {
+      quotedProviderId: String((record.context as { id: string }).id).slice(0, 256),
+    } : {}),
     remoteJid,
     senderJid: remoteJid,
     senderPhoneJid: remoteJid,

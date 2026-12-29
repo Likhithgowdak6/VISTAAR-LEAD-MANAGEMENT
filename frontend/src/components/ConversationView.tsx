@@ -29,6 +29,7 @@ import ReplySuggestionDialog from './ReplySuggestionDialog';
 import MobileAppBar from './mobile/MobileAppBar';
 import MessageComposer from './MessageComposer';
 import WhatsAppTemplateDialog from './WhatsAppTemplateDialog';
+import { LeadStudio } from './LeadStudio';
 import MessageThread from './MessageThread';
 import AiStoppedNotice from './lead/AiStoppedNotice';
 import StarredMessagesDialog from './StarredMessagesDialog';
@@ -626,6 +627,10 @@ const ConversationView = ({
             {conversation.optedOutAt ? 'AI disabled · Customer opted out' : conversation.aiAutomationEnabled ? 'AI replies enabled' : 'AI replies disabled'}
           </div>
         ) : null}
+        {onOpenReminder && conversation && conversation.kind !== 'owner_assistant' &&
+          <LeadStudio pending={conversation.openRequest} key={conversationId} id={conversationId}
+            onDraft={canSendMessages ? (body) => setStarredInsert({body,nonce:Date.now()}) : undefined}
+            onTasks={() => { setTaskRevision(v=>v+1); onRemindersChanged?.(); void refreshDetail(); }} />}
         {onOpenReminder && chatReminder?.dueAt && chatReminder.conversationId === conversationId ? (
           <button type="button" className="flex shrink-0 items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-left text-dense text-fg"
             onClick={() => onOpenReminder({ conversationId, reminderId: chatReminder.id })}>

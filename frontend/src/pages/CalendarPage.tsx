@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from 'react';
 import BrandLoader from '../components/BrandLoader';
+import { ScheduleSettings } from '../components/LeadStudio';
 import { GoogleCalendarIntegrationCard } from '../components/google-calendar/GoogleCalendarIntegrationCard';
 import { useAuth } from '../auth/AuthContext';
 import { Icon, type IconName } from '../crm/ui/icons';
@@ -28,7 +29,7 @@ const HOW_IT_WORKS: { icon: IconName; title: string; body: string }[] = [
   },
 ];
 
-const CalendarPage: React.FC = () => {
+const CalendarPage: React.FC<{onOpen?:(id:string)=>void}> = ({onOpen}) => {
   const { permissions } = useAuth();
   const venueAllowed = useFeature('venue_bookings');
   const canViewBookings = venueAllowed && hasPermission(permissions, PERMISSIONS.CONVERSATIONS_READ_ALL)
@@ -58,6 +59,7 @@ const CalendarPage: React.FC = () => {
 
         {/* Primary integration card */}
         <GoogleCalendarIntegrationCard />
+        {hasPermission(permissions, PERMISSIONS.CRM_TASKS_MANAGE) && <ScheduleSettings onOpen={onOpen} />}
 
         {/* How sync works */}
         <Section title="How calendar sync works">

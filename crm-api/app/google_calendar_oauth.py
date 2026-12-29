@@ -30,6 +30,7 @@ GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
 GOOGLE_CALENDAR_SCOPES = (
     "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar.events.freebusy",
     "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
 )
@@ -152,6 +153,8 @@ def build_google_authorization_url(
 
     state = sign_google_oauth_state(organization_id, user_id, secret=secret)
     scopes_str = " ".join(GOOGLE_CALENDAR_SCOPES)
+    if getattr(settings, "meet_transcripts_enabled", False):
+        scopes_str += " https://www.googleapis.com/auth/meetings.space.readonly"
 
     params = {
         "client_id": cid,

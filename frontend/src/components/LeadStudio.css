@@ -1,0 +1,102 @@
+.studio {
+  color: var(--fg);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+dialog.studio {
+  margin: auto;
+  width: min(94vw, 36rem);
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 1.25rem;
+}
+dialog.studio::backdrop {
+  background: #07091b99;
+  backdrop-filter: blur(3px);
+}
+.studio h2 {
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.studio :is(fieldset, article, details) {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+.studio details:not([open]) {
+  display: block;
+}
+.studio article {
+  border: 1px solid var(--line);
+  padding: 1rem;
+  border-radius: 14px;
+  background: var(--canvas);
+}
+.studio p {
+  white-space: pre-line;
+}
+.studio summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--brand);
+  padding: 0.45rem 0;
+}
+.studio .actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
+}
+.studio .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.65rem;
+}
+.studio label {
+  display: block;
+  min-width: 0;
+  font-size: 0.83rem;
+}
+.studio :is(button, select, textarea, input:not([type='checkbox'])) {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  min-height: 42px;
+  color: var(--fg);
+  background: var(--surface);
+  max-width: 100%;
+}
+.studio :is(select, textarea, label input:not([type='checkbox'])) {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+.studio button {
+  cursor: pointer;
+  font-weight: 550;
+}
+.studio button.row {
+  text-align: left;
+  width: 100%;
+  margin: 0.2rem 0;
+}
+.studio button:hover {
+  border-color: var(--brand);
+}
+.studio button:disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+.studio button.primary,
+.studio button[aria-pressed='true'] {
+  background: var(--brand-solid, var(--brand));
+  color: var(--fg-on-solid, #fff);
+  border-color: transparent;
+}
+.studio small {
+  color: var(--fg-muted);
+}

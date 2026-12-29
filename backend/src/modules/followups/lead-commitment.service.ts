@@ -55,6 +55,7 @@ export interface ExtractLeadCommitmentParams {
   text?: string | null;
   /** The turn's last message id - the idempotency seed. */
   messageId?: ObjectIdLike | string | null;
+  latestText?: string | null;
   sentAt?: Date | null;
   transcript?: { role: string; text: string }[];
   /** True when the lead has asked to stop. No reminder, no nudge. */
@@ -153,6 +154,7 @@ export const createLeadCommitmentService = ({
     text,
     messageId,
     sentAt,
+    latestText,
     transcript = [],
     optedOut = false,
   }: ExtractLeadCommitmentParams = {}): Promise<{
@@ -187,7 +189,7 @@ export const createLeadCommitmentService = ({
       }
 
       // A narrow cancellation request must never become a new outgoing promise.
-      if (/^(?:please )?(?:cancel (?:tomorrow['’]s call|(?:the |our )?call tomorrow)|don['’]t call me tomorrow)[.!]?$/i.test(body)) {
+      if (/^(?:please )?(?:cancel (?:tomorrow['’]s call|(?:the |our )?call tomorrow)|don['’]t call me tomorrow)[.!]?$/i.test(latestText?.trim() || body)) {
         if (!remindersOn) return nothing;
         const day = resolveReminderTime('tomorrow at 12 pm', { now: sentAt ?? now(), timezone });
         if (day.kind !== 'resolved') return nothing;

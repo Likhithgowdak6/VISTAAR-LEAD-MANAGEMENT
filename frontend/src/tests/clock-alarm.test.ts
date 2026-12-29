@@ -104,7 +104,7 @@ describe('creating alarms', () => {
     await run([reminder({ title: 'Call the venue back' })], plugin);
 
     expect(plugin.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'Call the venue back' }),
+      expect.objectContaining({ label: 'Aiware Os reminder' }),
     );
   });
 

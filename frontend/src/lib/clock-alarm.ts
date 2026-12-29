@@ -162,7 +162,7 @@ export const syncClockAlarms = async (
       await plugin.set({
         hour: dueAt.getHours(),
         minute: dueAt.getMinutes(),
-        label: reminder.title,
+        label: 'Aiware Os reminder',
         skipUi: true,
       });
 
