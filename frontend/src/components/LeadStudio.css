@@ -7,7 +7,7 @@
 dialog.studio {
   margin: auto;
   width: min(94vw, 36rem);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(100dvh - var(--m-safe-top) - var(--m-safe-bottom) - 1.5rem));
   overflow: auto;
   padding: 1.25rem;
 }

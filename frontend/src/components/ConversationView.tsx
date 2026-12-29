@@ -533,12 +533,12 @@ const ConversationView = ({
 
   return (
     <div
-      className={`crm flex min-w-0 flex-1 bg-surface anim-fade lg:overflow-hidden ${isSwiping ? 'select-none pointer-events-none' : ''}`}
+      className={`crm flex min-h-0 min-w-0 flex-1 overflow-hidden bg-surface anim-fade ${isSwiping ? 'select-none pointer-events-none' : ''}`}
       style={swipeStyle}
     >
       {/* Below xl the thread and the lead panel take turns rather than splitting the width; the
           existing Details / Hide details button is the switch. From xl both are visible. */}
-      <section className={`min-w-0 flex-1 flex-col xl:flex ${detailsOpen ? 'hidden' : 'flex'}`}>
+      <section className={`min-h-0 min-w-0 flex-1 flex-col xl:flex ${detailsOpen ? 'hidden' : 'flex'}`}>
         {/* THE ONE HEADER SHAPE, on a phone. The lead's name and who it came in on are the
             identity; the stage badge and the way into the details are the two actions worth a
             permanent target. Everything else about this lead is one tap away behind Details,

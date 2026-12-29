@@ -378,7 +378,7 @@ export function LeadStudio({
           ? 'Callback requested · Review'
           : (detail ? detail.requests.length > 0 : pending)
             ? 'Booking requested · Review'
-            : 'Calls, meetings & memory'}
+            : 'Call & meeting summaries'}
       </button>
       <dialog ref={ref} className="crm studio rounded-panel border border-line bg-surface text-fg shadow-xl">
         <header className="flex items-center justify-between">
@@ -416,7 +416,11 @@ export function LeadStudio({
                   maxLength={32000}
                   value={text}
                   onChange={(e) => write(e.target.value)}
-                  placeholder="Paste authorised notes or a transcript. Include names, dates, decisions and promises."
+                  placeholder={
+                    kind === 'call'
+                      ? 'Enter call notes or paste an authorised transcript.'
+                      : 'Enter meeting notes or paste an authorised transcript.'
+                  }
                 />
                 <label>
                   <input type="checkbox" checked={consent} onChange={(e) => accept(e.target.checked)} /> I

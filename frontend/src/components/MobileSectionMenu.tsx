@@ -188,7 +188,7 @@ const MobileSectionMenu = <TView extends string>({
             aria-label="Sections"
             // -1 so the panel can hold focus on open without becoming a Tab stop of its own.
             tabIndex={-1}
-            className="m-sheet-panel anim-sheet-up relative max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[var(--r-xl)] border border-b-0 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-3)] focus:outline-none focus-visible:outline-none"
+            className="m-sheet-panel anim-sheet-up relative max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[var(--r-xl)] border border-b-0 pb-[calc(0.5rem+var(--m-safe-bottom))] shadow-[var(--shadow-3)] focus:outline-none focus-visible:outline-none"
           >
             <div className="m-sheet-header sticky top-0 z-10">
               {/* Drag handle: the affordance that says this panel came up from the bottom. */}

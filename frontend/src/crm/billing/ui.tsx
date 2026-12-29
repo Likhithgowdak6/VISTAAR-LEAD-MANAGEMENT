@@ -36,7 +36,7 @@ export const PANEL =
 export const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5';
 
 export const PANEL_FOOTER =
-  'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-sunken/50 px-4 py-3 sm:px-5 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]';
+  'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-sunken/50 px-4 py-3 sm:px-5 max-lg:pb-[max(0.75rem,var(--m-safe-bottom))]';
 
 /** Control height on phones: 40px touch targets without making desktop controls chunky. */
 export const TOUCH = 'max-sm:h-10';

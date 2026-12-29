@@ -199,7 +199,7 @@ const MessageThread = ({
   starredMessageIds,
   starPendingId = null,
 }: Props) => (
-  <div className="crm flex flex-1 flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-2 sm:px-5 lg:px-8">
+  <div className="crm flex min-h-0 flex-1 flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-2 sm:px-5 lg:px-8">
     <div className="mx-auto flex w-full max-w-3xl flex-col xl:max-w-4xl">
       {hasMore ? (
         <div className="flex justify-center py-2">

@@ -99,7 +99,7 @@ const LeadPanel = ({
           inset it sits under the clock, taking the one control that returns to the messages
           with it. */}
       {onClose ? (
-        <header className="shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)] xl:hidden">
+        <header className="shrink-0 border-b border-line bg-surface xl:hidden">
           <div className="flex h-12 items-center gap-1 px-2">
             <IconButton icon="chevronLeft" label="Back to messages" size="lg" onClick={onClose} />
             {/* The screen's heading, not decoration. When this panel is open on a phone it is the

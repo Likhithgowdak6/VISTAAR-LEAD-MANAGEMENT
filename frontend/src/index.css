@@ -1021,8 +1021,10 @@ html.dark .lead-list-meta { color: #adbbcd; }
   --m-tap-lg: 48px;
   --m-appbar-h: 52px;
   --m-bottomnav-h: 64px;
-  --m-safe-top: env(safe-area-inset-top, 0px);
-  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --m-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --m-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --m-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --m-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   --m-gap-tight: 0.5rem;
   --m-gap: 0.75rem;
   --m-gap-loose: 1.25rem;

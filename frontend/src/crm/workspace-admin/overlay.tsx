@@ -62,4 +62,4 @@ export function OverlayHeader({ title, description, onClose, closeLabel = 'Close
 export const OVERLAY_BODY = 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4';
 
 export const OVERLAY_FOOTER =
-  'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-sunken/50 px-5 py-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>button]:flex-1';
+  'flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-sunken/50 px-5 py-3 max-lg:pb-[max(0.75rem,var(--m-safe-bottom))] max-sm:[&>button]:flex-1';

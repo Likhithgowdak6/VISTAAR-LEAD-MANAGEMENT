@@ -44,9 +44,20 @@
   background: var(--glass-wallpaper), var(--canvas);
 }
 
+[data-app-shell='android'] .app-shell {
+  padding-top: var(--m-safe-top);
+  padding-inline: var(--m-safe-left) var(--m-safe-right);
+}
+
+/* The shell clears the status bar for banners and screens together. */
+[data-app-shell='android'] .app-shell .m-appbar {
+  min-height: 56px;
+  padding-top: 0;
+}
+
 [data-app-shell='android'] .crm-login-body {
-  padding-top: max(1.5rem, env(safe-area-inset-top));
-  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  padding-top: max(1.5rem, var(--m-safe-top));
+  padding-bottom: max(1.5rem, var(--m-safe-bottom));
 }
 
 [data-app-shell='android'] .crm-login-card {
@@ -78,7 +89,7 @@
   }
 
   [data-app-shell='android'] .m-bottomnav {
-    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+    inset-inline: max(8px, var(--m-safe-left)) max(8px, var(--m-safe-right));
     bottom: calc(6px + var(--m-safe-bottom));
     padding: 3px 4px;
     gap: 2px;

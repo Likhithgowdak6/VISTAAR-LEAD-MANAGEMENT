@@ -443,10 +443,10 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className="crm fixed inset-0 z-[60] grid place-items-center bg-transparent p-4" role="presentation">
+    <div className="crm fixed inset-0 z-[60] grid grid-rows-[minmax(0,1fr)] place-items-center bg-transparent p-4 pt-[max(1rem,var(--m-safe-top))] pb-[max(1rem,var(--m-safe-bottom))]" role="presentation">
       <div className="anim-fade absolute inset-0 bg-overlay" onClick={onClose} aria-hidden="true" />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className="anim-pop relative flex max-h-[min(90dvh,calc(var(--spacing)*190))] w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
+        className="anim-pop relative flex max-h-full w-full flex-col overflow-hidden rounded-panel border border-line bg-surface-raised shadow-[var(--shadow-3)]"
         style={{ maxWidth: scaledPx(width) }}>
         <header className="flex items-start gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">

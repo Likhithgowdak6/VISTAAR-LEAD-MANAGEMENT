@@ -26,7 +26,7 @@ def test_times_and_ambiguity():
     assert not cal.within(p, NOW, NOW+timedelta(minutes=15), NOW)
 
 
-@pytest.mark.parametrize("prefix", ["Hereâ€™s a draft reply for your review:", "Here's a draft reply for your review.", "Suggested reply:"])
+@pytest.mark.parametrize("prefix", ["Here\u2019s a draft reply for your review:", "Here's a draft reply for your review.", "Suggested reply:"])
 def test_customer_copy(prefix):
     assert clean_draft(prefix+'\n"Hi there!"') == "Hi there!"
 

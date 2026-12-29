@@ -176,7 +176,7 @@ const SelectSheetHost = () => {
         aria-modal="true"
         aria-label={sheet.title}
         onClick={(event) => event.stopPropagation()}
-        className="anim-sheet-up relative flex max-h-[78dvh] w-full flex-col rounded-t-[var(--r-xl)] border border-b-0 border-line bg-surface-raised pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-3)]"
+        className="anim-sheet-up relative flex max-h-[78dvh] w-full flex-col rounded-t-[var(--r-xl)] border border-b-0 border-line bg-surface-raised pb-[calc(0.5rem+var(--m-safe-bottom))] shadow-[var(--shadow-3)]"
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong" />
 

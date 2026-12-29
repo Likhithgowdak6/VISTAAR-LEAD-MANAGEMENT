@@ -635,7 +635,7 @@ const AppShell = () => {
         onSignOut={handleSignOut}
       >
       <OfflineBanner />
-      <AiCreditsBanner view={view} onOpenInbox={goToInbox} />
+      <AiCreditsBanner compact={isMobileViewport} view={view} onOpenInbox={goToInbox} />
 
       {changingPassword ? (
         <ChangePasswordDialog onClose={() => setChangingPassword(false)} />

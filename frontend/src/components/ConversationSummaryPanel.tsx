@@ -6,7 +6,8 @@ import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import RelativeTime from './RelativeTime';
 import AiCostNote from './ai/AiCostNote';
 import { Icon } from '../crm/ui/icons';
-import { Button, Pill } from '../crm/ui/primitives';
+import { Button, Dialog, Pill } from '../crm/ui/primitives';
+import { useIsMobileViewport, useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { type AuthValue, type ConversationAiSummary, errorMessage } from './types';
 
 type Props = {
@@ -29,6 +30,11 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
 
   const [summary, setSummary] = useState<ConversationAiSummary | null>(null);
   const [open, setOpen] = useState(true);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const mobile = useIsMobileViewport();
+  const closeReader = useCallback(() => setReaderOpen(false), []);
+  useMobileBackLayer({ active: mobile && readerOpen, onBack: closeReader });
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,6 +67,7 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
       );
       const next = payload?.data ?? null;
       setSummary(next);
+      if (next && mobile && !payload?.meta?.unavailable) setReaderOpen(true);
 
       if (payload?.meta?.unavailable) {
         setError(next ? 'The summariser is unavailable. Showing the last saved summary.' : 'The summariser is unavailable. Please try again.');
@@ -72,11 +79,63 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
     } finally {
       setBusy(false);
     }
-  }, [authedRequest, conversationId]);
+  }, [authedRequest, conversationId, mobile]);
 
   const buttonLabel = busy ? 'Reading…' : summary ? 'Update summary' : 'Summarise this thread';
 
   const newer = summary ? summary.currentMessageCount - (summary.messageCount ?? 0) : 0;
+
+  const summaryContent = summary ? (
+    <div className="pb-1.5 pt-1 [overflow-wrap:anywhere]">
+      {summary.headline ? <p className="text-body font-semibold text-fg [text-wrap:balance]">{summary.headline}</p> : null}
+
+      <dl className="mt-2 grid gap-x-6 gap-y-2.5 text-dense sm:grid-cols-2">
+        {summary.whatTheyAskedFor ? (
+          <div>
+            <dt className="text-meta font-medium text-fg-subtle">What they asked for</dt>
+            <dd className="mt-0.5 leading-relaxed text-fg">{summary.whatTheyAskedFor}</dd>
+          </div>
+        ) : null}
+        {summary.whereItStands ? (
+          <div>
+            <dt className="text-meta font-medium text-fg-subtle">Where it stands</dt>
+            <dd className="mt-0.5 leading-relaxed text-fg">{summary.whereItStands}</dd>
+          </div>
+        ) : null}
+        {/* An empty list is a correct answer, not a gap - so nothing is rendered for it. */}
+        {summary.openQuestions.length > 0 ? (
+          <div>
+            <dt className="text-meta font-medium text-fg-subtle">Still open</dt>
+            <dd className="mt-0.5">
+              <ul className="space-y-0.5">
+                {summary.openQuestions.map((question) => (
+                  <li key={question} className="flex gap-2 leading-relaxed text-fg">
+                    <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-caution" />
+                    {question}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        {summary.suggestedNextStep ? (
+          <div>
+            <dt className="text-meta font-medium text-fg-subtle">Next step</dt>
+            <dd className="mt-0.5 flex gap-1.5 leading-relaxed text-fg">
+              <Icon name="arrowRight" size={13} className="mt-[0.3em] shrink-0 text-brand" />
+              {summary.suggestedNextStep}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+
+      {summary.stale ? (
+        <p className="mt-2 text-meta font-medium text-caution">
+          {newer > 0 ? `${newer} newer message(s) are not in this summary.` : 'Newer messages are not in this summary.'}
+        </p>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <section aria-label="Conversation summary" className="crm shrink-0 border-b border-line bg-surface px-4 py-2">
@@ -101,14 +160,19 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
           </span>
         ) : null}
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
           {canGenerate ? <AiCostNote feature="summary" className="mr-1" /> : null}
           {canGenerate ? (
             <Button size="xs" variant="ghost" icon={busy ? undefined : 'sparkles'} loading={busy} onClick={handleRegenerate} className="text-ai hover:text-ai">
               {buttonLabel}
             </Button>
           ) : null}
-          {summary ? (
+          {summary && mobile ? (
+            <Button size="xs" variant="ghost" onClick={() => setReaderOpen(true)} aria-haspopup="dialog">
+              View summary
+            </Button>
+          ) : null}
+          {summary && !mobile ? (
             <Button size="xs" variant="ghost" iconRight={open ? 'chevronUp' : 'chevronDown'} onClick={() => setOpen((current) => !current)} aria-expanded={open}>
               {open ? 'Hide' : 'Show'}
             </Button>
@@ -116,56 +180,12 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
         </div>
       </div>
 
-      {summary && open ? (
-        <div className="anim-fade pb-1.5 pt-1">
-          {summary.headline ? <p className="text-body font-semibold text-fg [text-wrap:balance]">{summary.headline}</p> : null}
-
-          <dl className="mt-2 grid gap-x-6 gap-y-2.5 text-dense sm:grid-cols-2">
-            {summary.whatTheyAskedFor ? (
-              <div>
-                <dt className="text-meta font-medium text-fg-subtle">What they asked for</dt>
-                <dd className="mt-0.5 leading-relaxed text-fg">{summary.whatTheyAskedFor}</dd>
-              </div>
-            ) : null}
-            {summary.whereItStands ? (
-              <div>
-                <dt className="text-meta font-medium text-fg-subtle">Where it stands</dt>
-                <dd className="mt-0.5 leading-relaxed text-fg">{summary.whereItStands}</dd>
-              </div>
-            ) : null}
-            {/* An empty list is a correct answer, not a gap - so nothing is rendered for it. */}
-            {summary.openQuestions.length > 0 ? (
-              <div>
-                <dt className="text-meta font-medium text-fg-subtle">Still open</dt>
-                <dd className="mt-0.5">
-                  <ul className="space-y-0.5">
-                    {summary.openQuestions.map((question) => (
-                      <li key={question} className="flex gap-2 leading-relaxed text-fg">
-                        <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-caution" />
-                        {question}
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-            ) : null}
-            {summary.suggestedNextStep ? (
-              <div>
-                <dt className="text-meta font-medium text-fg-subtle">Next step</dt>
-                <dd className="mt-0.5 flex gap-1.5 leading-relaxed text-fg">
-                  <Icon name="arrowRight" size={13} className="mt-[0.3em] shrink-0 text-brand" />
-                  {summary.suggestedNextStep}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-
-          {summary.stale ? (
-            <p className="mt-2 text-meta font-medium text-caution">
-              {newer > 0 ? `${newer} newer message(s) are not in this summary.` : 'Newer messages are not in this summary.'}
-            </p>
-          ) : null}
-        </div>
+      {mobile ? (
+        <Dialog open={readerOpen && Boolean(summary)} onClose={closeReader} title="Chat summary">
+          {summaryContent}
+        </Dialog>
+      ) : open && summaryContent ? (
+        <div className="max-h-[35dvh] overflow-y-auto overscroll-contain">{summaryContent}</div>
       ) : null}
 
       {error ? (

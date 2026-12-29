@@ -375,7 +375,7 @@ const MessageComposer = ({
       aria-label="Send a message"
       // The bottom inset ADDS to the padding so the send button clears the gesture bar; shrink-0
       // stops the composer being squeezed to nothing when the thread above it is long.
-      className="crm @container shrink-0 border-t border-line bg-surface px-3 pb-[calc(var(--spacing)*2.5+env(safe-area-inset-bottom))] pt-2.5 lg:px-4"
+      className="crm @container shrink-0 border-t border-line bg-surface px-3 pb-[calc(var(--spacing)*2.5+var(--m-safe-bottom))] pt-2.5 lg:px-4"
     >
       <div className="mx-auto w-full max-w-3xl xl:max-w-4xl">
         {error ? (

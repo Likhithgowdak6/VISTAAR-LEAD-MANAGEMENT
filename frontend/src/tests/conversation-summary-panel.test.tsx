@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ConversationSummaryPanel from '../components/ConversationSummaryPanel';
@@ -46,6 +46,28 @@ describe('ConversationSummaryPanel', () => {
     expect(screen.getByText('Is 14 Feb confirmed?')).toBeInTheDocument();
     expect(screen.getByText(SUMMARY.suggestedNextStep)).toBeInTheDocument();
     expect(screen.getByText('Up to date')).toBeInTheDocument();
+  });
+
+  it('opens the full summary in a separate reader on phones', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true, media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    try {
+      endpoints.getConversationSummary.mockResolvedValue({ data: SUMMARY });
+      renderAuthed(<ConversationSummaryPanel conversationId="c1" />);
+      const button = await screen.findByRole('button', { name: 'View summary' });
+      expect(screen.queryByText(SUMMARY.suggestedNextStep)).not.toBeInTheDocument();
+      fireEvent.click(button);
+      const reader = screen.getByRole('dialog', { name: 'Chat summary' });
+      expect(within(reader).getByText(SUMMARY.suggestedNextStep)).toBeInTheDocument();
+      fireEvent.click(within(reader).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(button).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('never generates on open - it only reads what is stored', async () => {
@@ -122,7 +144,7 @@ describe('ConversationSummaryPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Update summary' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The summariser is unavailable right now',
+      'Showing the last saved summary.',
     );
     expect(screen.getByText(SUMMARY.headline)).toBeInTheDocument();
   });

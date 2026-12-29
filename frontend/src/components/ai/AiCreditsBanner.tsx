@@ -32,10 +32,23 @@ const TONE: Record<Tone, { box: string; icon: string }> = {
   neutral: { box: 'bg-surface-sunken', icon: 'text-fg-muted' },
 };
 
-const Strip = ({ tone, icon, title, children, actions, onDismiss, role = 'status' }: {
+const Strip = ({ tone, icon, title, children, actions, onDismiss, compact, role = 'status' }: {
   tone: Tone; icon: IconName; title: string; children?: React.ReactNode; actions?: React.ReactNode;
-  onDismiss?: () => void; role?: 'status' | 'alert';
-}) => (
+  onDismiss?: () => void; compact?: boolean; role?: 'status' | 'alert';
+}) => compact ? (
+  <div className={cx('flex shrink-0 items-start gap-2 border-b border-line px-3 py-1', TONE[tone].box)}>
+    <details className="min-w-0 flex-1">
+      <summary className="cursor-pointer py-2 text-dense font-medium text-fg">
+        <span role={role}>{title}</span>
+      </summary>
+      <div className="max-h-[30dvh] overflow-y-auto overscroll-contain pb-2">
+        <p className="text-dense text-fg-muted">{children}</p>
+        {actions ? <div className="mt-2 flex flex-wrap gap-2">{actions}</div> : null}
+      </div>
+    </details>
+    {onDismiss ? <IconButton icon="x" label="Dismiss" size="sm" onClick={onDismiss} /> : null}
+  </div>
+) : (
   <div role={role} className={cx('anim-fade flex shrink-0 items-start gap-3 border-b border-line px-4 py-2.5 sm:px-5', TONE[tone].box)}>
     <Icon name={icon} size={16} className={cx('mt-0.5 shrink-0', TONE[tone].icon)} />
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
@@ -51,9 +64,10 @@ const Strip = ({ tone, icon, title, children, actions, onDismiss, role = 'status
 
 const LOW_DISMISSED = 'vistaar.ai.lowBalanceDismissed';
 
-export default function AiCreditsBanner({ view, onOpenInbox }: {
+export default function AiCreditsBanner({ view, onOpenInbox, compact = false }: {
   view: string;
   onOpenInbox?: () => void;
+  compact?: boolean;
 }) {
   const { authedRequest, permissions } = useAuth();
   const { summary, canManage, openSettings, topup, clearTopup, reload } = useAiCredits();
@@ -124,7 +138,7 @@ export default function AiCreditsBanner({ view, onOpenInbox }: {
       )
     ) : null;
     return (
-      <Strip tone={summary.paused === 'automation_limit' ? 'caution' : 'negative'} icon="pause" role="alert" title={copy.title} actions={actions}>
+      <Strip tone={summary.paused === 'automation_limit' ? 'caution' : 'negative'} icon="pause" compact={compact} role="alert" title={copy.title} actions={actions}>
         {copy.body}
         {canManage ? null : buy ? ' Ask a workspace admin to buy credits or connect an API key.' : ' Ask a workspace admin to connect an API key.'}
       </Strip>
@@ -133,7 +147,7 @@ export default function AiCreditsBanner({ view, onOpenInbox }: {
 
   if (summary.lowBalance && canManage && !lowDismissed) {
     return (
-      <Strip tone="caution" icon="alert" title={`Only ${formatCredits(summary.balance.total)} left`}
+      <Strip tone="caution" icon="alert" compact={compact} title={`Only ${formatCredits(summary.balance.total)} left`}
         onDismiss={() => {
           setLowDismissed(true);
           try { sessionStorage.setItem(LOW_DISMISSED, '1'); } catch { /* private mode */ }
@@ -158,7 +172,7 @@ export default function AiCreditsBanner({ view, onOpenInbox }: {
       void authedRequest((token) => dismissAiOnboarding(token)).then(() => reload()).catch(() => undefined);
     };
     return (
-      <Strip tone="ai" icon="sparkles"
+      <Strip tone="ai" icon="sparkles" compact={compact}
         title={summary.balance.free > 0 ? `You have ${formatCredits(summary.balance.free)} to try the AI` : 'Try the AI on a real conversation'}
         onDismiss={dismiss}
         actions={view === 'inbox' ? null : (
