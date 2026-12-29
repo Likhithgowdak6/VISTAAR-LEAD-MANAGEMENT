@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import { getConversationSummary, regenerateConversationSummary } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
@@ -12,6 +12,7 @@ import { type AuthValue, type ConversationAiSummary, errorMessage } from './type
 
 type Props = {
   conversationId: string;
+  actions?: ReactNode;
 };
 
 /**
@@ -24,7 +25,7 @@ type Props = {
  * thing here that spends one. A summary read before the latest messages is still shown - out of
  * date is more useful than blank - but it is labelled, and the button changes to "Update".
  */
-const ConversationSummaryPanel = ({ conversationId }: Props) => {
+const ConversationSummaryPanel = ({ conversationId, actions }: Props) => {
   const { authedRequest, permissions } = useAuth() as AuthValue;
   const canGenerate = hasPermission(permissions, PERMISSIONS.AI_GENERATE);
 
@@ -161,6 +162,7 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
         ) : null}
 
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          {actions}
           {canGenerate ? <AiCostNote feature="summary" className="mr-1" /> : null}
           {canGenerate ? (
             <Button size="xs" variant="ghost" icon={busy ? undefined : 'sparkles'} loading={busy} onClick={handleRegenerate} className="text-ai hover:text-ai">

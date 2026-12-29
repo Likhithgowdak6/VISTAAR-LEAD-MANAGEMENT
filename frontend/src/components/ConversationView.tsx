@@ -533,7 +533,7 @@ const ConversationView = ({
 
   return (
     <div
-      className={`crm flex min-h-0 min-w-0 flex-1 overflow-hidden bg-surface anim-fade ${isSwiping ? 'select-none pointer-events-none' : ''}`}
+      className={`crm flex min-h-0 min-w-0 flex-1 overflow-hidden bg-surface ${isSwiping ? 'select-none pointer-events-none' : ''}`}
       style={swipeStyle}
     >
       {/* Below xl the thread and the lead panel take turns rather than splitting the width; the
@@ -627,10 +627,6 @@ const ConversationView = ({
             {conversation.optedOutAt ? 'AI disabled · Customer opted out' : conversation.aiAutomationEnabled ? 'AI replies enabled' : 'AI replies disabled'}
           </div>
         ) : null}
-        {onOpenReminder && conversation && conversation.kind !== 'owner_assistant' &&
-          <LeadStudio pending={conversation.openRequest} key={conversationId} id={conversationId}
-            onDraft={canSendMessages ? (body) => setStarredInsert({body,nonce:Date.now()}) : undefined}
-            onTasks={() => { setTaskRevision(v=>v+1); onRemindersChanged?.(); void refreshDetail(); }} />}
         {onOpenReminder && chatReminder?.dueAt && chatReminder.conversationId === conversationId ? (
           <button type="button" className="flex shrink-0 items-center gap-2 border-b border-line bg-brand-soft px-4 py-2 text-left text-dense text-fg"
             onClick={() => onOpenReminder({ conversationId, reminderId: chatReminder.id })}>
@@ -644,7 +640,14 @@ const ConversationView = ({
             <span className="text-meta font-medium">View</span>
           </button>
         ) : null}
-        <ConversationSummaryPanel key={conversationId} conversationId={conversationId} />
+        <ConversationSummaryPanel key={conversationId} conversationId={conversationId} actions={
+          onOpenReminder && conversation && conversation.kind !== 'owner_assistant' ? (
+            <LeadStudio pending={conversation.openRequest} id={conversationId}
+              onDraft={canSendMessages ? (body) => setStarredInsert({ body, nonce: Date.now() }) : undefined}
+              onTasks={() => { setTaskRevision((revision) => revision + 1); onRemindersChanged?.(); void refreshDetail(); }}
+            />
+          ) : null
+        } />
 
         {orderedMessages.length === 0 ? (
           <div className="flex flex-1 items-center justify-center bg-canvas">

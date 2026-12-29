@@ -199,7 +199,7 @@ const MessageThread = ({
   starredMessageIds,
   starPendingId = null,
 }: Props) => (
-  <div className="crm flex min-h-0 flex-1 flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-2 sm:px-5 lg:px-8">
+  <div className="crm flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-canvas px-3 pb-4 pt-2 sm:px-5 lg:px-8">
     <div className="mx-auto flex w-full max-w-3xl flex-col xl:max-w-4xl">
       {hasMore ? (
         <div className="flex justify-center py-2">
@@ -224,8 +224,8 @@ const MessageThread = ({
         return (
           <Fragment key={message.id}>
             {label ? (
-              <div className="sticky top-0 z-[1] flex justify-center pb-1 pt-4" role="separator" aria-label={label}>
-                <span className="rounded-full bg-surface/90 px-2.5 py-0.5 text-caption font-medium text-fg-muted shadow-[var(--shadow-1)] ring-1 ring-inset ring-line backdrop-blur-sm">
+              <div className="flex justify-center pb-1 pt-4" role="separator" aria-label={label}>
+                <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-medium text-fg-muted ring-1 ring-inset ring-line">
                   {label}
                 </span>
               </div>

@@ -722,7 +722,7 @@ const AppShell = () => {
           <SettingsPage onNavigate={setView} />
         </SectionScreen>
       ) : (
-        <div className="crm-inbox-frame flex min-h-0 flex-1 overflow-hidden bg-transparent animate-fade-in">
+        <div className="crm-inbox-frame flex min-h-0 flex-1 overflow-hidden bg-transparent">
           {/* Every other section names itself in its own heading; here the panes leave no room. */}
           <h1 className="sr-only">Inbox</h1>
           {/* The old folder column is gone: only "All" and "Needs attention" in it did anything,

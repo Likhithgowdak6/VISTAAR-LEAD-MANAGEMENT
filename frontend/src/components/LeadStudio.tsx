@@ -370,8 +370,9 @@ export function LeadStudio({
     <>
       <button
         type="button"
-        className="inline-flex shrink-0 items-center justify-center gap-2 border-b border-line bg-surface px-3 py-2 text-dense font-medium text-brand"
+        className="inline-flex min-h-8 min-w-0 items-center justify-center gap-1.5 rounded-ctl px-2 py-1 text-meta font-medium text-brand hover:bg-surface-hover"
         onClick={open}
+        aria-haspopup="dialog"
       >
         <Icon name="clock" size={15} />{' '}
         {(detail ? detail.requests[0]?.kind : pending) === 'callbackRequest'

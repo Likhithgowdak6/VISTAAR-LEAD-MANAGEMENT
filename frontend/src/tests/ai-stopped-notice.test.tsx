@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as endpointsApi from '../api/endpoints';
@@ -22,6 +22,31 @@ const show = (conversation: object = paused, onResumed = vi.fn()) => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('AiStoppedNotice', () => {
+  it('keeps takeover controls in an on-demand dialog on phones', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true, media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    try {
+      signIn([PERMISSIONS.AI_AUTOMATION_MANAGE]);
+      endpoints.scheduleStaffResume.mockResolvedValue({ data: {} });
+      const onResumed = show({ ...paused, aiAutomationPausedReason: 'You replied here, so the AI stepped back.' });
+      expect(screen.queryByLabelText('Resume AI automatically')).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'AI options' }));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Resume AI automatically'), { target: { value: '30' } });
+      await waitFor(() => expect(onResumed).toHaveBeenCalledOnce());
+      expect(endpoints.scheduleStaffResume).toHaveBeenCalledWith(expect.objectContaining({
+        conversationId: 'c1', duration: '30',
+      }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers a scoped, optional takeover timer', async () => {
     signIn([PERMISSIONS.AI_AUTOMATION_MANAGE]);
     endpoints.scheduleStaffResume.mockResolvedValue({ data: {} });
