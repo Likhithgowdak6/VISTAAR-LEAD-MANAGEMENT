@@ -305,12 +305,20 @@ async def mark_uncertain(
 async def cancel_pending(
     *, organization_id: Any, reason: str, now: datetime | None = None, db_override: Any = None
 ) -> int:
-    """Stops everything still queued for a dataset that is going away."""
+    """
+    Stops everything unsent for a dataset that is going away.
+
+    Failed events too: left as failed, "try again" would send them to whichever dataset is
+    connected next, which belongs to another ad account.
+    """
     database = db_override if db_override is not None else db.get_database()
     moment = now or db.utc_now()
 
     result = await database[EVENTS].update_many(
-        {"organizationId": _to_object_id(organization_id), "state": "pending"},
+        {
+            "organizationId": _to_object_id(organization_id),
+            "state": {"$in": ["pending", "failed"]},
+        },
         {
             "$set": {
                 "state": "cancelled",

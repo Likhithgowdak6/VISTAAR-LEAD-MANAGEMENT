@@ -515,6 +515,23 @@ async def test_a_different_dataset_starts_off_and_gets_nothing_from_the_old_one(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("disconnect_first", [False, True])
+async def test_failed_events_never_follow_to_a_new_dataset(api, database, meta, disconnect_first):
+    await turn_on(api)
+    await move(api, await import_lead(database), "qualified")
+    await database["capi_events"].update_many({}, {"$set": {"state": "failed"}})
+
+    if disconnect_first:
+        await api.delete(CAPI)
+    await api.put(CAPI, json={**CONNECT, "datasetId": "9999999999999"})
+    await api.post(f"{CAPI}/enabled", json={"enabled": True})
+
+    assert (await api.post(f"{CAPI}/retry")).json()["data"]["queued"] == 0
+    await sweep()
+    assert meta.bodies == [] and (await rows(database))[0]["state"] == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_a_new_connection_chooses_qualified_and_won(api):
     data = (await api.put(CAPI, json=CONNECT)).json()["data"]
     assert data["selectedEvents"] == list(DEFAULT_SELECTED_EVENTS)

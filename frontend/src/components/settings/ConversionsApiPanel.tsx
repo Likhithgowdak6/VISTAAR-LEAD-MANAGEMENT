@@ -430,7 +430,7 @@ const ConversionsApiPanel = () => {
       {confirmingDisconnect ? (
         <ConfirmDialog
           title="Disconnect this dataset?"
-          message="The access token is deleted and events still in the queue are cancelled. Events Meta already has stay there. To start again you will need a new token."
+          message="The access token is deleted and events not sent yet are cancelled, including failed ones. Events Meta already has stay there. To start again you will need a new token."
           confirmLabel="Disconnect"
           tone="danger"
           busy={busy}

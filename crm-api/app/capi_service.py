@@ -658,7 +658,7 @@ async def set_delivery_enabled(
 
 async def disconnect(*, organization_id: Any, db_override: Any = None) -> int:
     """
-    Forgets the dataset and token, and cancels what is still queued. Returns how many were cancelled.
+    Forgets the dataset and token, and cancels what was not sent. Returns how many were cancelled.
 
     Credentials first, so nothing new is queued or sent while the queue is being cleared. Rows are
     kept: they are what stops an old event being sent again after reconnecting.
