@@ -425,3 +425,38 @@ def test_send_message_enqueues_and_idempotent(client):
         )
         assert res2.status_code == 200
         assert res2.json()["meta"]["queued"] is False
+
+
+def test_summary_button_generates_and_saves_during_staff_takeover(client, monkeypatch):
+    from types import SimpleNamespace
+
+    actor = _auth([AI_GENERATE, CONVERSATIONS_READ_ALL])
+    app.dependency_overrides[conv_router._require_generate] = lambda: actor
+    conversation = {"_id": ObjectId(CONV_ID), "organizationId": actor.organization_id, "aiPaused": True}
+    messages = [
+        {"direction": "out", "status": "failed", "body": "Draft never delivered"},
+        {"direction": "out", "status": "sent", "body": "Which model?"},
+        {"direction": "in", "body": "Sony FX5 camera cage"},
+    ]
+    database = SimpleNamespace(
+        messages=SimpleNamespace(count_documents=AsyncMock(return_value=3)),
+        conversations=SimpleNamespace(update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1))),
+    )
+    generate = AsyncMock(return_value={"headline": "Sony FX5 cage inquiry"})
+    monkeypatch.setattr(conv_router.settings, "ai_enabled", True)
+    monkeypatch.setattr(conv_router.db, "get_database", lambda: database)
+    monkeypatch.setattr(conv_router, "_channel_guard", AsyncMock())
+    monkeypatch.setattr(conv_router, "load_visible_conversation_for_actor", AsyncMock(return_value=conversation))
+    monkeypatch.setattr(conv_router, "find_messages_by_conversation_cursor", AsyncMock(return_value=messages))
+    monkeypatch.setattr(conv_router.ai_brain, "get_summary", generate)
+
+    response = client.post(f"/api/v1/conversations/{CONV_ID}/summary", json={"force": True})
+
+    assert response.status_code == 200
+    assert response.json()["meta"]["regenerated"] is True
+    assert response.json()["data"]["headline"] == "Sony FX5 cage inquiry"
+    assert generate.await_args.args[1]["transcript"] == [
+        {"role": "lead", "text": "Sony FX5 camera cage"},
+        {"role": "us", "text": "Which model?"},
+    ]
+    assert database.conversations.update_one.await_args.args[1]["$set"]["aiSummaryMessageCount"] == 3

@@ -496,6 +496,22 @@ async def create_personal_reminder(
     return {"data": serialize_follow_up_task(task)}
 
 
+@router.get("/{taskId}")
+async def get_follow_up(
+    taskId: str = Path(pattern=OBJECT_ID_REGEX),
+    auth: AuthContext = Depends(_require_manage),
+    _feature: None = Depends(require_feature("reminders")),
+) -> dict[str, Any]:
+    task = await find_follow_up_task_by_id(task_id=ObjectId(taskId), organization_id=auth.organization_id)
+    if not task:
+        raise _not_found()
+    if task.get("conversationId"):
+        await _gate(str(task["conversationId"]), auth)
+    elif str(task.get("assignedTo")) != str(auth.user_id):
+        raise _not_found()
+    return {"data": serialize_follow_up_task(task)}
+
+
 async def _transition_task(
     *, task_id: str, auth: AuthContext, status: str, event_type: str, summary: str
 ) -> dict[str, Any]:

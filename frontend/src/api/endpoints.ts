@@ -737,6 +737,9 @@ export const cancelFollowUp = ({
 }: FollowUpIdParams): Promise<ApiSuccessResponse<FollowUpTask>> =>
   apiFetch(`/follow-ups/${taskId}/cancel`, { method: 'PATCH', token });
 
+export const getFollowUp = ({ token, taskId }: FollowUpIdParams): Promise<{ data: FollowUpTask }> =>
+  apiFetch(`/follow-ups/${taskId}`, { token });
+
 export const deleteFollowUp = ({ token, taskId }: FollowUpIdParams): Promise<void> =>
   apiFetch(`/follow-ups/${taskId}`, { method: 'DELETE', token });
 

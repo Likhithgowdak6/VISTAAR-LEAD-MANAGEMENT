@@ -2,9 +2,19 @@ package com.vistaarverse.leadmanagement;
 
 import android.os.Bundle;
 
+import com.getcapacitor.JSObject;
+
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private JSObject launchReminder;
+
+    JSObject takeLaunchReminder() {
+        JSObject target = launchReminder;
+        launchReminder = null;
+        return target == null ? new JSObject() : target;
+    }
+
 
     /**
      * Plugins that live in this app rather than in a node_modules package have to be registered
@@ -14,6 +24,17 @@ public class MainActivity extends BridgeActivity {
      */
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Bundle extras = getIntent().getExtras();
+        if (extras != null && "reminder".equals(extras.getString("type"))) {
+            String taskId = extras.getString("taskId");
+            if (taskId != null && taskId.matches("[0-9a-fA-F]{24}")) {
+                launchReminder = new JSObject();
+                launchReminder.put("taskId", taskId);
+                launchReminder.put("conversationId", extras.getString("conversationId"));
+                getIntent().removeExtra("taskId");
+            }
+        }
+        registerPlugin(ReminderLaunchPlugin.class);
         registerPlugin(ClockAlarmPlugin.class);
         // Opens the system dialler with a lead's number. ACTION_DIAL only - no CALL_PHONE
         // permission is declared or requested. See NativeDialerPlugin.

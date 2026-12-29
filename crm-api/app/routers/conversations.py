@@ -10,7 +10,10 @@ All endpoints adhere to:
 - Realtime event outbox enqueuing on all mutations.
 """
 
+import logging
 from datetime import datetime, timezone
+
+import httpx
 from typing import Any, Literal, Optional
 
 from bson import ObjectId
@@ -18,7 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app import ai_draft, db
+from app import ai_brain, ai_draft, db
+from app.config import settings
 from app.instagram_send import InstagramSendUnavailable, send_instagram_reply
 from app.cloud_templates import validate_send as validate_cloud_send
 from app.ai_status import describe_ai_status
@@ -550,15 +554,59 @@ async def regenerate_summary(
     except ConversationAccessDenied:
         raise _error(403, "CONVERSATION_ACCESS_DENIED", "You do not have access to this conversation.")
 
-    msg_count = await db.get_database()["messages"].count_documents({
-        "conversationId": _to_object_id(conversationId),
-        "organizationId": _to_object_id(org_id),
-    })
+    await _channel_guard(auth, conv)
+    if not settings.ai_enabled:
+        raise _error(403, "AI_DISABLED", "AI features are disabled.")
 
-    summary = serialize_conversation_summary(conv, current_message_count=msg_count)
+    query = {"conversationId": conv["_id"], "organizationId": org_id}
+    database = db.get_database()
+    count = await database.messages.count_documents(query)
+    previous = serialize_conversation_summary(conv, current_message_count=count)
+    if previous and not previous["stale"] and not body.force:
+        return {"data": previous, "meta": {"regenerated": False, "unavailable": False}}
+
+    rows = await find_messages_by_conversation_cursor(
+        conversation_id=conv["_id"], organization_id=org_id, limit=40,
+    )
+    transcript = [
+        {"role": "lead" if row.get("direction") == "in" else "us", "text": row["body"].strip()[:2000]}
+        for row in reversed(rows)
+        if isinstance(row.get("body"), str) and row["body"].strip()
+        and (row.get("direction") == "in" or row.get("status") in ("sent", "delivered", "read"))
+    ]
+    if not transcript:
+        raise _error(422, "SUMMARY_NO_TEXT", "This chat has no readable recent messages to summarise.")
+
+    try:
+        result = await ai_brain.get_summary(str(conv["_id"]), {
+            "facts": conv.get("aiFacts") or {},
+            "category": conv.get("aiCategory") or "unknown",
+            "transcript": transcript,
+            "organizationId": org_id,
+        })
+        if not isinstance(result, dict) or not str(result.get("headline") or "").strip():
+            raise ValueError("Summary response has no headline")
+    except (ai_brain.AiBrainNotConfiguredError, ai_brain.AiBrainRequestError, httpx.HTTPError, ValueError) as exc:
+        logging.getLogger(__name__).warning("Conversation summary unavailable (%s)", type(exc).__name__)
+        return {"data": previous, "meta": {"regenerated": False, "unavailable": True}}
+
+    summary = {
+        "headline": result["headline"],
+        "whatTheyAskedFor": result.get("what_they_asked_for"),
+        "whereItStands": result.get("where_it_stands"),
+        "openQuestions": result.get("open_questions") or [],
+        "suggestedNextStep": result.get("suggested_next_step"),
+    }
+    saved = {"aiSummary": summary, "aiSummaryMessageCount": count, "aiSummaryGeneratedAt": db.utc_now()}
+    updated = await database.conversations.update_one(
+        {"_id": conv["_id"], "organizationId": org_id, "deletedAt": None}, {"$set": saved},
+    )
+    if not updated.matched_count:
+        raise _error(404, "CONVERSATION_NOT_FOUND", "Conversation not found.")
+    current_count = await database.messages.count_documents(query)
     return {
-        "data": summary,
-        "meta": {"regenerated": False, "unavailable": False},
+        "data": serialize_conversation_summary(saved, current_message_count=current_count),
+        "meta": {"regenerated": True, "unavailable": False},
     }
 
 
