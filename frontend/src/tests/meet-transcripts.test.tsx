@@ -24,7 +24,7 @@ async function openWorkspace(permissions = ['settings.manage', 'ai.generate']) {
   renderAuthed(<LeadStudio id="l1" onTasks={vi.fn()} />);
   await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
   await new Promise((done) => setTimeout(done));
-  fireEvent.click(screen.getByRole('button', { name: 'Calls, meetings & memory' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Call & meeting summaries' }));
   await screen.findByLabelText(NOTES);
 }
 

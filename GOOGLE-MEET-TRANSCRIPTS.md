@@ -33,7 +33,7 @@ needed, or permission granted. It cannot see whether step 1 was done; an import 
 
 ## Import
 
-Open the lead, choose **Calls, meetings & memory > Meet > Import Meet notes**, and confirm you have
+Open the lead, choose **Call & meeting summaries > Meet > Import Meet notes**, and confirm you have
 permission. The text appears in Notes for checking. Nothing is saved until you choose **Summarise &
 suggest actions**, and no reminder exists until you pick a time for one. Typing and pasting notes always
 work.

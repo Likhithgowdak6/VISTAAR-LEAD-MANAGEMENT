@@ -36,7 +36,7 @@ const confirmation = () => screen.getByLabelText(/Customer confirmed the selecte
 
 async function openMeet() {
   render(<LeadStudio id="lead1" onTasks={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: /Calls, meetings & memory/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Call & meeting summaries/ }));
   fireEvent.click(await screen.findByText('Meet'));
   await screen.findByText(/Site visit ·/);
   await waitFor(() => expect(screen.queryByText('Working…')).toBeNull());
