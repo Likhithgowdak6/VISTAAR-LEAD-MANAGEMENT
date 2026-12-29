@@ -15,11 +15,14 @@ import { Callout } from '../../crm/tasks-calendar/Callout';
 import { cx } from '../../crm/ui/cx';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Pill, Select, Skeleton, Switch } from '../../crm/ui/primitives';
+import { MeetTranscriptSetup, type MeetTranscriptState } from './MeetTranscriptSetup';
 import { UncertainEventsReviewModal } from './UncertainEventsReviewModal';
 
 /** The message on whatever was thrown, read the way `err?.message` always read it here. */
 const messageOf = (err: unknown): string | undefined =>
   (err as { message?: string } | null | undefined)?.message;
+
+type CardStatus = GoogleCalendarStatusResponse & { meetTranscripts?: MeetTranscriptState };
 
 const GoogleLogo = ({ className = 'w-5 h-5' }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
@@ -48,7 +51,7 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [status, setStatus] = useState<GoogleCalendarStatusResponse | null>(null);
+  const [status, setStatus] = useState<CardStatus | null>(null);
   const [calendars, setCalendars] = useState<GoogleCalendarItem[]>([]);
   const [uncertainEvents, setUncertainEvents] = useState<UncertainEventItem[]>([]);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -94,7 +97,13 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
         window.history.replaceState({}, document.title, window.location.pathname);
       } else if (params.get('google_calendar_error')) {
         const errParam = params.get('google_calendar_error');
-        setError(errParam === 'access_denied' ? 'Google authentication was cancelled.' : `Google connection error: ${errParam}`);
+        setError(
+          errParam === 'access_denied'
+            ? 'Google authentication was cancelled.'
+            : errParam === 'calendar_permission_missing'
+              ? 'Google Calendar was not ticked, so nothing was changed. Connect again and allow the calendar permissions.'
+              : `Google connection error: ${errParam}`,
+        );
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     } catch {
@@ -459,6 +468,10 @@ export const GoogleCalendarIntegrationCard: React.FC = () => {
             </ul>
           </div>
         </>
+      )}
+
+      {status?.meetTranscripts && (
+        <MeetTranscriptSetup state={status.meetTranscripts} connecting={connecting} onReconnect={handleConnect} />
       )}
 
       {/* Review modal */}

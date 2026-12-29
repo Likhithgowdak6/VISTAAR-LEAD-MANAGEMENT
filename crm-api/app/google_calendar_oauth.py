@@ -36,6 +36,10 @@ GOOGLE_CALENDAR_SCOPES = (
 )
 
 
+# Asked for only when transcript import is on. Google classes it as sensitive, not restricted.
+MEET_TRANSCRIPT_SCOPE = "https://www.googleapis.com/auth/meetings.space.readonly"
+
+
 class GoogleOAuthError(Exception):
     def __init__(self, message: str, code: str = "GOOGLE_OAUTH_ERROR"):
         super().__init__(message)
@@ -154,7 +158,7 @@ def build_google_authorization_url(
     state = sign_google_oauth_state(organization_id, user_id, secret=secret)
     scopes_str = " ".join(GOOGLE_CALENDAR_SCOPES)
     if getattr(settings, "meet_transcripts_enabled", False):
-        scopes_str += " https://www.googleapis.com/auth/meetings.space.readonly"
+        scopes_str += " " + MEET_TRANSCRIPT_SCOPE
 
     params = {
         "client_id": cid,

@@ -3,6 +3,7 @@ import { apiFetch, apiUpload, API_BASE_URL } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { type AuthValue, errorMessage } from './types';
 import { Icon } from '../crm/ui/icons';
+import { MeetTranscriptImport } from './lead-studio/MeetTranscriptImport';
 import './LeadStudio.css';
 
 type Meeting = {
@@ -780,24 +781,16 @@ export function LeadStudio({
                             >
                               Cancel meeting
                             </button>
-                            <button
-                              onClick={() => {
-                                if (window.confirm('Do you have permission to retrieve this transcript?'))
-                                  void run(async () =>
-                                    transcript(
-                                      (
-                                        await request<{ text: string }>(
-                                          base + '/meeting/' + m.id + '/transcript',
-                                          undefined,
-                                          'POST',
-                                        )
-                                      ).text,
-                                    ),
-                                  );
-                              }}
-                            >
-                              Import Meet notes
-                            </button>
+                            <MeetTranscriptImport
+                              load={() =>
+                                request<{ text: string }>(base + '/meeting/' + m.id + '/transcript', {
+                                  consent: true,
+                                })
+                              }
+                              hasNotes={Boolean(text.trim())}
+                              onText={transcript}
+                              onPaste={() => transcript(text)}
+                            />
                           </>
                         )}
                       </div>

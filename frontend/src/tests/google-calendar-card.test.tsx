@@ -138,5 +138,58 @@ describe('GoogleCalendarIntegrationCard', () => {
       expect(screen.getByText(/Sync complete: 2 created, 1 updated, 0 cancelled/i)).toBeInTheDocument();
     });
   });
+
+  const showState = async (meetTranscripts: string, permissions: string[]) => {
+    endpoints.refresh.mockResolvedValue(AUTH_PAYLOAD({ permissions }));
+    endpoints.getGoogleCalendarStatus.mockResolvedValue({
+      data: {
+        connected: meetTranscripts !== 'not_connected',
+        connection:
+          meetTranscripts === 'not_connected'
+            ? null
+            : { id: 'conn_1', accountEmail: 'owner@studio.com', status: 'connected' },
+        calendars: [],
+        uncertainCount: 0,
+        meetTranscripts,
+      },
+    });
+    renderAuthed(<GoogleCalendarIntegrationCard />);
+    await screen.findByText('Google Meet transcripts');
+  };
+
+  it.each([
+    ['off', 'Off on this server'],
+    ['not_connected', 'Google not connected'],
+    ['permission_missing', 'Reconnect needed'],
+    ['ready', 'Permission granted'],
+  ])('shows admins the setup steps when transcripts are %s', async (state, label) => {
+    await showState(state, ['settings.manage']);
+    expect(await screen.findByText('Setup steps')).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /enable the Google Meet API/, hidden: true })).toHaveAttribute(
+      'href',
+      'https://console.cloud.google.com/apis/library/meet.googleapis.com',
+    );
+    expect(Boolean(screen.queryByText('MEET_TRANSCRIPTS_ENABLED=true'))).toBe(state === 'off');
+    expect(Boolean(screen.queryByRole('button', { name: 'Reconnect Google' }))).toBe(state === 'permission_missing');
+  });
+
+  it('starts Google consent from the reconnect button', async () => {
+    endpoints.getGoogleCalendarAuthUrl.mockRejectedValue(new Error('Stopped for the test'));
+    await showState('permission_missing', ['settings.manage']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reconnect Google' }));
+    expect(await screen.findByText('Stopped for the test')).toBeInTheDocument();
+    expect(endpoints.getGoogleCalendarAuthUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['off', 'not_connected', 'permission_missing'])(
+    'sends ordinary staff to their admin when transcripts are %s',
+    async (state) => {
+      await showState(state, ['crm.tasks.manage']);
+      expect(screen.getByText(/ask your admin/i)).toBeInTheDocument();
+      expect(screen.queryByText('Setup steps')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Reconnect Google' })).toBeNull();
+    },
+  );
 });
 

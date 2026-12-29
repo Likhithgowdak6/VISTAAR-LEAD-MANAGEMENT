@@ -21,7 +21,8 @@ from app.deps import AuthContext, require_permission
 from app.followup_tasks import create_follow_up_task
 from app.google_calendar_oauth import encrypt_google_token, decrypt_google_token
 from app.meeting_calendar import (Policy, access, availability, book, configuration,
-    event_url, fail, google, reconcile, transcripts, utc)
+    event_url, fail, google, reconcile, utc)
+from app.meet_transcripts import transcripts
 from app.next_follow_up import sync_quietly
 from app.permissions import AI_GENERATE, CRM_TASKS_MANAGE, SETTINGS_MANAGE
 from app.routers.conversations import _channel_guard
@@ -231,6 +232,26 @@ async def notes(cid: str, body: Note, auth: AuthContext = Depends(manage)):
     return await analyze(auth, await scope(auth, cid), body)
 
 
+class TranscriptConsent(BaseModel):
+    consent: bool = False
+
+
+# Declared before the general meeting route below, which would otherwise match this path.
+@router.post("/lead/{cid}/meeting/{mid}/transcript")
+async def meeting_transcript(cid: str, mid: str, body: TranscriptConsent | None = None,
+                             auth: AuthContext = Depends(manage)):
+    """Returns the text for review. Nothing is saved until the person summarises it as a note."""
+    lead = await scope(auth, cid)
+    if AI_GENERATE not in auth.permissions:
+        fail(403, "AI access required.")
+    if not body or not body.consent:
+        fail(403, "Confirm that you have permission to use this transcript.")
+    row = await db.get_database().leadmeetings.find_one({**owner(auth), "conversationId": lead["_id"], "_id": oid(mid)})
+    if not row or row.get("provider") == "calendly":
+        fail(404, "Use the originating provider for that meeting.")
+    return {"text": await transcripts(row)}
+
+
 @router.delete("/lead/{cid}/notes/{nid}")
 async def delete_note(cid: str, nid: str, auth: AuthContext = Depends(manage)):
     lead = await scope(auth, cid)
@@ -339,7 +360,7 @@ async def propose(cid: str, body: Slot, auth: AuthContext = Depends(manage)):
 
 
 @router.post("/lead/{cid}/meeting/{mid}/{operation}")
-async def modify(cid: str, mid: str, operation: Literal["approve", "reject", "move", "cancel", "refresh", "transcript"],
+async def modify(cid: str, mid: str, operation: Literal["approve", "reject", "move", "cancel", "refresh"],
                  body: Slot | None = None, auth: AuthContext = Depends(manage)):
     lead = await scope(auth, cid)
     database = db.get_database()
@@ -348,10 +369,6 @@ async def modify(cid: str, mid: str, operation: Literal["approve", "reject", "mo
     row = await database.leadmeetings.find_one(key)
     if not row or row.get("provider") == "calendly":
         fail(404, "Use the originating provider for that meeting.")
-    if operation == "transcript":
-        if AI_GENERATE not in auth.permissions:
-            fail(403, "AI access required.")
-        return {"text": await transcripts(row)}
     if operation in ("approve", "reject", "move", "cancel") and SETTINGS_MANAGE not in auth.permissions:
         fail(403, "An authorised manager must approve booking changes.")
     if operation == "reject":

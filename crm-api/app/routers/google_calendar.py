@@ -33,6 +33,7 @@ from app.google_calendar_models import (
     upsert_connection,
 )
 from app.google_calendar_oauth import (
+    GOOGLE_CALENDAR_SCOPES,
     GoogleOAuthError,
     assert_google_oauth_configured,
     build_google_authorization_url,
@@ -45,6 +46,7 @@ from app.google_calendar_sync import (
     get_valid_access_token,
     sync_calendar_events_from_google,
 )
+from app.meet_transcripts import transcript_state
 from app.permissions import SETTINGS_MANAGE
 
 logger = logging.getLogger("crm-api.google-calendar-router")
@@ -196,9 +198,25 @@ async def google_oauth_callback(
         user_id = state_data["userId"]
 
         token_data = await exchange_google_code_for_tokens(code)
+
+        # Google lets a person untick single permissions. Declining the transcript one is fine and
+        # calendar use carries on. Without a calendar one nothing would work, so an existing
+        # connection is left exactly as it was instead of being replaced by a broken one.
+        granted = set(token_data["scopes"])
+        if any("/auth/calendar" in scope and scope not in granted for scope in GOOGLE_CALENDAR_SCOPES):
+            return _callback_page(
+                heading="Calendar permission is needed",
+                detail="Google Calendar was not ticked. Please connect again and allow the calendar permissions.",
+                params={"google_calendar_error": "calendar_permission_missing"},
+                status_code=400,
+                refresh_seconds=2,
+            )
+
         enc_access = encrypt_google_token(token_data["accessToken"])
         enc_refresh = encrypt_google_token(token_data["refreshToken"]) if token_data.get("refreshToken") else None
 
+        # Reconnecting keeps the reminder times already chosen; upsert would reset them.
+        previous = await get_connection(organization_id=org_id, user_id=user_id) or {}
         conn = await upsert_connection(
             organization_id=org_id,
             user_id=user_id,
@@ -207,6 +225,8 @@ async def google_oauth_callback(
             encrypted_refresh_token=enc_refresh,
             encrypted_access_token=enc_access,
             access_token_expires_at=token_data["expiresAt"],
+            default_reminder_minutes=previous.get("defaultReminderMinutes", 15),
+            custom_reminder_minutes=previous.get("customReminderMinutes", 120),
         )
 
         # Discover calendars
@@ -263,7 +283,8 @@ async def get_google_calendar_status(
     user_id = auth.user_id
     conn = await get_connection(organization_id=org_id, user_id=user_id)
     if not conn:
-        not_conn = {"connected": False, "connection": None, "calendars": [], "uncertainCount": 0}
+        not_conn = {"connected": False, "connection": None, "calendars": [], "uncertainCount": 0,
+                    "meetTranscripts": transcript_state(None)}
         return {"data": not_conn, **not_conn}
 
     database = db.get_database()
@@ -280,6 +301,7 @@ async def get_google_calendar_status(
         "connection": serialize_connection(conn),
         "calendars": calendars,
         "uncertainCount": uncertain_count,
+        "meetTranscripts": transcript_state(conn),
     }
     return {"data": result, **result}
 
