@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 
 import { registerPushDevice, removePushDevice } from '../api/endpoints';
@@ -31,6 +31,9 @@ export type PushStatus =
   | 'failed';
 
 /** Remembered so a token that has not changed is not re-sent on every foreground. */
+type ReminderTarget = { taskId: string; conversationId?: string };
+const reminderLaunch = registerPlugin<{ consume(): Promise<Partial<ReminderTarget>> }>('ReminderLaunch');
+
 const TOKEN_KEY = 'vistaar.push.token';
 
 /** The same shape useReminderAlarms takes, so both hooks refresh the session identically. */
@@ -136,6 +139,17 @@ export const usePushRegistration = ({
       });
     };
   }, [supported]);
+
+  // Capacitor reports taps in an existing activity via onNewIntent. The intent that
+  // creates the activity is separate and is retained until the signed-in shell mounts.
+  useEffect(() => {
+    if (!enabled || !supported || Capacitor.getPlatform() !== 'android') return;
+    void reminderLaunch.consume().then(({ taskId, conversationId }) => {
+      if (taskId) openRef.current?.({ taskId, conversationId });
+    }).catch(() => {
+      // Older native builds may not have the launch plugin.
+    });
+  }, [enabled, supported]);
 
   // Send the token up once we have both it and a session. Skipped when neither has changed,
   // so a foreground does not produce a write per resume.

@@ -236,7 +236,7 @@ const AppShell = () => {
    */
   const [openReminder, setOpenReminder] = useState<{
     reminderId: string;
-    conversationId: string;
+    conversationId: string | null;
   } | null>(() =>
     deepLink?.reminderId
       ? { reminderId: deepLink.reminderId, conversationId: deepLink.conversationId }
@@ -299,9 +299,10 @@ const AppShell = () => {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpenReminder((current) =>
-      current && current.conversationId === selectedId ? current : null,
+      current && (current.conversationId ? current.conversationId === selectedId : view === 'tasks')
+        ? current : null,
     );
-  }, [selectedId]);
+  }, [selectedId, view]);
 
   /**
    * Opens a lead. Used by the reminders list and by a tapped notification, so both land in the
@@ -451,8 +452,9 @@ const AppShell = () => {
         openConversation(conversationId);
         setOpenReminder({ reminderId, conversationId });
       } else {
-        setOpenReminder(null);
+        setSelectedId(null);
         setView('tasks');
+        setOpenReminder({ reminderId, conversationId: null });
       }
     },
     [openConversation],
@@ -849,7 +851,7 @@ const AppShell = () => {
           panel is a screen the owner has not opened yet, and its reminder list sits behind a
           collapsed disclosure inside it - so a dialog mounted there would not be on screen when
           the link lands. Gated on the selection so it can never hang over a different thread. */}
-      {openReminder && selectedId === openReminder.conversationId ? (
+      {openReminder && (openReminder.conversationId ? selectedId === openReminder.conversationId : view === 'tasks') ? (
         <ReminderDetailDialog
           key={openReminder.reminderId}
           reminderId={openReminder.reminderId}

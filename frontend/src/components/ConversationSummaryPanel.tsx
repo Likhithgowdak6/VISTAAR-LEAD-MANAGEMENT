@@ -63,7 +63,7 @@ const ConversationSummaryPanel = ({ conversationId }: Props) => {
       setSummary(next);
 
       if (payload?.meta?.unavailable) {
-        setError('The summariser is unavailable right now — showing the last one.');
+        setError(next ? 'The summariser is unavailable. Showing the last saved summary.' : 'The summariser is unavailable. Please try again.');
       } else if (!next) {
         setError('No summary could be written for this thread yet.');
       }

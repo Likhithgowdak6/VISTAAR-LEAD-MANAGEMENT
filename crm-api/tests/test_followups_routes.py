@@ -868,3 +868,14 @@ class TestAuthentication:
         await seed(database, role="staff", overrides={"deny": ["crm.tasks.manage"]})
 
         assert client.get("/api/v1/follow-ups", headers=headers()).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_open_personal_reminder_by_exact_id(client, database):
+    await seed(database)
+    own = await seed_task(database, conversationId=None, whatsappAccountId=None)
+    other = await seed_task(database, assignedTo=COLLEAGUE, conversationId=None, whatsappAccountId=None)
+    result = client.get(f"/api/v1/follow-ups/{own['_id']}", headers=headers())
+    assert result.status_code == 200
+    assert result.json()["data"]["id"] == str(own["_id"])
+    assert client.get(f"/api/v1/follow-ups/{other['_id']}", headers=headers()).status_code == 404

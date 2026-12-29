@@ -1,13 +1,3 @@
-/**
- * The reminder a WhatsApp notification was actually about.
- *
- * WHAT THESE PROVE, AND WHAT THEY DO NOT. The dialog reads the LEAD'S OWN follow-up list and
- * picks one id out of it - there is no by-id endpoint and this deliberately does not add one.
- * So the scoping test below is not decoration: it is the whole authorisation story. A reminder
- * that is not in the conversation the link named cannot be opened by pairing its id with a
- * conversation you happen to be allowed to see, because it simply is not in that list. The
- * organisation scoping itself is the conversation route's existing, unchanged behaviour.
- */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +50,7 @@ afterEach(() => {
 describe('showing the reminder', () => {
   it('shows what the notification was about', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     endpoints.getConversation.mockResolvedValue({
       data: { conversation: { displayName: 'Vaishu', leadId: 'L-1042' } },
     });
@@ -79,25 +69,25 @@ describe('showing the reminder', () => {
     expect(screen.getByRole('button', { name: 'Snooze 10 min' })).toBeEnabled();
   });
 
-  it('SCOPES THE LOOKUP TO THE LEAD THE LINK NAMED', async () => {
+  it('loads the exact reminder by ID', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
 
     open();
 
     await waitFor(() =>
-      expect(endpoints.listConversationFollowUps).toHaveBeenCalledWith(
-        expect.objectContaining({ conversationId: CONVERSATION_ID }),
+      expect(endpoints.getFollowUp).toHaveBeenCalledWith(
+        expect.objectContaining({ taskId: TASK_ID }),
       ),
     );
   });
 
-  it('says so plainly when the reminder is not in that lead’s list', async () => {
+  it('says so plainly when the reminder belongs to a different lead', async () => {
     // Deleted, or an id paired with a conversation it does not belong to. Both are the same
     // event from the owner's side, and neither is an error screen.
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({
-      data: [reminder({ id: '6adf2dd59f91cdd63f09e0ff' })],
+    endpoints.getFollowUp.mockResolvedValue({
+      data: reminder({ conversationId: 'another-thread' }),
     });
 
     open();
@@ -108,7 +98,7 @@ describe('showing the reminder', () => {
 
   it('still renders a reminder that has no due time recorded', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder({ dueAt: null })] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder({ dueAt: null }) });
 
     open();
 
@@ -117,8 +107,8 @@ describe('showing the reminder', () => {
 
   it('offers no actions on a reminder that is already closed', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({
-      data: [reminder({ status: 'completed' })],
+    endpoints.getFollowUp.mockResolvedValue({
+      data: reminder({ status: 'completed' }),
     });
 
     open();
@@ -131,7 +121,7 @@ describe('showing the reminder', () => {
   it('SHOWS THE REMINDER EVEN IF THE LEAD LOOKUP FAILS', async () => {
     // A missing name costs one line of context. It must not stop the reminder being acted on.
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     endpoints.getConversation.mockRejectedValue(new Error('offline'));
 
     open();
@@ -144,7 +134,7 @@ describe('showing the reminder', () => {
 describe('acting on it', () => {
   it('completes the reminder, tells the shell, and closes', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     endpoints.completeFollowUp.mockResolvedValue({ data: reminder({ status: 'completed' }) });
     const onClose = vi.fn();
     const onChanged = vi.fn();
@@ -166,7 +156,7 @@ describe('acting on it', () => {
 
   it('asks before cancelling, and does nothing if the answer is no', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
     open();
@@ -181,7 +171,7 @@ describe('acting on it', () => {
   it('STAYS OPEN WHEN THE REQUEST FAILS, saying why', async () => {
     // Closing on a failure would claim the reminder was dealt with when it was not.
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     endpoints.completeFollowUp.mockRejectedValue(new Error('Network down'));
     const onClose = vi.fn();
     const onChanged = vi.fn();
@@ -197,7 +187,7 @@ describe('acting on it', () => {
 
   it('reschedules through the same dialog the lead panel uses', async () => {
     signedIn();
-    endpoints.listConversationFollowUps.mockResolvedValue({ data: [reminder()] });
+    endpoints.getFollowUp.mockResolvedValue({ data: reminder() });
     endpoints.rescheduleFollowUp.mockResolvedValue({ data: reminder() });
 
     open();
@@ -228,6 +218,6 @@ describe('without crm.tasks.manage', () => {
 
     await waitFor(() => expect(endpoints.refresh).toHaveBeenCalled());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(endpoints.listConversationFollowUps).not.toHaveBeenCalled();
+    expect(endpoints.getFollowUp).not.toHaveBeenCalled();
   });
 });

@@ -533,7 +533,8 @@ async def get_summary(
         "category": params.get("category", "unknown"),
         "knowledge_text": params.get("knowledgeText", params.get("knowledge_text", "")),
     }
-    return await _post(f"/v1/conversations/{conversation_id}/summary", body)
+    return await _post(f"/v1/conversations/{conversation_id}/summary", body,
+                       organization_id=params.get("organizationId"), trigger="interactive")
 
 
 async def plan_assistant_action(params: dict[str, Any]) -> dict[str, Any]:

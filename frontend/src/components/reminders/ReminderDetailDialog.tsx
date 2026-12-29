@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { ApiError } from '../../api/client';
+
 import {
   cancelFollowUp,
   completeFollowUp,
   deleteFollowUp,
   getConversation,
-  listConversationFollowUps,
+  getFollowUp,
   rescheduleFollowUp,
 } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
@@ -77,7 +79,7 @@ const SOURCE_LABELS: Record<string, string> = {
 type Props = {
   reminderId: string;
   /** The lead the link named. Scopes the lookup, and names the thread this reminder is about. */
-  conversationId: string;
+  conversationId: string | null;
   onClose: () => void;
   /** Re-arms device alarms and refreshes the lead panel's list after a change made here. */
   onChanged?: () => void;
@@ -110,14 +112,17 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
   const load = useCallback(async () => {
     try {
       const payload = await authedRequest((token) =>
-        listConversationFollowUps({ token, conversationId }),
+        getFollowUp({ token, taskId: reminderId }),
       );
       // `?? null` rather than `undefined`: "we looked and it is not here" is the not-found
       // branch below, and it has to be distinguishable from "we have not looked yet".
-      setTask((payload?.data ?? []).find((entry) => entry.id === reminderId) ?? null);
+      setTask(payload.data?.id === reminderId && (!conversationId || payload.data.conversationId === conversationId)
+        ? payload.data : null);
       setError(null);
     } catch (loadError: unknown) {
-      setError(errorMessage(loadError, 'Unable to load this reminder.'));
+      setTask(null);
+      setError(loadError instanceof ApiError && loadError.status === 404
+        ? null : errorMessage(loadError, 'Unable to load this reminder.'));
     } finally {
       setLoading(false);
     }
@@ -136,17 +141,20 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
       return;
     }
 
+    const threadId = task?.conversationId ?? conversationId;
+    if (!threadId) return;
+
     // Who the reminder is about. Fetched separately and allowed to fail quietly: a missing name
     // costs one line of context, and must not stop the reminder itself from being shown or
     // acted on.
-    authedRequest((token) => getConversation({ token, conversationId }))
+    authedRequest((token) => getConversation({ token, conversationId: threadId }))
       .then((payload) => {
         setContactId(payload.data?.contact?.id ?? null);
         setLeadName(payload.data?.conversation?.displayName ?? null);
         setLeadId(payload.data?.conversation?.leadId ?? null);
       })
       .catch(() => {});
-  }, [authedRequest, conversationId, canManage]);
+  }, [authedRequest, conversationId, task?.conversationId, canManage]);
 
   /**
    * Runs one of the three state changes and closes.
@@ -203,6 +211,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
     }
   };
 
+  const threadId = task?.conversationId ?? conversationId;
   const pending = task?.status === 'pending';
 
   return createPortal(
@@ -226,7 +235,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
               >
                 Delete
               </Button>
-              <Button variant="ghost" disabled={busy} onClick={dismiss}>Open chat</Button>
+              {conversationId ? <Button variant="ghost" disabled={busy} onClick={dismiss}>Open chat</Button> : null}
               {pending ? (
                 <>
                   <Button variant="ghost" disabled={busy} onClick={handleCancel}
@@ -266,7 +275,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
           {!loading && !task && !error ? (
             <p className="text-dense text-fg-muted">
               This reminder is no longer here. It may have been deleted, or it belongs to a
-              different lead. The conversation it pointed at is open behind this.
+              different lead.
             </p>
           ) : null}
 
@@ -300,19 +309,19 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
                 </div>
 
                 <div className="grid gap-0.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3">
-                  <dt className="text-meta text-fg-subtle sm:leading-5">Lead</dt>
+                  <dt className="text-meta text-fg-subtle sm:leading-5">{threadId ? 'Lead' : 'Type'}</dt>
                   <dd className="min-w-0 text-fg">
-                    {leadName ?? 'This conversation'}
+                    {threadId ? (leadName ?? 'This conversation') : 'Personal reminder'}
                     {leadId ? <span className="text-fg-muted"> · {leadId}</span> : null}
                   </dd>
                 </div>
 
-                {contactId && hasPermission(permissions, PERMISSIONS.CLIENT_PII_REVEAL) ? (
+                {threadId && contactId && hasPermission(permissions, PERMISSIONS.CLIENT_PII_REVEAL) ? (
                   <div>
                     <dt className="text-meta text-fg-subtle">Phone</dt>
                     <dd className="flex flex-wrap items-center gap-2">
                       <RevealPhone key={contactId} contactId={contactId} />
-                      <CallAction conversationId={conversationId} contactId={contactId} />
+                      <CallAction conversationId={threadId} contactId={contactId} />
                     </dd>
                   </div>
                 ) : null}
@@ -336,7 +345,7 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
                 ) : null}
               </dl>
 
-              {pending && task.type === 'call' ? (
+              {threadId && pending && task.type === 'call' ? (
                 <Button
                   variant="secondary"
                   icon="phone"
@@ -386,9 +395,9 @@ const ReminderDetailDialog = ({ reminderId, conversationId, onClose, onChanged }
 
       {/* Saving an outcome completes this reminder server-side, so the dialog closes and the
           caller refreshes exactly as it would after Complete. */}
-      {recordingOutcome ? (
+      {recordingOutcome && threadId ? (
         <CallOutcomeDialog
-          conversationId={conversationId}
+          conversationId={threadId}
           reminderTaskId={reminderId}
           onClose={() => setRecordingOutcome(false)}
           onRecorded={() => {
