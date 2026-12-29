@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, NamedTuple
 
 from app.lead_field_rules import (
@@ -120,6 +120,14 @@ def parse_date(value: Any) -> datetime | None:
     norm = empty_to_null(value)
     if not norm:
         return None
+    # A timestamp keeps its time of day, as in Node. `parse_event_date` is for event dates people
+    # type and answers with midnight, which made a lead look older than a source added that morning.
+    if ":" in norm:
+        try:
+            exact = datetime.fromisoformat(norm)
+            return exact if exact.tzinfo else exact.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
     try:
         from app.event_date import parse_event_date
         d = parse_event_date(norm)

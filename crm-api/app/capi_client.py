@@ -8,10 +8,13 @@ Meta keeps a version usable for two years after its successor ships, so v25.0 is
 but a new integration should not start life on an old schema either. The two move independently
 until somebody decides to align them, which is a change worth making on purpose.
 
-Its ERROR TAXONOMY is reused wholesale, because a 190 means the same thing here as it does there:
-the token is gone and retrying cannot fix it. The distinction between a transient failure (retry)
-and one needing attention (stop and tell somebody) is what keeps a dead credential from being
-hammered for hours.
+Its FAILURE KINDS are reused, because a 190 means the same thing here as it does there: the token is
+gone and retrying cannot fix it. The WORDING is not: the importer's messages talk about Page tokens
+and `leads_retrieval`, which send an admin to the wrong screen. One kind is added, `rejected`: Meta
+refused the event itself, so sending the same thing again cannot work.
+
+META'S OWN ERROR TEXT IS NEVER REPEATED. It can quote back the request, and these messages are stored
+and shown on a screen. Only its numeric code is kept, which is what somebody needs to search for.
 
 THE ACCESS TOKEN NEVER APPEARS IN A LOG OR AN ERROR. It goes in the request body, not the URL, so
 it cannot be captured by anything that records request lines.
@@ -26,11 +29,123 @@ import httpx
 
 from app.domain.capi_events import GRAPH_API_VERSION
 from app.lead_sources_common import META_GRAPH_FAILURE_KINDS, MetaGraphError
-from app.meta_graph_client import to_meta_graph_error
 
 CAPI_BASE_URL = "https://graph.facebook.com"
 
 DEFAULT_TIMEOUT_MS = 15000
+
+#: Meta refused the event itself. Retrying the same payload cannot succeed.
+REJECTED = "rejected"
+
+#: Longest pause taken from a rate-limit response, so a bad header cannot stop delivery for days.
+MAX_RETRY_AFTER_SECONDS = 24 * 3600
+
+
+class CapiError(MetaGraphError):
+    """
+    A failed send.
+
+    `uncertain` means there was no clear answer, so Meta may have counted the events. That matters
+    because Meta only recognises a repeated `event_id` for 48 hours.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry_after_seconds: int | None = None,
+        uncertain: bool = False,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, **kwargs)
+        self.retry_after_seconds = retry_after_seconds
+        self.uncertain = uncertain
+
+
+def _retry_after_seconds(headers: Any) -> int | None:
+    """How long Meta asked us to wait: `Retry-After`, or minutes in its business usage header."""
+    waits: list[float] = []
+
+    try:
+        waits.append(float(headers.get("retry-after") or 0))
+    except ValueError:
+        pass
+
+    try:
+        usage = json.loads(headers.get("x-business-use-case-usage") or "{}")
+        for rows in usage.values():
+            waits.extend(float(row.get("estimated_time_to_regain_access") or 0) * 60 for row in rows)
+    except (ValueError, TypeError, AttributeError):
+        pass
+
+    longest = max(waits, default=0)
+
+    # `<` also discards NaN, and the cap handles infinity.
+    return int(min(longest, MAX_RETRY_AFTER_SECONDS)) if 0 < longest else None
+
+
+def to_capi_error(payload: Any, http_status: int, headers: Any = None) -> CapiError:
+    """Sorts a refusal into: fix the connection, wait, the event is bad, or try again."""
+    body = payload.get("error") if isinstance(payload, dict) else None
+    body = body if isinstance(body, dict) else {}
+    code = body.get("code") if isinstance(body.get("code"), int) else None
+    subcode = body.get("error_subcode") if isinstance(body.get("error_subcode"), int) else None
+
+    suffix = f" (Meta code {code}{f'/{subcode}' if subcode else ''})" if code is not None else ""
+    details = {"meta_code": code, "meta_subcode": subcode, "http_status": http_status}
+
+    if code in (102, 190, 463, 467) or (code is None and http_status == 401):
+        return CapiError(
+            "Meta no longer accepts this access token. Generate a new one in Events Manager and "
+            f"save it here.{suffix}",
+            code="META_TOKEN_EXPIRED",
+            failure_kind=META_GRAPH_FAILURE_KINDS.NEEDS_ATTENTION,
+            **details,
+        )
+
+    if (
+        code == 10
+        or (code is not None and 200 <= code <= 299)
+        or code == 803
+        or (code == 100 and subcode == 33)
+        or (code is None and http_status in (403, 404))
+    ):
+        return CapiError(
+            "This access token cannot send events to this dataset. Check the dataset ID, and "
+            f"generate the token from that same dataset.{suffix}",
+            code="META_PERMISSION_DENIED",
+            failure_kind=META_GRAPH_FAILURE_KINDS.NEEDS_ATTENTION,
+            **details,
+        )
+
+    if (
+        code in (4, 17, 32, 341, 368, 613)
+        or (code is not None and 80_000 <= code <= 80_014)
+        or http_status == 429
+    ):
+        return CapiError(
+            f"Meta asked us to slow down. Events stay queued and are sent later.{suffix}",
+            code="META_RATE_LIMITED",
+            failure_kind=META_GRAPH_FAILURE_KINDS.RATE_LIMITED,
+            retry_after_seconds=_retry_after_seconds(headers or {}),
+            **details,
+        )
+
+    if code == 100 and body.get("is_transient") is not True and http_status < 500:
+        return CapiError(
+            f"Meta rejected this event as invalid.{suffix}",
+            code="META_EVENT_REJECTED",
+            failure_kind=REJECTED,
+            **details,
+        )
+
+    return CapiError(
+        f"Meta is having a temporary problem. It will be tried again.{suffix}",
+        code="META_TRANSIENT_ERROR",
+        failure_kind=META_GRAPH_FAILURE_KINDS.TRANSIENT,
+        uncertain=http_status >= 500 or http_status < 400,
+        **details,
+    )
 
 
 def build_events_url(dataset_id: str) -> str:
@@ -52,10 +167,9 @@ async def post_events(
     THE TOKEN IS IN THE BODY, NOT THE QUERY STRING. Meta accepts either; a query string is
     recorded by proxies, load balancers and its own error messages.
 
-    `test_event_code` routes the whole batch to the Test Events tab instead of the advertiser's
-    live dataset. Its presence is the difference between proving the integration and changing
-    somebody's reported conversions, so it is passed through exactly as configured and never
-    defaulted.
+    `test_event_code` makes the batch show up in the Test Events tab. It does NOT keep the events
+    out of the dataset: Meta says test events "are not dropped" and still feed targeting and
+    measurement. It is passed through exactly as configured and never defaulted.
 
     Raises `MetaGraphError`, already classified as transient or needing attention, so the caller
     can decide between retrying and stopping without parsing Meta's error codes again.
@@ -84,10 +198,11 @@ async def post_events(
         # A timeout and a dropped connection are indistinguishable from here, and BOTH may have
         # been delivered. Transient is the only honest classification: the batch is retried, and
         # Meta's own `event_id` deduplication is what stops a double count.
-        raise MetaGraphError(
-            "Meta could not be reached. The batch stays queued and the next sweep retries it.",
+        raise CapiError(
+            "Meta could not be reached. It will be tried again.",
             code="META_TRANSIENT_ERROR",
             failure_kind=META_GRAPH_FAILURE_KINDS.TRANSIENT,
+            uncertain=True,
         ) from exc
 
     try:
@@ -95,10 +210,16 @@ async def post_events(
     except (json.JSONDecodeError, ValueError):
         payload = None
 
-    if response.status_code >= 400:
-        raise to_meta_graph_error(payload, response.status_code)
-
     report = payload if isinstance(payload, dict) else {}
+
+    # A success is a 200 that says how many events were taken. Anything else, including a proxy's
+    # own 200 page, is not proof that a conversion arrived.
+    if (
+        response.status_code != 200
+        or "error" in report
+        or not isinstance(report.get("events_received"), int)
+    ):
+        raise to_capi_error(payload, response.status_code, response.headers)
 
     return {
         # How many Meta says it took. Compared against what we sent, because a 200 that received

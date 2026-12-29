@@ -229,7 +229,11 @@ class TestQueuing:
         )
 
         assert result["outcome"] == "unmatchable"
-        assert await mock_db[EVENTS].count_documents({}) == 0
+        assert await mock_db[EVENTS].count_documents({"state": "pending"}) == 0
+
+        # Counted on the panel rather than lost.
+        status = await delivery_status(organization_id=ORG, db_override=mock_db)
+        assert status["counts"]["unmatchable"] == 1
 
     @pytest.mark.asyncio
     async def test_refuses_a_milestone_older_than_metas_window(self, mock_db):
@@ -247,11 +251,14 @@ class TestQueuing:
 
         assert result["outcome"] == "expired"
 
+        status = await delivery_status(organization_id=ORG, db_override=mock_db)
+        assert status["counts"]["expired"] == 1 and status["counts"]["pending"] == 0
+
     @pytest.mark.asyncio
     async def test_reads_the_lead_id_from_the_lead_submission(self, mock_db):
         # The importer stores it; nothing is duplicated onto the conversation.
         await _connect(mock_db, ORG)
-        await mock_db["lead_submissions"].insert_one(
+        await mock_db["leadsubmissions"].insert_one(
             {
                 "organizationId": ORG,
                 "conversationId": CONVERSATION,
@@ -284,7 +291,7 @@ class TestQueuing:
         it is rejected by shape and the event falls back to email or phone.
         """
         await _connect(mock_db, ORG)
-        await mock_db["lead_submissions"].insert_one(
+        await mock_db["leadsubmissions"].insert_one(
             {
                 "organizationId": ORG,
                 "conversationId": CONVERSATION,
@@ -302,7 +309,7 @@ class TestQueuing:
 
     @pytest.mark.asyncio
     async def test_another_tenants_lead_submission_is_not_read(self, mock_db):
-        await mock_db["lead_submissions"].insert_one(
+        await mock_db["leadsubmissions"].insert_one(
             {
                 "organizationId": OTHER_ORG,
                 "conversationId": CONVERSATION,
@@ -620,16 +627,15 @@ class TestFailedDelivery:
         assert row["lastError"]
 
     @pytest.mark.asyncio
-    async def test_a_partial_acceptance_is_surfaced(self, mock_db, monkeypatch):
+    async def test_a_partial_acceptance_is_traced_to_the_event(self, mock_db, monkeypatch):
         """
-        A 200 that received fewer events than were posted is a silent partial loss.
+        A 200 that took fewer events than were posted is a silent partial loss.
 
-        Meta does not say which it dropped, so the discrepancy is recorded where somebody can see
-        it rather than being inferred from a count nobody reads.
+        Meta does not say which it dropped, so the batch is split until the one it refuses is alone.
         """
         await _connect(mock_db, ORG)
 
-        for payment in ("pay1", "pay2"):
+        for payment in ("pay1", "pay2", "pay3"):
             await record_milestone(
                 organization_id=ORG,
                 event_key="purchase",
@@ -640,15 +646,21 @@ class TestFailedDelivery:
                 db_override=mock_db,
             )
 
-        monkeypatch.setattr("app.capi_service.post_events", FakeMeta(received=1))
+        refused = (await mock_db[EVENTS].find_one({"subjectId": "pay2"}))["eventId"]
+
+        async def picky(**kwargs):
+            taken = [event for event in kwargs["events"] if event["event_id"] != refused]
+            return {"events_received": len(taken)}
+
+        monkeypatch.setattr("app.capi_service.post_events", picky)
 
         await deliver_for_organization(
             organization_id=ORG, client=None, now=NOW, db_override=mock_db
         )
 
-        organization = await mock_db["organizations"].find_one({"_id": ORG})
+        states = {row["subjectId"]: row["state"] async for row in mock_db[EVENTS].find({})}
 
-        assert "accepted 1 of 2" in organization["capi"]["lastError"]
+        assert states == {"pay1": "sent", "pay2": "failed", "pay3": "sent"}
 
     @pytest.mark.asyncio
     async def test_an_event_that_aged_out_while_queued_is_retired_not_posted(
@@ -681,7 +693,7 @@ class TestFailedDelivery:
 
 class TestTestEventCode:
     @pytest.mark.asyncio
-    async def test_is_passed_through_so_nothing_touches_live_reporting(self, mock_db, monkeypatch):
+    async def test_is_passed_through(self, mock_db, monkeypatch):
         await _connect(mock_db, ORG, test_code="TEST12345")
         await record_milestone(
             organization_id=ORG,

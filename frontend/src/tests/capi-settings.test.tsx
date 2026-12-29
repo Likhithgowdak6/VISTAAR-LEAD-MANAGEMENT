@@ -10,7 +10,7 @@
  * with "something went wrong".
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   getCapiConnection: vi.fn(),
   getCapiStatus: vi.fn(),
   connectCapi: vi.fn(),
+  disconnectCapi: vi.fn(),
+  sendCapiTestEvent: vi.fn(),
+  retryCapiEvents: vi.fn(),
   setCapiEnabled: vi.fn(),
   setCapiEvents: vi.fn(),
 }));
@@ -26,6 +29,9 @@ vi.mock('../api/capi', () => ({
   getCapiConnection: mocks.getCapiConnection,
   getCapiStatus: mocks.getCapiStatus,
   connectCapi: mocks.connectCapi,
+  disconnectCapi: mocks.disconnectCapi,
+  sendCapiTestEvent: mocks.sendCapiTestEvent,
+  retryCapiEvents: mocks.retryCapiEvents,
   setCapiEnabled: mocks.setCapiEnabled,
   setCapiEvents: mocks.setCapiEvents,
 }));
@@ -81,12 +87,41 @@ describe('an unconnected workspace', () => {
     expect(await screen.findByText(/no pixel and no script/i)).toBeInTheDocument();
   });
 
-  it('shows platform setup status without requesting a dataset token', async () => {
+  it('connects a dataset with Qualified and Won chosen, and starts nothing', async () => {
+    mocks.connectCapi.mockResolvedValue({ data: connection({ connected: true }) });
     render(<ConversionsApiPanel />);
 
-    expect(await screen.findByText(/Dataset authorization is awaiting platform setup/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Access token')).not.toBeInTheDocument();
+    const token = await screen.findByLabelText('Access token');
+    expect(token).toHaveAttribute('type', 'password');
     expect(screen.queryByRole('button', { name: /Start sending/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect dataset' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Dataset'), { target: { value: ' 1234567890123 ' } });
+    fireEvent.change(token, { target: { value: 'a-long-enough-access-token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect dataset' }));
+
+    await waitFor(() => expect(mocks.connectCapi).toHaveBeenCalledWith({
+      token: 't',
+      datasetId: '1234567890123',
+      accessToken: 'a-long-enough-access-token',
+      testEventCode: null,
+      selectedEvents: ['lead_qualified', 'lead_won'],
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Nothing is sent until/i);
+    expect(screen.queryByDisplayValue('a-long-enough-access-token')).not.toBeInTheDocument();
+    expect(mocks.setCapiEnabled).not.toHaveBeenCalled();
+  });
+
+  it('keeps what was typed when the server refuses it', async () => {
+    mocks.connectCapi.mockRejectedValue(new Error('That is not a Meta dataset id.'));
+    render(<ConversionsApiPanel />);
+
+    fireEvent.change(await screen.findByLabelText('Dataset'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Access token'), { target: { value: 'a-long-enough-access-token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect dataset' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is not a Meta dataset id.');
+    expect(screen.getByLabelText('Dataset')).toHaveValue('12');
   });
 });
 
@@ -131,12 +166,59 @@ describe('a connected workspace', () => {
     expect(screen.getByRole('button', { name: 'Pause delivery' })).toBeInTheDocument();
   });
 
-  it('marks test mode, so nobody thinks real reporting changed', async () => {
+  it('sends a test event only once a test code is saved', async () => {
+    connected();
+    const { unmount } = render(<ConversionsApiPanel />);
+    expect(await screen.findByRole('button', { name: 'Send test event' })).toBeDisabled();
+    unmount();
+
+    connected({ testEventCode: 'TEST12345' });
+    mocks.sendCapiTestEvent.mockResolvedValue({ data: { accepted: true } });
+    render(<ConversionsApiPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test event' }));
+
+    expect(await screen.findByText(/Meta accepted the test event/i)).toBeInTheDocument();
+  });
+
+  it('asks before disconnecting', async () => {
+    connected({ enabled: true });
+    mocks.disconnectCapi.mockResolvedValue({ data: { ...connection(), cancelledEvents: 2 } });
+    render(<ConversionsApiPanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    const dialog = screen.getByRole('dialog', { name: /Disconnect this dataset/i });
+    expect(mocks.disconnectCapi).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(mocks.disconnectCapi).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('replaces the token without showing the old one', async () => {
+    connected({ enabled: true });
+    render(<ConversionsApiPanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace token' }));
+
+    expect(screen.getByLabelText('Access token')).toHaveValue('');
+    expect(screen.getByLabelText('Dataset')).toHaveValue('1234567890123');
+  });
+
+  it('will not save an empty choice', async () => {
+    connected({ selectedEvents: ['lead_won'] });
+    render(<ConversionsApiPanel />);
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Booking won/ }));
+
+    expect(screen.getByRole('button', { name: 'Save what gets reported' })).toBeDisabled();
+  });
+
+  it('marks a saved test code, because real events carry it', async () => {
     connected({ enabled: true, testEventCode: 'TEST12345' });
 
     render(<ConversionsApiPanel />);
 
-    expect(await screen.findByText('Test events only')).toBeInTheDocument();
+    expect(await screen.findByText('Test code on')).toBeInTheDocument();
   });
 
   it('warns that enabling starts changing how the ad account spends', async () => {
@@ -185,46 +267,50 @@ describe('what the milestones mean', () => {
     expect(await screen.findByText(/share of your leads it can see/i)).toBeInTheDocument();
   });
 
-  it("states Meta's two-stage minimum", async () => {
+  it("passes on Meta's advice to send two stages without demanding it", async () => {
     render(<ConversionsApiPanel />);
 
-    expect(await screen.findByText(/at least two of these/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Meta recommends at least two/i)).toBeInTheDocument();
+  });
+
+  it('says a test code does not keep events out of real reporting', async () => {
+    render(<ConversionsApiPanel />);
+
+    expect(await screen.findByText(/Meta still counts events sent with a code/i)).toBeInTheDocument();
   });
 });
 
 describe('errors are surfaced, not paraphrased', () => {
-  it("shows the server's refusal when only one stage is selected", async () => {
+  it("shows the server's refusal as written", async () => {
     mocks.getCapiConnection.mockResolvedValue({
       data: connection({ connected: true, datasetId: '1234567890123', selectedEvents: ['purchase'] }),
     });
     mocks.setCapiEvents.mockRejectedValue(
-      new Error(
-        'Meta needs at least two funnel stages to model a conversion rate. Reporting only a purchase is refused - add a qualifying stage as well.',
-      ),
+      new Error('A test event code looks like TEST12345, from the Test Events tab.'),
     );
 
     render(<ConversionsApiPanel />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save what gets reported' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/only a purchase is refused/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/looks like TEST12345/i);
   });
 
-  it("shows Meta's own words when a token has been revoked", async () => {
-    // Paraphrasing loses the error code somebody needs to search for.
+  it('says sending has stopped when a token has been revoked, and keeps the code', async () => {
     mocks.getCapiConnection.mockResolvedValue({
       data: connection({
         connected: true,
         datasetId: '1234567890123',
         enabled: true,
-        lastError: 'The Meta access token has expired or was revoked.',
+        needsAttention: true,
+        lastError: 'Meta no longer accepts this access token. (Meta code 190)',
       }),
     });
 
     render(<ConversionsApiPanel />);
 
-    expect(await screen.findByText(/expired or was revoked/i)).toBeInTheDocument();
-    expect(screen.getByText(/Meta reported a problem/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Meta code 190/i)).toBeInTheDocument();
+    expect(screen.getByText('Sending has stopped')).toBeInTheDocument();
   });
 });
 
@@ -262,6 +348,19 @@ describe('delivery status', () => {
     render(<ConversionsApiPanel />);
 
     expect(await screen.findByText(/temporarily unavailable/i)).toBeInTheDocument();
+  });
+
+  it('tries failed events again on request', async () => {
+    mocks.getCapiConnection.mockResolvedValue({
+      data: connection({ connected: true, enabled: true, datasetId: '1234567890123' }),
+    });
+    mocks.getCapiStatus.mockResolvedValue({ data: status({ counts: { failed: 2 } }) });
+    mocks.retryCapiEvents.mockResolvedValue({ data: { queued: 2 } });
+    render(<ConversionsApiPanel />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try failed again' }));
+
+    expect(await screen.findByText(/Trying 2 again/i)).toBeInTheDocument();
   });
 
   it('says plainly when nothing has failed', async () => {

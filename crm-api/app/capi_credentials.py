@@ -56,11 +56,10 @@ def normalize_access_token(value: Any) -> str:
 
 def normalize_test_event_code(value: Any) -> str | None:
     """
-    The code that routes events to Meta's Test Events tab instead of the live dataset.
+    The code that makes events show up in Meta's Test Events tab.
 
-    OPTIONAL, AND REMOVING IT IS MEANINGFUL: with a code set, nothing reaches the advertiser's
-    real conversion data, which is exactly what you want while proving the integration and
-    exactly what you must undo before it counts for anything.
+    OPTIONAL, AND NOT A SANDBOX. Meta still uses events sent with a test code for targeting and
+    measurement, and asks for the code to be removed from production traffic.
     """
     code = str(value or "").strip().upper()
 
@@ -135,12 +134,13 @@ def serialize_connection(organization: dict[str, Any] | None) -> dict[str, Any]:
         "enabled": bool(capi.get("enabled")) and connected,
         "datasetId": capi.get("datasetId"),
         "accessTokenLast4": capi.get("accessTokenLast4"),
-        # Its presence is the whole point: it tells the admin whether what they are looking at in
-        # Events Manager is test traffic or the advertiser's real conversion data.
+        # Shown so nobody leaves it on by accident: real events carry it for as long as it is set.
         "testEventCode": capi.get("testEventCode"),
         "selectedEvents": list(capi.get("selectedEvents") or []),
         "connectedAt": capi.get("connectedAt"),
         "lastDeliveredAt": capi.get("lastDeliveredAt"),
         "lastError": capi.get("lastError"),
         "lastErrorAt": capi.get("lastErrorAt"),
+        # True when Meta refuses the token or dataset, so nothing goes out until somebody acts.
+        "needsAttention": bool(capi.get("needsAttention")) and connected,
     }
