@@ -157,6 +157,8 @@ export interface ListConversationsParams extends TokenParams {
    * applies it inside the same assignment scope as everything else, so it cannot widen that.
    */
   search?: string | null;
+  /** Meta's own form id. Names are only labels: two forms can share one. */
+  metaFormId?: string | null;
   limit?: number;
   skip?: number;
 }
@@ -172,6 +174,7 @@ export const listConversations = ({
   aiStatus,
   needsAttention,
   search,
+  metaFormId,
   limit,
   skip,
 }: ListConversationsParams = {}): Promise<ApiSuccessResponse<Conversation[]>> =>
@@ -189,8 +192,52 @@ export const listConversations = ({
       // Trimmed to undefined rather than sent empty: the server rejects a blank `search`, and
       // an empty box means "no search", not "search for nothing".
       search: search?.trim() ? search.trim() : undefined,
+      metaFormId,
       limit,
       skip,
+    })}`,
+    { token },
+  );
+
+/** One Meta lead form, with how many of the caller's visible leads came through it. */
+export interface LeadFormOption {
+  formId: string;
+  formName: string | null;
+  pageName: string | null;
+  /** Ready to show: the server adds the page or id when two forms share a name. */
+  label: string;
+  count: number;
+}
+
+/**
+ * The lead forms behind the leads the other filters match. Takes the list's own filters except
+ * the form itself, so choosing one form still leaves the others to switch to.
+ */
+export type ListLeadFormsParams = Omit<ListConversationsParams, 'metaFormId' | 'limit' | 'skip'>;
+
+export const listLeadForms = ({
+  token,
+  kind,
+  channel,
+  stage,
+  tagIds,
+  status,
+  enquiryClass,
+  aiStatus,
+  needsAttention,
+  search,
+}: ListLeadFormsParams = {}): Promise<ApiSuccessResponse<LeadFormOption[]>> =>
+  apiFetch(
+    `/conversations/meta/lead-forms${buildQuery({
+      kind,
+      channel,
+      stage,
+      tagIds: tagIds?.length ? tagIds.join(',') : undefined,
+      status,
+      enquiryClass,
+      aiStatus,
+      needsAttention: needsAttention ? 'true' : undefined,
+      search: search?.trim() ? search.trim() : undefined,
     })}`,
     { token },
   );

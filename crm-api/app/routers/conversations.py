@@ -46,6 +46,7 @@ from app.conversation_validation import (
 )
 from app.conversations_repository import (
     cancel_queued_messages_for_conversation,
+    conversation_list_filter,
     find_conversation_by_account_and_contact,
     find_conversation_by_id_including_deleted,
     find_lead_submissions_for_conversation,
@@ -61,6 +62,7 @@ from app.conversations_repository import (
 )
 from app.deps import AuthContext, require_any_permission, require_permission
 from app.encryption import LEAD_SUBMISSION_PAYLOAD, decrypt_json
+from app.lead_form_filter import list_lead_forms
 from app.lead_sources_common import serialize_lead_submission
 from app.manual_lead import ManualLeadError, create_manual_lead
 from app.media_storage import media_object_key_belongs_to
@@ -138,9 +140,7 @@ async def get_ai_categories(_: AuthContext = Depends(_require_read)) -> dict[str
     return {"data": SELECTABLE_AI_CATEGORIES}
 
 
-@router.get("")
-@router.get("/")
-async def get_conversations(
+async def _list_filters(
     whatsappAccountId: Optional[str] = None,
     kind: Literal["lead", "owner_assistant"] | None = None,
     channel: Literal["whatsapp", "instagram"] | None = None,
@@ -151,20 +151,9 @@ async def get_conversations(
     aiStatus: Optional[str] = None,
     needsAttention: Optional[bool] = None,
     search: Optional[str] = None,
-    limit: int = Query(default=50, ge=1, le=100),
-    skip: int = Query(default=0, ge=0),
     auth: AuthContext = Depends(_require_read),
 ) -> dict[str, Any]:
-    """List conversations for the caller with tenancy, permissions and derived filters."""
-    org_id = auth.organization_id
-    actor_id = auth.user_id
-
-    assigned_to = None if can_read_all(auth.permissions) else actor_id
-
-    tag_list = None
-    if tagIds:
-        tag_list = [t.strip() for t in tagIds.split(",") if t.strip()]
-
+    """The list's filters with the caller's tenancy and visibility, shared by rows and counts."""
     # Instagram threads drop out of the inbox while Instagram is locked for this person; asking
     # for them by filter is refused outright rather than answered with an empty list.
     if not (await auth.feature_decision())["instagram"]["enabled"]:
@@ -173,19 +162,46 @@ async def get_conversations(
             raise feature_locked_error("instagram", (await auth.feature_decision())["instagram"]["reason"])
         channel = "whatsapp"
 
+    return {
+        "organization_id": auth.organization_id,
+        "kind": kind,
+        "channel": channel,
+        "whatsapp_account_id": whatsappAccountId,
+        "assigned_to": None if can_read_all(auth.permissions) else auth.user_id,
+        "stage": stage,
+        "tag_ids": [t.strip() for t in tagIds.split(",") if t.strip()] if tagIds else None,
+        "status": status,
+        "enquiry_class": enquiryClass,
+        "ai_status": aiStatus,
+        "needs_attention": needsAttention,
+        "search": search,
+    }
+
+
+@router.get("/meta/lead-forms")
+async def get_lead_forms(filters: dict[str, Any] = Depends(_list_filters)) -> dict[str, Any]:
+    """
+    The Meta lead forms behind the caller's leads, with how many leads each one matches.
+
+    Takes the list's other filters but not the selected form, so a person can switch forms.
+    """
+    query = conversation_list_filter(**filters)
+    forms = await list_lead_forms(query["organizationId"], query) if query else []
+    return {"data": forms, "meta": {"count": len(forms)}}
+
+
+@router.get("")
+@router.get("/")
+async def get_conversations(
+    metaFormId: Optional[str] = Query(default=None, max_length=300),
+    limit: int = Query(default=50, ge=1, le=100),
+    skip: int = Query(default=0, ge=0),
+    filters: dict[str, Any] = Depends(_list_filters),
+) -> dict[str, Any]:
+    """List conversations for the caller with tenancy, permissions and derived filters."""
     convs = await list_conversations(
-        organization_id=org_id,
-        kind=kind,
-        channel=channel,
-        whatsapp_account_id=whatsappAccountId,
-        assigned_to=assigned_to,
-        stage=stage,
-        tag_ids=tag_list,
-        status=status,
-        enquiry_class=enquiryClass,
-        ai_status=aiStatus,
-        needs_attention=needsAttention,
-        search=search,
+        **filters,
+        meta_form_id=(metaFormId or "").strip() or None,
         limit=limit,
         skip=skip,
     )

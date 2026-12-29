@@ -269,10 +269,26 @@ def map_meta_lead_row(
     )
 
 
+def known_form_id(*candidates: Any) -> str | None:
+    """The first usable form ID, as text. Meta sometimes sends its IDs as numbers."""
+    for value in candidates:
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return None
+
+
 def meta_graph_lead_to_row(
-    lead: dict[str, Any], form_name: str | None = None
+    lead: dict[str, Any], form_name: str | None = None, form_id: str | None = None
 ) -> dict[str, str]:
-    """Flattens a Graph API lead dictionary into the row dict expected by map_meta_lead_row."""
+    """
+    Flattens a Graph API lead dictionary into the row dict expected by map_meta_lead_row.
+
+    `form_id` is the form this lead is already known to come from (the webhook event, or the form
+    being polled). The lead's own `form_id` wins; the known one only fills a gap.
+    """
     row: dict[str, str] = {}
 
     def set_if_present(col: str, val: Any) -> None:
@@ -287,7 +303,7 @@ def meta_graph_lead_to_row(
     set_if_present(META_STANDARD_COLUMNS.ADSET_NAME, lead.get("adset_name"))
     set_if_present(META_STANDARD_COLUMNS.CAMPAIGN_ID, lead.get("campaign_id"))
     set_if_present(META_STANDARD_COLUMNS.CAMPAIGN_NAME, lead.get("campaign_name"))
-    set_if_present(META_STANDARD_COLUMNS.FORM_ID, lead.get("form_id"))
+    set_if_present(META_STANDARD_COLUMNS.FORM_ID, known_form_id(lead.get("form_id"), form_id))
     set_if_present(META_STANDARD_COLUMNS.FORM_NAME, form_name)
     set_if_present(META_STANDARD_COLUMNS.PLATFORM, lead.get("platform"))
 
@@ -316,9 +332,10 @@ def map_meta_graph_lead(
     column_mapping: dict[str, str | None] | None = None,
     form_name: str | None = None,
     field_key_overrides: dict[str, str | None] | None = None,
+    form_id: str | None = None,
 ) -> NormalizedMetaLead:
     """Converts a Graph API lead object into NormalizedMetaLead via flattening and row mapping."""
-    row = meta_graph_lead_to_row(lead, form_name=form_name)
+    row = meta_graph_lead_to_row(lead, form_name=form_name, form_id=form_id)
     return map_meta_lead_row(
         row=row,
         column_mapping=column_mapping,

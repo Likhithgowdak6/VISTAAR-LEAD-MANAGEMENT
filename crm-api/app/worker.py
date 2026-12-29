@@ -45,6 +45,8 @@ async def run_worker() -> None:
         await database.leadmeetings.create_index("external", unique=True, sparse=True)
         await db.get_database()["conversations"].create_index(
             [("staffResume.at", 1)], sparse=True, name="staff_resume_due")
+        from app.lead_form_filter import ensure_lead_form_index
+        await ensure_lead_form_index()
         from app.billing_indexes import ensure_billing_indexes
         await ensure_billing_indexes()
         logger.info("Verified MongoDB unique compound index `uniq_daily_job_run`.")

@@ -292,6 +292,8 @@ function useDismiss(open: boolean, onClose: () => void, refs: React.RefObject<HT
 }
 
 export interface MenuItem {
+  /** Tells apart items whose labels match. Defaults to the label. */
+  id?: string;
   label: string;
   icon?: IconName;
   hint?: ReactNode;
@@ -302,6 +304,12 @@ export interface MenuItem {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** A number at the end of the row, shown whether or not the item is checked. */
+  count?: number;
+  /** Lets a long label run onto more lines instead of being cut off. */
+  wrap?: boolean;
+  /** Leaves the menu open after choosing, for actions such as a retry. */
+  keepOpen?: boolean;
   onSelect: () => void;
 }
 
@@ -316,6 +324,7 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
   const close = () => setOpen(false);
   useDismiss(open, close, [triggerRef, menuRef]);
   const groups = sections ?? [{ items: items ?? [] }];
+  const itemCount = groups.reduce((total, group) => total + group.items.length, 0);
 
   // The menu lives in a top-level layer, placed from its trigger, so no `overflow: hidden` parent
   // (the side rail, a rounded card, a scrolling table) can clip it. It opens below the trigger, or
@@ -346,7 +355,7 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => { window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
-  }, [open, align]);
+  }, [open, align, itemCount]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled), [role=menuitemcheckbox]:not(:disabled)')?.focus());
@@ -365,25 +374,26 @@ export function Menu({ trigger, items, align = 'start', label, width = 220, sect
       {trigger({ open, toggle: () => setOpen((v) => !v), ref: triggerRef, 'aria-expanded': open, 'aria-haspopup': 'menu' })}
       {open ? createPortal(
         <div ref={menuRef} role="menu" aria-label={label} onKeyDown={onKeyDown}
-          className="crm anim-pop fixed z-[75] overflow-hidden rounded-card border border-line bg-surface-raised p-1 text-fg shadow-[var(--shadow-3)]"
+          className="crm anim-pop fixed z-[75] max-h-[min(calc(100dvh-16px),30rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-card border border-line bg-surface-raised p-1 text-fg shadow-[var(--shadow-3)]"
           // Hidden until the layout effect above has placed it, so it never flashes at 0,0.
           style={{ width: scaledPx(width), maxWidth: 'calc(100vw - 16px)', top: 0, left: 0, visibility: 'hidden' } as CSSProperties}>
           {groups.map((group, g) => (
             <div key={g} className={cx(g > 0 && 'mt-1 border-t border-line pt-1')}>
               {group.title ? <p className="px-2 pb-1 pt-1.5 text-caption font-medium text-fg-subtle">{group.title}</p> : null}
               {group.items.map((item) => (
-                <button key={item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                <button key={item.id ?? item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={item.checked} disabled={item.disabled}
-                  onClick={() => { close(); item.onSelect(); triggerRef.current?.focus(); }}
+                  onClick={() => { if (!item.keepOpen) close(); item.onSelect(); if (!item.keepOpen) triggerRef.current?.focus(); }}
                   className={cx('focus-inset flex w-full items-center gap-2 rounded-[5px] px-2 text-left text-dense transition-colors duration-100 disabled:opacity-50',
-                    item.description ? 'py-1.5' : 'h-8',
+                    item.wrap ? 'min-h-8 py-1.5' : item.description ? 'py-1.5' : 'h-8',
                     item.danger ? 'text-negative hover:bg-negative-soft focus-visible:bg-negative-soft' : 'text-fg hover:bg-surface-hover focus-visible:bg-surface-hover')}>
                   {item.icon ? <Icon name={item.icon} size={15} className={item.danger ? '' : 'text-fg-subtle'} /> : null}
                   {item.swatch ? <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: item.swatch }} aria-hidden="true" /> : null}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{item.label}</span>
+                    <span className={cx('block', item.wrap ? 'whitespace-normal wrap-anywhere leading-snug' : 'truncate')}>{item.label}</span>
                     {item.description ? <span className="block text-meta leading-snug text-fg-subtle">{item.description}</span> : null}
                   </span>
+                  {item.count === undefined ? null : <span className="tnum shrink-0 text-meta text-fg-subtle">{item.count}</span>}
                   {item.checked ? <Icon name="check" size={14} className="text-brand" /> : item.hint ? <span className="text-meta text-fg-subtle">{item.hint}</span> : null}
                 </button>
               ))}

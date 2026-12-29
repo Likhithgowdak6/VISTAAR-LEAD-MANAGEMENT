@@ -22,6 +22,7 @@ from app.classification_filters import (
     enquiry_class_filter,
     needs_attention_filter,
 )
+from app.lead_form_filter import conversation_ids_for_form
 
 CONVERSATIONS = "conversations"
 MESSAGES = "messages"
@@ -54,7 +55,7 @@ def display_name_search_filter(search: str) -> dict[str, Any]:
     }
 
 
-async def list_conversations(
+def conversation_list_filter(
     *,
     organization_id: Any,
     kind: str | None = None,
@@ -69,16 +70,17 @@ async def list_conversations(
     needs_attention: bool | None = None,
     search: str | None = None,
     lead_source_id: Any = None,
-    limit: int = 50,
-    skip: int = 0,
     now: datetime | None = None,
-) -> list[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """
-    Lists conversations for a tenant with filtering and pagination.
+    The list's MongoDB filter, or None for an unusable tenant id.
+
+    One builder for the rows and for anything counted beside them, so a total can never describe
+    a different set of leads from the one on screen.
     """
     oid = _to_object_id(organization_id)
     if not oid:
-        return []
+        return None
 
     filter_query: dict[str, Any] = {
         **NOT_DELETED,
@@ -137,6 +139,29 @@ async def list_conversations(
 
     if derived:
         filter_query["$and"] = derived
+
+    return filter_query
+
+
+async def list_conversations(
+    *,
+    meta_form_id: str | None = None,
+    limit: int = 50,
+    skip: int = 0,
+    **filters: Any,
+) -> list[dict[str, Any]]:
+    """
+    Lists conversations for a tenant with filtering and pagination.
+
+    `filters` are those of `conversation_list_filter`; an unknown one raises there.
+    """
+    filter_query = conversation_list_filter(**filters)
+    if filter_query is None:
+        return []
+
+    if meta_form_id:
+        filter_query["_id"] = {
+            "$in": await conversation_ids_for_form(filter_query["organizationId"], meta_form_id)}
 
     cursor = (
         db.get_database()[CONVERSATIONS]

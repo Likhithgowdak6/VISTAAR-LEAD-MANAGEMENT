@@ -36,7 +36,7 @@ from app.lead_sources_repository import (
 from app.meta_graph_client import (
     fetch_meta_lead_by_id as default_fetch_meta_lead_by_id,
 )
-from app.meta_lead_mapper import map_meta_graph_lead
+from app.meta_lead_mapper import known_form_id, map_meta_graph_lead
 
 logger = logging.getLogger(__name__)
 
@@ -192,12 +192,20 @@ class MetaWebhookService:
             )
 
             meta_config = lead_source.get("meta") or {}
-            form_name = meta_config.get("formName")
+            form_id = known_form_id(graph_lead.get("form_id"), event.form_id)
+            # The configured name describes the configured form only. A lead from any other form
+            # on the page is stored with its ID and no name, never under the wrong name.
+            form_name = (
+                meta_config.get("formName")
+                if form_id and form_id == known_form_id(meta_config.get("formId"))
+                else None
+            )
 
             lead = map_meta_graph_lead(
                 lead=graph_lead,
                 column_mapping=lead_source.get("columnMapping"),
                 form_name=form_name,
+                form_id=form_id,
                 field_key_overrides=field_key_overrides_for(lead_source),
             )
 

@@ -35,7 +35,10 @@ from app.meta_graph_client import (
     fetch_meta_form_leads as default_fetch_meta_form_leads,
     list_meta_lead_forms as default_list_meta_lead_forms,
 )
-from app.meta_lead_mapper import map_meta_graph_lead as default_map_meta_graph_lead
+from app.meta_lead_mapper import (
+    known_form_id,
+    map_meta_graph_lead as default_map_meta_graph_lead,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +240,7 @@ class MetaLeadImportService:
         since = None if backfill.backfilling else resolve_meta_since(lead_source)
         forms = await self.resolve_form_ids(lead_source, access_token)
 
-        graph_leads: list[tuple[dict[str, Any], str | None]] = []
+        graph_leads: list[tuple[dict[str, Any], dict[str, Any]]] = []
         truncated = False
         next_after: str | None = None
 
@@ -273,7 +276,7 @@ class MetaLeadImportService:
 
             leads_list = getattr(page_result, "leads", []) if hasattr(page_result, "leads") else page_result.get("leads", [])
             for item in leads_list:
-                graph_leads.append((item, form.get("name")))
+                graph_leads.append((item, form))
 
         mapped = []
         floor = lead_source.get("importFromTime")
@@ -281,11 +284,14 @@ class MetaLeadImportService:
             floor = floor.replace(tzinfo=timezone.utc)
         wants_past = not floor or floor.timestamp() <= 0
 
-        for gl, f_name in graph_leads:
+        for gl, form in graph_leads:
+            polled_id = known_form_id(form["id"])
+            form_id = known_form_id(gl.get("form_id"), polled_id)
             ml = self._map_lead(
                 lead=gl,
                 column_mapping=lead_source.get("columnMapping"),
-                form_name=f_name,
+                form_name=form.get("name") if form_id == polled_id else None,
+                form_id=form_id,
             )
             # Enforce floor unless backfill was asked for
             if wants_past or not ml.submitted_at:

@@ -177,3 +177,33 @@ async def test_handle_leadgen_event_success_and_body():
     assert res2["outcomes"] == ["duplicate"]
     updated_ls2 = await db.get_database()["leadsources"].find_one({"_id": doc["_id"]})
     assert updated_ls2["totalImported"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured, event_form, graph_form, saved_id, saved_name", [
+    ("form_1", "form_1", None, "form_1", "Bridal"),     # Graph left it out: the event still knows
+    (None, "form_2", None, "form_2", None),             # page-wide source: ID kept, no name invented
+    (None, "form_2", 555, "555", None),                 # Graph's own ID wins, even as a number
+    ("form_1", "form_1", "form_9", "form_9", None),     # another form never borrows this name
+    (None, None, None, None, None),                     # nothing known: left unassigned
+])
+async def test_webhook_saves_the_form_id_it_was_told(
+    configured, event_form, graph_form, saved_id, saved_name
+):
+    await create_lead_source(
+        organization_id=ObjectId(),
+        name="Page source",
+        kind=LEAD_SOURCE_KINDS.META_LEAD_ADS,
+        meta={"pageId": "page_7", "formId": configured, "formName": "Bridal", "accessToken": "t"},
+        whatsapp_account_id=ObjectId(),
+    )
+
+    async def fetch(leadgen_id, access_token, timeout_ms=None):
+        lead = {"id": leadgen_id, "field_data": [{"name": "phone_number", "values": ["+91 98765 43210"]}]}
+        return lead if graph_form is None else {**lead, "form_id": graph_form}
+
+    svc = create_meta_webhook_service(fn_fetch_lead=fetch, lead_pipeline=create_lead_pipeline())
+    assert await svc.handle_leadgen_event(MetaLeadgenEvent("lg_7", "page_7", event_form, None)) == "imported"
+
+    row = await db.get_database()["leadsubmissions"].find_one({"externalId": "lg_7"})
+    assert (row["formId"], row["formName"]) == (saved_id, saved_name)

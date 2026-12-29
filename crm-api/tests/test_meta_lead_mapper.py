@@ -81,3 +81,13 @@ def test_meta_graph_lead_to_row_and_map():
     assert lead.is_organic is False
     assert lead.platform == "fb"
 
+
+
+def test_graph_lead_form_id_falls_back_to_the_known_form():
+    lead = {"id": "1", "field_data": []}
+    assert map_meta_graph_lead(lead).form_id is None
+    assert map_meta_graph_lead(lead, form_id="777").form_id == "777"
+    assert map_meta_graph_lead({**lead, "form_id": " "}, form_id="777").form_id == "777"
+    # Meta's own answer wins, whether it sent text or a number.
+    assert map_meta_graph_lead({**lead, "form_id": "888"}, form_id="777").form_id == "888"
+    assert map_meta_graph_lead({**lead, "form_id": 888}, form_id="777").form_id == "888"

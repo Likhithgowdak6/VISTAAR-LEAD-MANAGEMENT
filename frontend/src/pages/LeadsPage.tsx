@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { listConversations, listStages, listTags } from '../api/endpoints';
+import { type LeadFormOption, listConversations, listLeadForms, listStages, listTags } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import PullToRefreshIndicator from '../components/PullToRefreshIndicator';
 import { AI_STATUS, AI_STATUS_FILTERS, ENQUIRY_CLASS } from '../crm/leads/model';
 import { LeadBoard, LeadList, LeadTable, type LeadView } from '../crm/leads/LeadViews';
 import { cx } from '../crm/ui/cx';
 import { Icon } from '../crm/ui/icons';
-import { Button, EmptyState, ErrorState, IconButton, Input, Menu, Skeleton, Tooltip } from '../crm/ui/primitives';
+import { Button, EmptyState, ErrorState, IconButton, Input, Menu, type MenuItem, Skeleton, Tooltip } from '../crm/ui/primitives';
 import { mergeStages } from '../lib/stages';
 import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { useIsMobileViewport } from '../hooks/useMobileBackLayer';
@@ -73,7 +73,7 @@ function FilterButton({ label, value, active }: { label: string; value?: string;
   return (
     <span className={cx('inline-flex h-7 items-center gap-1.5 rounded-ctl border px-2 text-dense transition-colors duration-100',
       active ? 'border-brand/40 bg-brand-soft text-brand-fg' : 'border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg')}>
-      {label}{value ? <span className="font-medium text-fg">{value}</span> : null}
+      {label}{value ? <span title={value} className="max-w-[min(45vw,16rem)] truncate font-medium text-fg">{value}</span> : null}
       <Icon name="chevronDown" size={13} className="opacity-60" />
     </span>
   );
@@ -92,6 +92,11 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
   const [enquiryClass, setEnquiryClass] = useState<EnquiryClass | null>(null);
   const [aiStatus, setAiStatus] = useState<AiResponseStatus | null>(null);
   const [needsAttention, setNeedsAttention] = useState(false);
+  /** The chosen Meta lead form. The label is kept so it can still be named when the other
+   *  filters leave it with no leads and the server stops listing it. */
+  const [leadForm, setLeadForm] = useState<{ id: string; label: string } | null>(null);
+  const [leadForms, setLeadForms] = useState<{ key: string; forms: LeadFormOption[]; failed: boolean } | null>(null);
+  const [formsRetry, setFormsRetry] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -149,6 +154,38 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
     };
   }, [authedRequest]);
 
+  /** What the form counts depend on: every other filter, never the chosen form or the page. */
+  const formsKey = JSON.stringify([debouncedSearch, stage, enquiryClass, aiStatus, needsAttention, reloadKey, refreshKey, formsRetry]);
+
+  useEffect(() => {
+    let active = true;
+
+    // Kept apart from the list below: if the counts fail, the leads must still load.
+    authedRequest((token) =>
+      listLeadForms({
+        token,
+        kind: 'lead',
+        stage,
+        search: debouncedSearch || undefined,
+        enquiryClass,
+        aiStatus,
+        needsAttention,
+      }),
+    )
+      .then((payload) => {
+        if (active) setLeadForms({ key: formsKey, forms: payload?.data ?? [], failed: false });
+      })
+      .catch(() => {
+        if (active) setLeadForms({ key: formsKey, forms: [], failed: true });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authedRequest, debouncedSearch, stage, enquiryClass, aiStatus, needsAttention, formsKey]);
+
+  const leadFormId = leadForm?.id ?? null;
+
   useEffect(() => {
     const ticket = loadTicket.current + 1;
     loadTicket.current = ticket;
@@ -167,6 +204,7 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
         enquiryClass,
         aiStatus,
         needsAttention,
+        ...(leadFormId ? { metaFormId: leadFormId } : {}),
         limit: PAGE_SIZE,
         skip: page * PAGE_SIZE,
       }),
@@ -194,16 +232,17 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
     return () => {
       active = false;
     };
-  }, [authedRequest, debouncedSearch, stage, enquiryClass, aiStatus, needsAttention, reloadKey, refreshKey, page]);
+  }, [authedRequest, debouncedSearch, stage, enquiryClass, aiStatus, needsAttention, leadFormId, reloadKey, refreshKey, page]);
 
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
 
   const searching = debouncedSearch.length > 0;
-  const filtering = Boolean(stage) || Boolean(enquiryClass) || Boolean(aiStatus) || needsAttention;
+  const otherFilters = Boolean(stage) || Boolean(enquiryClass) || Boolean(aiStatus) || needsAttention;
+  const filtering = otherFilters || Boolean(leadForm);
   const firstLoad = loading && conversations.length === 0;
 
   const retry = useCallback(() => setReloadKey((key) => key + 1), []);
-  const clearFilters = () => { setPage(0); setStage(null); setEnquiryClass(null); setAiStatus(null); setNeedsAttention(false); };
+  const clearFilters = () => { setPage(0); setStage(null); setEnquiryClass(null); setAiStatus(null); setNeedsAttention(false); setLeadForm(null); };
 
   /** Pull down to refetch, through `reloadKey` so the effect above stays the one path to the server. */
   const pull = usePullToRefresh({
@@ -232,6 +271,34 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
       onSelect: () => { setPage(0); setAiStatus(value); },
     })),
   ];
+
+  const formsLoading = leadForms?.key !== formsKey;
+  const formOptions = leadForms?.forms ?? [];
+  const chosenOption = leadForm ? formOptions.find((form) => form.formId === leadForm.id) : undefined;
+  const chosenFormLabel = chosenOption?.label ?? leadForm?.label;
+  const nothing = () => undefined;
+  const formItems: MenuItem[] = [
+    { id: 'any', label: 'Any form', checked: !leadForm, onSelect: () => { setPage(0); setLeadForm(null); } },
+    // Counts belong to the filters they were made for, so they are left out until new ones land.
+    ...formOptions.map((form) => ({
+      id: `form:${form.formId}`, label: form.label, wrap: true, checked: leadForm?.id === form.formId,
+      count: formsLoading ? undefined : form.count,
+      onSelect: () => { setPage(0); setLeadForm({ id: form.formId, label: form.label }); },
+    })),
+    ...(leadForm && !chosenOption ? [{
+      id: `form:${leadForm.id}`, label: leadForm.label, wrap: true, checked: true,
+      count: formsLoading || leadForms?.failed ? undefined : 0, onSelect: nothing,
+    }] : []),
+  ];
+  if (formsLoading) {
+    if (formOptions.length === 0) formItems.push({ id: 'loading', label: 'Loading lead forms…', disabled: true, onSelect: nothing });
+  } else if (leadForms?.failed) {
+    formItems.push({ id: 'retry', label: 'Unable to load lead forms', description: 'Tap to try again.', icon: 'refresh', keepOpen: true,
+      onSelect: () => setFormsRetry((key) => key + 1) });
+  } else if (formOptions.length === 0) {
+    formItems.push({ id: 'empty', disabled: true, wrap: true, onSelect: nothing,
+      label: otherFilters || searching ? 'No lead forms match these filters' : 'No lead forms yet' });
+  }
 
   return (
     <div className="crm flex h-full min-h-0 flex-1 flex-col bg-surface">
@@ -292,6 +359,12 @@ const LeadsPage = ({ onOpenLead, onCreateLead, onOpenSetup, activeLeadId, refres
             trigger={({ toggle, ref, ...aria }) => (
               <button ref={ref} type="button" onClick={toggle} {...aria} className="shrink-0 rounded-ctl">
                 <FilterButton label="AI" value={aiStatus ? AI_STATUS[aiStatus].label : undefined} active={Boolean(aiStatus)} />
+              </button>
+            )} />
+          <Menu label="Lead form" width={300} sections={[{ title: 'Meta ads', items: formItems }]}
+            trigger={({ toggle, ref, ...aria }) => (
+              <button ref={ref} type="button" onClick={toggle} {...aria} className="max-w-full shrink-0 rounded-ctl">
+                <FilterButton label="Lead form" value={chosenFormLabel} active={Boolean(leadForm)} />
               </button>
             )} />
           <button type="button" aria-pressed={needsAttention} onClick={() => { setPage(0); setNeedsAttention(!needsAttention); }}

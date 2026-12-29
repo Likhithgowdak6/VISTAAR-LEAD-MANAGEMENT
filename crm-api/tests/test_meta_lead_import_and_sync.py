@@ -185,3 +185,37 @@ async def test_lead_import_service_sheet_and_drain():
     # 2. drain across active sources
     drain_totals = await import_svc.drain()
     assert drain_totals.duplicates >= 1
+
+
+@pytest.mark.asyncio
+async def test_polled_leads_keep_the_form_they_were_fetched_from():
+    """A page-wide source polls each form in turn, so the form is known even when a lead omits it."""
+    doc = await create_lead_source(
+        organization_id=ObjectId(),
+        name="All forms",
+        kind=LEAD_SOURCE_KINDS.META_LEAD_ADS,
+        meta={"pageId": "p1", "formId": None, "accessToken": "t"},
+        whatsapp_account_id=ObjectId(),
+        import_from_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+
+    async def forms(page_id, access_token, **kwargs):
+        return [{"id": "11", "name": "Enquiry"}, {"id": "22", "name": "Enquiry"}]
+
+    def lead(external_id, phone, **extra):
+        return {"id": external_id, "created_time": "2026-06-15T14:00:00+0000",
+                "field_data": [{"name": "phone_number", "values": [phone]}], **extra}
+
+    async def leads(form_id, access_token, **kwargs):
+        rows = {"11": [lead("a", "+91 98765 43210"), lead("b", "+91 98765 43211", form_id="99")],
+                "22": [lead("c", "+91 98765 43212", form_id=22)]}[form_id]
+        return {"leads": rows, "truncated": False}
+
+    importer = create_meta_lead_import_service(
+        pipeline=create_lead_pipeline(), fn_list_forms=forms, fn_fetch_leads=leads)
+    with patch.object(settings, "meta_lead_ads_enabled", True):
+        assert (await importer.import_from_source(doc)).counts.imported == 3
+
+    rows = await db.get_database()["leadsubmissions"].find({}).to_list(length=10)
+    assert {r["externalId"]: (r["formId"], r["formName"]) for r in rows} == {
+        "a": ("11", "Enquiry"), "b": ("99", None), "c": ("22", "Enquiry")}
