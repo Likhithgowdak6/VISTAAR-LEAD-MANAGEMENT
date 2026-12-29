@@ -15,6 +15,7 @@ type Meeting = {
   link: string;
   customer: string;
   conversation: string;
+  moving?: string | null;
 };
 type Settings = {
   connected: boolean;
@@ -59,7 +60,7 @@ type Detail = {
   calendly: string;
   duration: number;
 };
-type Slots = { available: boolean; alternatives: string[] };
+type Slots = { available: boolean; alternatives: string[]; meeting?: string };
 const local = (v: string) =>
   new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const inputTime = (date: Date) =>
@@ -688,7 +689,7 @@ export function LeadStudio({
                 </label>
                 <button
                   className="primary"
-                  disabled={!slots?.available}
+                  disabled={!slots?.available || !!slots.meeting}
                   onClick={() =>
                     void run(async () => {
                       await change('/meeting', slot());
@@ -707,6 +708,11 @@ export function LeadStudio({
                     <p>
                       {local(m.start)} · {m.minutes} min
                     </p>
+                    {m.moving && (
+                      <p className="text-caution">
+                        Google has not confirmed the move to {local(m.moving)}. Choose Refresh link to check.
+                      </p>
+                    )}
                     {m.provider === 'google' && (
                       <div className="actions">
                         {m.state === 'pending' && (
@@ -757,9 +763,12 @@ export function LeadStudio({
                                 Draft Meet invitation
                               </button>
                             )}
+                            <button disabled={!when} onClick={() => void run(() => checkMove(m.id))}>
+                              Check time for this move
+                            </button>
                             <button
-                              disabled={!confirmed || !slots?.available}
-                              onClick={() => void run(() => change('/meeting/' + m.id + '/move', slot()))}
+                              disabled={!confirmed || !slots?.available || slots.meeting !== m.id}
+                              onClick={() => void run(() => move(m.id), 'Meeting moved.')}
                             >
                               Move to selected time
                             </button>
@@ -793,6 +802,13 @@ export function LeadStudio({
                         )}
                       </div>
                     )}
+                    {slots?.meeting === m.id && (
+                      <p role="status">
+                        {slots.available
+                          ? 'This meeting can move to the selected time. Tick the customer confirmation above to continue.'
+                          : 'This meeting cannot move to the selected time. Pick another time above.'}
+                      </p>
+                    )}
                   </article>
                 ))}
               </>
@@ -802,6 +818,20 @@ export function LeadStudio({
       </dialog>
     </>
   );
+  async function checkMove(meeting: string) {
+    show({ ...(await request<Slots>('/availability', { ...slot(), meeting })), meeting });
+  }
+  async function move(meeting: string) {
+    try {
+      await change('/meeting/' + meeting + '/move', slot());
+    } catch (e) {
+      // Google may have answered late, so show what the CRM recorded.
+      await refresh().catch(() => undefined);
+      throw e;
+    }
+    show(undefined);
+    confirmTime(false);
+  }
   async function changeMemory() {
     await request(base + '/memory', { text: memory, source }, 'PUT');
     await refresh();

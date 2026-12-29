@@ -90,6 +90,7 @@ class Slot(BaseModel):
     title: str = Field(default="Client discussion", min_length=1, max_length=150)
     email: str = Field(default="", max_length=254, pattern=r"^(?:[^@\s]+@[^@\s]+\.[^@\s]+)?$")
     confirmed: bool = False
+    meeting: str = Field(default="", max_length=24)
 
 
 async def add_task(auth, lead, title, due, key, assignee=None):
@@ -154,7 +155,8 @@ async def overview(cid: str, auth: AuthContext = Depends(manage)):
 
 def public_meeting(m):
     return {"id": str(m["_id"]), "title": m["title"], "start": utc(m["start"]), "state": m["state"],
-            "minutes": m["minutes"], "link": m.get("link", ""), "provider": m.get("provider", "google")}
+            "minutes": m["minutes"], "link": m.get("link", ""), "provider": m.get("provider", "google"),
+            "moving": utc(m["moving"]["start"]) if m.get("moving") and m["state"] == "booked" else None}
 
 
 @router.put("/lead/{cid}/memory")
@@ -266,7 +268,15 @@ async def audio(cid: str, file: UploadFile = File(...), consent: bool = Form(Fal
 async def check(body: Slot, auth: AuthContext = Depends(manage)):
     if not body.start.tzinfo:
         fail(400, "A time zone is required.")
-    return await availability(auth.organization_id, auth.user_id, body.start, body.minutes)
+    row = None
+    if body.meeting:
+        # Checking a move: only the caller's own booked meeting may be left out of the conflicts.
+        row = await db.get_database().leadmeetings.find_one({**owner(auth), "_id": oid(body.meeting),
+            "state": "booked", "provider": {"$ne": "calendly"}})
+        if not row:
+            fail(404, "Meeting not found.")
+        await scope(auth, str(row["conversationId"]))
+    return await availability(auth.organization_id, auth.user_id, body.start, body.minutes, moving=row)
 
 
 @router.get("/agenda")
@@ -287,9 +297,6 @@ async def sync_alerts(auth, lead, row):
     current = await database.leadmeetings.find_one(key)
     if not current:
         return
-    await database.followuptasks.update_many({"organizationId": auth.organization_id, "conversationId": lead["_id"],
-        "_id": {"$in": current.get("alerts", [])}, "status": "pending"},
-        {"$set": {"status": "cancelled", "cancelledAt": db.utc_now(), "updatedAt": db.utc_now()}, "$inc": {"version": 1}})
     alerts = []
     if current["state"] == "booked":
         policy, _, _ = await configuration(auth.organization_id, current["userId"])
@@ -297,7 +304,18 @@ async def sync_alerts(auth, lead, row):
             due = utc(current["start"]) - timedelta(minutes=offset)
             if due > datetime.now(UTC):
                 alerts.append(oid(await add_task(auth, lead, current["title"], due, f"{row['_id']}:{current['revision']}:{offset}", current["userId"])))
-    await database.leadmeetings.update_one(key, {"$set": {"alerts": alerts}})
+    async def drop(ids):
+        await database.followuptasks.update_many({"organizationId": auth.organization_id, "conversationId": lead["_id"],
+            "_id": {"$in": ids}, "status": "pending"},
+            {"$set": {"status": "cancelled", "cancelledAt": db.utc_now(), "updatedAt": db.utc_now()}, "$inc": {"version": 1}})
+    # Reminders already made for this revision are kept, so running this twice changes nothing.
+    await drop([a for a in current.get("alerts", []) if a not in alerts])
+    saved = await database.leadmeetings.update_one({**key, "revision": current["revision"]},
+        {"$set": {"alerts": alerts}, "$unset": {"alertsDue": ""}})
+    if not saved.matched_count:
+        # Another change landed meanwhile, so these are for an outdated revision.
+        await drop(alerts)
+        return await sync_alerts(auth, lead, row)
     await sync_quietly(organization_id=auth.organization_id, conversation_id=lead["_id"])
 
 
@@ -306,7 +324,7 @@ async def propose(cid: str, body: Slot, auth: AuthContext = Depends(manage)):
     lead = await scope(auth, cid)
     if lead.get("optedOutAt") or not body.start.tzinfo:
         fail(409, "Check customer consent and time zone.")
-    status = await check(body, auth)
+    status = await availability(auth.organization_id, auth.user_id, body.start, body.minutes)
     if not status["available"]:
         fail(409, "That time is unavailable. Check alternative times.")
     row = {**owner(auth), "conversationId": lead["_id"], "title": body.title, "email": body.email,
@@ -345,8 +363,8 @@ async def modify(cid: str, mid: str, operation: Literal["approve", "reject", "mo
         if operation == "move":
             if not body.start.tzinfo:
                 fail(400, "Choose a time zone.")
-            row.update(start=body.start, end=body.start+timedelta(minutes=body.minutes), minutes=body.minutes)
-        await book(row, moving=operation == "move")
+        await book(row, moving={"start": body.start, "end": body.start+timedelta(minutes=body.minutes),
+                                "minutes": body.minutes} if operation == "move" else None)
     else:
         _, token, ids, _ = await access(auth.organization_id, auth.user_id)
         if row["calendar"] not in ids:
@@ -357,10 +375,10 @@ async def modify(cid: str, mid: str, operation: Literal["approve", "reject", "mo
             await database.leadmeetings.update_one(key, {"$set": {"state": "cancelled"}, "$inc": {"revision": 1}})
         elif operation == "refresh" and row["state"] in ("creating", "booked"):
             await reconcile(row, await google("GET", url, token))
-            if row["state"] == "booked" and (await database.leadmeetings.find_one(key))["state"] == "booked":
-                return {"ok": True}
         else:
             fail(409, "Refresh the meeting details.")
+    if operation != "cancel" and not (await database.leadmeetings.find_one({"_id": row["_id"]})).get("alertsDue"):
+        return {"ok": True}
     await sync_alerts(auth, lead, row)
     return {"ok": True}
 
