@@ -180,6 +180,25 @@ describe('a connected workspace', () => {
     expect(await screen.findByText(/Meta accepted the test event/i)).toBeInTheDocument();
   });
 
+  it('lets an admin clear the test code before starting live delivery', async () => {
+    connected({ testEventCode: 'TEST12345' });
+    mocks.setCapiEvents.mockImplementation(async () => {
+      connected();
+      return { data: connection({ connected: true }) };
+    });
+    render(<ConversionsApiPanel />);
+
+    const start = await screen.findByRole('button', { name: 'Start sending' });
+    expect(start).toBeDisabled();
+    expect(screen.getByText('Clear the test code before starting live delivery.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear test code' }));
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(mocks.setCapiEvents).toHaveBeenCalledWith({
+      token: 't', selectedEvents: ['lead_qualified', 'purchase'], testEventCode: null,
+    });
+    expect(mocks.setCapiEnabled).not.toHaveBeenCalled();
+  });
+
   it('asks before disconnecting', async () => {
     connected({ enabled: true });
     mocks.disconnectCapi.mockResolvedValue({ data: { ...connection(), cancelledEvents: 2 } });

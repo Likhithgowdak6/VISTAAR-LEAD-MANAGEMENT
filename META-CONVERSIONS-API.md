@@ -140,9 +140,9 @@ Do this in **Events Manager**, not the App Dashboard.
 **Settings → Meta Conversions API** (requires `settings.manage`):
 
 1. Paste the Dataset ID and access token → **Connect dataset**. This starts nothing.
-2. Paste the test event code → **Save what gets reported** → **Send test event**. It sends one event
+2. Paste the test event code → **Save test code** → **Send test event**. It sends one event
    with made-up details, named `AiwareTestEvent`. Check it on Meta's Test events tab.
-3. Clear the test event code, choose what gets reported → **Save what gets reported**.
+3. Select **Clear test code**, choose your events, then select **Save what gets reported**.
 4. **Start sending.** Changes from then on are delivered within about a minute.
 5. Watch *Delivery* on the same panel: queued / delivered / failed, and the reason for each
    failure. **Try failed again** resends failed events under their original ids.

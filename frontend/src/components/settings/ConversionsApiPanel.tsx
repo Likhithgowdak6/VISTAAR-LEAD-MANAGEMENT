@@ -87,7 +87,7 @@ const ConversionsApiPanel = () => {
   const [testEventCode, setTestEventCode] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (keepEventChoices = false) => {
     try {
       const [connectionPayload, statusPayload] = await Promise.all([
         authedRequest((token) => getCapiConnection({ token })),
@@ -96,9 +96,11 @@ const ConversionsApiPanel = () => {
 
       setConnection(connectionPayload.data);
       setStatus(statusPayload?.data ?? null);
-      setSelected(connectionPayload.data.connected
-        ? connectionPayload.data.selectedEvents ?? []
-        : ['lead_qualified', 'lead_won']);
+      if (!keepEventChoices) {
+        setSelected(connectionPayload.data.connected
+          ? connectionPayload.data.selectedEvents ?? []
+          : ['lead_qualified', 'lead_won']);
+      }
       setDatasetId(connectionPayload.data.datasetId ?? '');
       setTestEventCode(connectionPayload.data.testEventCode ?? '');
       setError(null);
@@ -119,7 +121,11 @@ const ConversionsApiPanel = () => {
       current.includes(key) ? current.filter((value) => value !== key) : [...current, key],
     );
 
-  const run = async <T,>(action: () => Promise<T>, success: string | ((result: T) => string)) => {
+  const run = async <T,>(
+    action: () => Promise<T>,
+    success: string | ((result: T) => string),
+    keepEventChoices = false,
+  ) => {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -127,7 +133,7 @@ const ConversionsApiPanel = () => {
     try {
       const result = await action();
       setNotice(typeof success === 'function' ? success(result) : success);
-      await load();
+      await load(keepEventChoices);
 
       return true;
     } catch (actionError: unknown) {
@@ -163,6 +169,22 @@ const ConversionsApiPanel = () => {
     }
   };
 
+  const savedTestCode = connection?.testEventCode ?? '';
+  const testCodeChanged = testEventCode.trim() !== savedTestCode;
+  const savedEvents = connection?.selectedEvents ?? [];
+  const eventsChanged = selected.length !== savedEvents.length ||
+    selected.some((event) => !savedEvents.includes(event));
+  const testCodeActive = Boolean(savedTestCode || testCodeChanged);
+  const canStartDelivery = !testCodeActive && !eventsChanged;
+  const saveReporting = (code: string, message: string, codeOnly = false) => run(
+    () => authedRequest((token) => setCapiEvents({
+      token,
+      selectedEvents: codeOnly ? connection?.selectedEvents ?? [] : selected,
+      testEventCode: code.trim() || null,
+    })),
+    message,
+    codeOnly,
+  );
   const eventsLabelId = useId();
   const title = 'Meta Conversions API';
 
@@ -189,8 +211,8 @@ const ConversionsApiPanel = () => {
       title={title}
       description={
         'Reports what happens to your Meta leads back to Meta, so your ad account can optimise for ' +
-        'leads that actually become customers. This is the CRM integration — there is no pixel and ' +
-        'no script to install anywhere.'
+        'leads that become customers. Set this up separately from the Meta connection in Lead sources. ' +
+        'There is no pixel and no script to install.'
       }
       actions={connection?.connected ? (
         <>
@@ -218,7 +240,7 @@ const ConversionsApiPanel = () => {
           {connection?.connected ? (
             <p className="flex items-center gap-2 text-meta text-fg-muted">
               <Icon name="link" size={14} className="shrink-0 text-fg-subtle" />
-              <span className="font-code">
+              <span className="min-w-0 font-code [overflow-wrap:anywhere]">
                 Dataset {connection.datasetId}
               </span>
             </p>
@@ -263,6 +285,9 @@ const ConversionsApiPanel = () => {
 
       {connection?.connected ? <div className="divide-y divide-line">
         <SettingRow label="Test delivery">
+          <p className="mb-3 text-meta text-fg-muted">
+            Save a code from Meta, send a test, then clear the code before starting live delivery.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Test event code" htmlFor="capi-test-code"
               hint="From the Test events tab in Events Manager. Meta still counts events sent with a code, so clear it when you finish testing.">
@@ -272,22 +297,39 @@ const ConversionsApiPanel = () => {
                 onChange={(e) => setTestEventCode(e.target.value.toUpperCase())}
                 placeholder="TEST12345"
                 autoComplete="off"
+                disabled={busy}
                 className={cx('font-code', TOUCH)}
               />
             </Field>
-            <div className="grid content-start justify-items-start gap-1.5">
-              <Button variant="secondary" icon="send" className={cx('sm:mt-5.5', TOUCH)}
-                disabled={busy || !connection.testEventCode}
+            <div className="flex flex-wrap content-start items-start gap-2 sm:pt-5.5">
+              <Button variant="secondary" className={TOUCH}
+                disabled={busy || !testCodeChanged || connection.selectedEvents.length === 0}
+                onClick={() => void saveReporting(testEventCode, testEventCode.trim() ? 'Test code saved.' : 'Test code cleared.', true)}>
+                Save test code
+              </Button>
+              <Button variant="secondary" icon="send" className={TOUCH}
+                disabled={busy || !savedTestCode || testCodeChanged}
                 onClick={() => run(
                   () => authedRequest((token) => sendCapiTestEvent({ token })),
                   'Meta accepted the test event. Look for AiwareTestEvent on the Test events tab.',
+                  true,
                 )}>
                 Send test event
               </Button>
-              <p className="text-meta text-fg-subtle">
-                {connection.testEventCode
-                  ? 'Sends one event with made-up details. No lead is used.'
-                  : 'Save a test event code first.'}
+              {savedTestCode || testEventCode.trim() ? (
+                <Button variant="ghost" className={TOUCH}
+                  disabled={busy}
+                  onClick={() => {
+                    if (savedTestCode) void saveReporting('', 'Test code cleared.', true);
+                    else setTestEventCode('');
+                  }}>
+                  Clear test code
+                </Button>
+              ) : null}
+              <p className="basis-full text-meta text-fg-subtle">
+                {savedTestCode && !testCodeChanged
+                  ? 'Sends one event with made-up details.'
+                  : 'Enter and save a test code to send a test.'}
               </p>
             </div>
           </div>
@@ -338,19 +380,7 @@ const ConversionsApiPanel = () => {
             </Button>
             <Button
               variant="secondary"
-              onClick={() =>
-                run(
-                  () =>
-                    authedRequest((token) =>
-                      setCapiEvents({
-                        token,
-                        selectedEvents: selected,
-                        testEventCode: testEventCode.trim() || null,
-                      }),
-                    ),
-                  'Saved.',
-                )
-              }
+              onClick={() => void saveReporting(testEventCode, 'Saved.')}
               disabled={busy || selected.length === 0}
               className={TOUCH}
             >
@@ -371,11 +401,18 @@ const ConversionsApiPanel = () => {
                     : 'Delivery on. Changes from now on will be reported to Meta.',
                 )
               }
-              disabled={busy}
+              disabled={busy || (!connection.enabled && !canStartDelivery)}
               className={TOUCH}
             >
               {connection.enabled ? 'Pause delivery' : 'Start sending'}
             </Button>
+            {!connection.enabled && !canStartDelivery ? (
+              <p className="basis-full text-meta text-fg-muted">
+                {testCodeActive
+                  ? 'Clear the test code before starting live delivery.'
+                  : 'Save what gets reported before starting live delivery.'}
+              </p>
+            ) : null}
           </>
         </PanelFooter>
       ) : null}
