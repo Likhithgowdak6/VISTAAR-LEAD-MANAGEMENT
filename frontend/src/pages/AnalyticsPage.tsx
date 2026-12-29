@@ -1,8 +1,8 @@
 /**
  * Analytics & Insights.
  *
- * WHAT THIS SCREEN REFUSES TO DO. There is no money in this schema - no deal value, no pipeline
- * figure, no cost - so it never renders a currency. There is no stage-transition history and no
+ * WHAT THIS SCREEN REFUSES TO DO. There is no deal value in this schema, so Open pipeline is a count
+ * of leads and never an amount. There is no stage-transition history and no
  * assignment history, so there is no funnel, no time-in-stage and no win rate. And because the
  * classifications live in current-state columns that are overwritten in place, they are
  * reported as of now and are never drawn against a date. The trend chart uses only fields that
@@ -43,6 +43,7 @@ import AttentionTable from '../components/analytics/AttentionTable';
 import BreakdownsPanel from '../components/analytics/BreakdownsPanel';
 import ClassificationPanel from '../components/analytics/ClassificationPanel';
 import DateRangeControl from '../components/analytics/DateRangeControl';
+import LeadOverview from '../components/analytics/LeadOverview';
 import KpiGrid, { type DrillFilters } from '../components/analytics/KpiGrid';
 import RemindersOverviewPanel from '../components/analytics/RemindersOverviewPanel';
 import TrendsChart from '../components/analytics/TrendsChart';
@@ -248,7 +249,7 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col 2xl:max-w-[1560px] gap-4 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <header className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between xl:gap-6">
         <div className="min-w-0">
           <h1 className="text-title font-semibold tracking-[-0.01em] text-fg">Analytics</h1>
           <p className="mt-0.5 max-w-xl text-dense text-fg-muted">
@@ -267,8 +268,18 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
         />
       </header>
 
-      {/* Kept where it always sat, just under the range. Collapsed until asked for: the report
-          is only fetched once the panel is opened. */}
+      {!customReady ? (
+        <p className="flex items-center gap-2 rounded-card border border-line bg-surface px-4 py-2.5 text-dense text-fg-muted">
+          <Icon name="calendar" size={15} className="shrink-0 text-fg-subtle" />
+          Pick a start and an end date. The end cannot be before the start.
+        </p>
+      ) : null}
+
+      {/* Dashes until both custom dates are in: the last period's counts would sit under the wrong one. */}
+      <LeadOverview overview={customReady ? overview : null} loading={loadingSummary && customReady} />
+
+      {/* Under the overview. Collapsed until asked for: the report is only fetched once the
+          panel is opened. */}
       {canViewSales && (
         <details
           className="group overflow-hidden rounded-panel border border-line bg-surface shadow-[var(--shadow-1)]"
@@ -285,13 +296,6 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
           {salesOpen && customReady && <SalesConversionsPanel query={query} />}
         </details>
       )}
-
-      {!customReady ? (
-        <p className="flex items-center gap-2 rounded-card border border-line bg-surface px-4 py-2.5 text-dense text-fg-muted">
-          <Icon name="calendar" size={15} className="shrink-0 text-fg-subtle" />
-          Pick a start and an end date. The end cannot be before the start.
-        </p>
-      ) : null}
 
       {notice ? (
         <p
@@ -379,8 +383,13 @@ const AnalyticsPage = ({ onOpenConversation, onDrillDown }: Props) => {
             that get overwritten, so they cannot be replayed over a date range.
           </li>
           <li>
-            This system records no deal value, so there are no revenue, pipeline or
-            cost-per-lead figures anywhere on this page.
+            Leads, Qualified and Converted follow the date the lead was created.{' '}
+            <span className="font-medium text-fg">Open pipeline</span> counts the leads being worked
+            right now, whatever date is selected.
+          </li>
+          <li>
+            This system records no deal value, so Open pipeline is a number of leads, not an amount
+            of money.
           </li>
         </ul>
       </aside>

@@ -36,6 +36,7 @@ from app.classification import (
     NOT_ENQUIRY,
 )
 from app.date_range import (
+    ALL_TIME,
     DEFAULT_PRESET,
     TODAY,
     ResolvedDateRange,
@@ -51,6 +52,27 @@ _DEFINITIONS = json.loads(
 OVERVIEW_DEFINITIONS: dict[str, str] = _DEFINITIONS["overview"]
 AI_PERFORMANCE_DEFINITIONS: dict[str, str] = _DEFINITIONS["aiPerformance"]
 BUILT_IN_STAGE_LABELS: dict[str, str] = _DEFINITIONS["builtInStageLabels"]
+
+LEAD_OVERVIEW_DEFINITIONS: dict[str, str] = {
+    "leads": (
+        "Leads created in the selected period, whatever stage they are in now. "
+        "Deleted chats are left out."
+    ),
+    "qualified": (
+        "Leads created in the selected period that are in the Qualified stage now. A lead that has "
+        "since moved on, for example to Proposal or Won, is no longer counted here, because the "
+        "CRM keeps only the current stage."
+    ),
+    "converted": (
+        "Leads created in the selected period that are in the Won stage now. The date is when the "
+        "lead was created, not when it was won."
+    ),
+    "openPipeline": (
+        "Every lead still being worked right now: any stage except Won, Lost and Closed, including "
+        "your own stages. This is a count of leads, not money, and the date filter does not change "
+        "it."
+    ),
+}
 
 RANGE_BASIS = (
     "Counted over conversations CREATED in the selected range (Conversation.createdAt), "
@@ -198,6 +220,17 @@ def build_overview_response(context: dict[str, Any], counts: dict[str, Any]) -> 
     }
 
 
+def build_lead_overview(context: dict[str, Any], counts: dict[str, int]) -> dict[str, Any]:
+    return {
+        # When the current-state figures were read; Open pipeline is true at this instant only.
+        "asOf": serialize_date(context["now"]),
+        **{
+            key: defined_count(counts[key], definition)
+            for key, definition in LEAD_OVERVIEW_DEFINITIONS.items()
+        },
+    }
+
+
 def build_trends_response(
     context: dict[str, Any],
     conversation_rows: list[dict[str, Any]],
@@ -209,8 +242,15 @@ def build_trends_response(
     time_zone = context["range"].time_zone
 
     # DRIVEN OFF THE FULL LIST OF LOCAL DAYS, never off what the aggregation happened to return.
+    days = enumerate_local_days(context["range"])
+
+    # "All time" starts long before the workspace did, so its chart opens on the first day with data.
+    if context["serializedRange"]["preset"] == ALL_TIME:
+        first = min([*conversations_by_day, *messages_by_day], default=days[-1])
+        days = [day for day in days if day >= first]
+
     points = []
-    for day in enumerate_local_days(context["range"]):
+    for day in days:
         conversations = conversations_by_day.get(day, {})
         messages = messages_by_day.get(day, {})
 

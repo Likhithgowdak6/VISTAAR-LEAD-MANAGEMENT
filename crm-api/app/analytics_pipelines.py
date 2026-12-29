@@ -41,6 +41,7 @@ from app.classification_filters import (
 )
 from app.date_range import local_day_bucket
 from app.owner_conversation import OWNER_ASSISTANT_KIND
+from app.sales_report import OPEN_LEADS
 
 CONVERSATIONS = "conversations"
 MESSAGES = "messages"
@@ -327,6 +328,29 @@ def build_overview_pipeline(input: ConversationMatchInput) -> list[dict[str, Any
         ]
 
     return [{"$match": build_conversation_match(input)}, {"$facet": facet}]
+
+
+def build_lead_overview_pipeline(input: ConversationMatchInput) -> list[dict[str, Any]]:
+    """
+    The four cards at the top of Analytics: Leads, Qualified, Converted and Open pipeline.
+
+    TWO CLOCKS IN ONE PASS. The first three look at leads CREATED in the range; there is no stage
+    history, so Qualified and Converted are the stage those leads are in now. Open pipeline ignores
+    the range: it is every lead still being worked, by the same rule as the "Stalled leads" report.
+    """
+    created = {"createdAt": {"$gte": input.from_, "$lt": input.to}}
+
+    return [
+        {"$match": build_visible_conversation_match(input)},
+        {
+            "$facet": {
+                "leads": [{"$match": created}, {"$count": "value"}],
+                "qualified": [{"$match": {**created, "stage": "qualified"}}, {"$count": "value"}],
+                "converted": [{"$match": {**created, "stage": "won"}}, {"$count": "value"}],
+                "openPipeline": [{"$match": OPEN_LEADS}, {"$count": "value"}],
+            }
+        },
+    ]
 
 
 def build_conversation_trend_pipeline(input: ConversationMatchInput) -> list[dict[str, Any]]:

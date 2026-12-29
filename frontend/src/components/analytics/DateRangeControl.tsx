@@ -13,7 +13,10 @@ import { cx } from '../../crm/ui/cx';
 import { Input } from '../../crm/ui/primitives';
 
 const PRESETS: { key: Exclude<DateRangePreset, 'custom'>; label: string }[] = [
+  { key: 'all_time', label: 'All time' },
   { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'this_week', label: 'This week' },
   { key: 'last_7_days', label: '7 days' },
   { key: 'last_30_days', label: '30 days' },
   { key: 'last_90_days', label: '90 days' },
@@ -27,6 +30,19 @@ type Props = {
   resolved: AnalyticsRange | null;
   onPresetChange: (preset: DateRangePreset) => void;
   onCustomChange: (from: string, to: string) => void;
+};
+
+/** "22 Dec 2026 – 28 Dec 2026", in the workspace's zone. `to` is exclusive, so the last day is just before it. */
+const describeRange = ({ preset, from, to, timeZone }: AnalyticsRange): string => {
+  const day = (at: number) =>
+    new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone });
+  const last = day(Date.parse(to) - 1);
+
+  if (preset === 'all_time') return `Showing everything up to ${last}`;
+
+  const first = day(Date.parse(from));
+
+  return first === last ? `Showing ${last}` : `Showing ${first} – ${last}`;
 };
 
 /** One preset in the strip. `aria-pressed`, because each is a button that holds a state. */
@@ -44,7 +60,7 @@ const PresetButton = ({
     aria-pressed={pressed}
     onClick={onClick}
     className={cx(
-      'h-10 flex-1 whitespace-nowrap rounded-[5px] px-2 text-dense font-medium transition-[background-color,color,box-shadow] duration-150 sm:h-7 sm:flex-none sm:px-2.5',
+      'h-10 whitespace-nowrap rounded-[5px] px-1 text-dense font-medium transition-[background-color,color,box-shadow] duration-150 sm:h-7 sm:px-2.5',
       pressed
         ? 'bg-surface text-fg shadow-[var(--shadow-1),0_0_0_1px_var(--line)]'
         : 'text-fg-muted hover:text-fg',
@@ -62,11 +78,11 @@ const DateRangeControl = ({
   onPresetChange,
   onCustomChange,
 }: Props) => (
-  <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:items-end">
+  <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:items-start xl:w-auto xl:items-end">
     <div
       role="group"
       aria-label="Date range"
-      className="flex w-full rounded-[7px] bg-surface-sunken p-0.5 ring-1 ring-inset ring-line sm:inline-flex sm:w-auto"
+      className="grid w-full grid-cols-4 rounded-[7px] bg-surface-sunken p-0.5 ring-1 ring-inset ring-line sm:inline-flex sm:w-auto"
     >
       {PRESETS.map((entry) => (
         <PresetButton
@@ -111,9 +127,8 @@ const DateRangeControl = ({
     {/* What the SERVER used, not what was clicked. If the two ever disagree, this is the one
         that explains the numbers on screen. */}
     {resolved ? (
-      <p className="tnum text-meta text-fg-subtle sm:text-right">
-        Showing {resolved.days} {resolved.days === 1 ? 'day' : 'days'} to{' '}
-        {new Date(resolved.to).toLocaleDateString()} · day boundaries in {resolved.timeZone}
+      <p className="tnum text-meta text-fg-subtle xl:text-right">
+        {describeRange(resolved)} · day boundaries in {resolved.timeZone}
       </p>
     ) : null}
   </div>

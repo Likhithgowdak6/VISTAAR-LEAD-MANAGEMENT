@@ -70,7 +70,7 @@ const readSeries = (point: TrendPoint, key: SeriesKey): number | null => {
  * "2026-10-18" as "18 Oct". Parsed from its parts and formatted in UTC, because the day is
  * already the organisation's calendar day - letting the browser's zone near it could shift it.
  */
-const formatDay = (day: string | undefined): string => {
+const formatDay = (day: string | undefined, withYear = false): string => {
   if (!day) return '';
 
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
@@ -81,7 +81,9 @@ const formatDay = (day: string | undefined): string => {
 
   return Number.isNaN(date.getTime())
     ? day
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    : date.toLocaleDateString(undefined, {
+        day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined, timeZone: 'UTC',
+      });
 };
 
 /** A legend swatch that shows the line's dash pattern as well as its colour. */
@@ -102,6 +104,8 @@ const Swatch = ({ color, dash }: { color: string; dash?: string }) => (
 
 const TrendsChart = ({ trends }: { trends: AnalyticsTrends | null }) => {
   const points = trends?.points ?? [];
+  // "All time" can cross a new year, where "10 Mar" alone would be ambiguous.
+  const withYear = points[0]?.day.slice(0, 4) !== points[points.length - 1]?.day.slice(0, 4);
   // The day under the pointer (or stepped to by keyboard), for the readout. Presentation only.
   const [hover, setHover] = useState<number | null>(null);
 
@@ -257,7 +261,7 @@ const TrendsChart = ({ trends }: { trends: AnalyticsTrends | null }) => {
 
               <p className="sr-only" aria-live="polite">
                 {hovered
-                  ? `${formatDay(hovered.day)}: ${available
+                  ? `${formatDay(hovered.day, withYear)}: ${available
                       .map((series) => {
                         const value = readSeries(hovered, series.key);
                         return `${series.label} ${value === null ? 'not reported' : value.toLocaleString()}`;
@@ -297,7 +301,7 @@ const TrendsChart = ({ trends }: { trends: AnalyticsTrends | null }) => {
                     )}
                     style={{ left: `${hoverX}%` }}
                   >
-                    <p className="text-meta font-medium text-fg">{formatDay(hovered.day)}</p>
+                    <p className="text-meta font-medium text-fg">{formatDay(hovered.day, withYear)}</p>
                     <ul className="mt-1 space-y-0.5">
                       {available.map((series) => {
                         const value = readSeries(hovered, series.key);
@@ -321,8 +325,8 @@ const TrendsChart = ({ trends }: { trends: AnalyticsTrends | null }) => {
             {/* First and last day, so the axis is anchored without crowding it with labels. */}
             <span aria-hidden="true" />
             <div className="tnum mt-1.5 flex justify-between gap-2 text-caption text-fg-subtle">
-              <span>{formatDay(points[0]?.day)}</span>
-              {points.length > 1 ? <span>{formatDay(points[points.length - 1]?.day)}</span> : null}
+              <span>{formatDay(points[0]?.day, withYear)}</span>
+              {points.length > 1 ? <span>{formatDay(points[points.length - 1]?.day, withYear)}</span> : null}
             </div>
           </div>
         </div>

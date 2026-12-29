@@ -18,7 +18,10 @@ export type AiResponseStatus =
   | 'needs_review';
 
 export type DateRangePreset =
+  | 'all_time'
   | 'today'
+  | 'yesterday'
+  | 'this_week'
   | 'last_7_days'
   | 'last_30_days'
   | 'last_90_days'
@@ -49,8 +52,20 @@ export interface DefinedRate {
   definition: string;
 }
 
+/** The four cards the page opens with. `openPipeline` is a snapshot at `asOf`, never range-filtered. */
+export interface LeadOverview {
+  /** ISO 8601 UTC. */
+  asOf: string;
+  leads: DefinedCount;
+  qualified: DefinedCount;
+  converted: DefinedCount;
+  openPipeline: DefinedCount;
+}
+
 export interface AnalyticsOverview {
   range: AnalyticsRange;
+  /** Absent from a server older than this screen. */
+  leadOverview?: LeadOverview;
   totalConversations: DefinedCount;
   uniqueContacts: DefinedCount;
   enquiries: DefinedCount;

@@ -25,7 +25,7 @@ from app import ai_billing, ai_credit_topups, ai_provider_keys, db
 from app.ai_billing_config import load_config, serialize_config
 from app.ai_usage_analytics import serialize_ledger_row, workspace_usage
 from app.config import settings
-from app.date_range import DATE_RANGE_PRESET_VALUES, InvalidDateRangeError, resolve_date_range
+from app.date_range import DATE_RANGE_PRESET_VALUES, InvalidDateRangeError, resolve_date_range, workspace_time_zone
 from app.deps import AuthContext, require_any_permission, require_permission
 from app.permissions import AI_GENERATE, CONVERSATIONS_READ_ALL, SETTINGS_MANAGE
 from app.serialization import serialize_date
@@ -247,9 +247,10 @@ async def get_usage(
                                                                "message": "Unknown date range."}})
     try:
         window = resolve_date_range(preset=preset, from_date=fromDate, to_date=toDate,
-                                    time_zone=settings.whatsapp_business_timezone, now=db.utc_now())
+                                    time_zone=workspace_time_zone(auth.organization), now=db.utc_now())
     except InvalidDateRangeError as error:
         raise HTTPException(status_code=400, detail={"error": {"code": "INVALID_DATE_RANGE",
                                                                "message": str(error)}}) from None
-    usage = await workspace_usage(auth.organization_id, start=window.from_, end=window.to)
+    usage = await workspace_usage(auth.organization_id, start=window.from_, end=window.to,
+                                  time_zone=window.time_zone)
     return {"data": _jsonable(usage)}

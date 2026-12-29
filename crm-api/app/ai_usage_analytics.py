@@ -93,13 +93,13 @@ def _range_match(start: datetime | None, end: datetime | None) -> dict[str, Any]
     return {"createdAt": window} if window else {}
 
 
-def month_start(now: datetime | None = None) -> datetime:
-    """The first instant of this month in the business timezone, as UTC."""
+def month_start(now: datetime | None = None, time_zone: str | None = None) -> datetime:
+    """The first instant of this month in the workspace's timezone (or the default one), as UTC."""
     from zoneinfo import ZoneInfo
 
     from app.config import settings
 
-    zone = ZoneInfo(settings.whatsapp_business_timezone)
+    zone = ZoneInfo(time_zone or settings.whatsapp_business_timezone)
     local = (now or datetime.now(timezone.utc)).astimezone(zone)
     return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
@@ -135,10 +135,10 @@ def _merge_feature_rows(tokens: list[dict[str, Any]], actions: list[dict[str, An
 
 
 async def workspace_usage(organization_id: ObjectId, *, start: datetime, end: datetime, database=None,
-                          now: datetime | None = None) -> dict[str, Any]:
+                          now: datetime | None = None, time_zone: str | None = None) -> dict[str, Any]:
     database = _database(database)
     org = {"organizationId": organization_id}
-    month = month_start(now)
+    month = month_start(now, time_zone)
 
     lifetime = await _totals(database, org, org)
     this_month = await _totals(database, {**org, **_range_match(month, None)}, {**org, **_range_match(month, None)})

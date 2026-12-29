@@ -7,6 +7,8 @@ from typing import Any
 from app import db
 
 TERMINAL_STAGES = ("won", "lost", "closed")
+# A lead still being worked, whichever stage it is in: a workspace's own stages count as open.
+OPEN_LEADS = {"stage": {"$nin": list(TERMINAL_STAGES)}, "status": {"$ne": "closed"}}
 SOURCE_EXPRESSION = {"$ifNull": ["$leadSourceId", "$leadOrigin"]}
 
 
@@ -109,8 +111,7 @@ def _collections_pipeline(organization_id: Any, start: datetime, end: datetime) 
 
 def _stalled_pipeline(organization_id: Any, now: datetime) -> list[dict]:
     return [
-        {"$match": {**lead_match(organization_id), "stage": {"$nin": list(TERMINAL_STAGES)},
-                    "status": {"$ne": "closed"}}},
+        {"$match": {**lead_match(organization_id), **OPEN_LEADS}},
         {"$group": {
             "_id": {"$ifNull": ["$stage", "new"]},
             "openLeads": {"$sum": 1},

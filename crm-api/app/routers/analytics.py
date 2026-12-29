@@ -36,6 +36,7 @@ from app.analytics_pipelines import (
     build_conversation_trend_pipeline,
     build_first_response_pipeline,
     build_follow_up_counts_pipeline,
+    build_lead_overview_pipeline,
     build_message_trend_pipeline,
     build_next_reminders_pipeline,
     build_overview_pipeline,
@@ -48,9 +49,11 @@ from app.analytics_pipelines import (
 from app.analytics_scope import can_reveal_pii, resolve_analytics_scope
 from app.analytics_service import (
     ATTENTION_DEFINITION,
+    LEAD_OVERVIEW_DEFINITIONS,
     build_ai_performance_response,
     build_breakdowns_response,
     build_context,
+    build_lead_overview,
     build_overview_response,
     build_trends_response,
     current_local_day,
@@ -67,9 +70,8 @@ from app.classification import (
     has_unanswered_inbound,
     resolve_ai_response_status,
 )
-from app.config import settings
 from app.csv import CsvColumn, csv_file_name, to_csv
-from app.date_range import DATE_RANGE_PRESET_VALUES, InvalidDateRangeError
+from app.date_range import DATE_RANGE_PRESET_VALUES, InvalidDateRangeError, workspace_time_zone
 from app.deps import AuthContext, require_any_permission, require_permission, require_feature
 from app.permissions import CONVERSATIONS_READ_ALL, CONVERSATIONS_READ_ASSIGNED, INVOICES_READ
 from app.request_context import get_request_id
@@ -137,7 +139,7 @@ def _context(auth: AuthContext, filters: dict[str, Any], now: datetime) -> dict[
             scope=scope,
             filters=filters,
             now=now,
-            time_zone=settings.whatsapp_business_timezone,
+            time_zone=workspace_time_zone(auth.organization),
         )
     except InvalidDateRangeError as error:
         # 400, with the message the resolver wrote. Node maps the same error the same way, and
@@ -222,7 +224,16 @@ async def overview(
         ],
     }
 
-    return {"data": build_overview_response(context, counts)}
+    leads = await _facet(CONVERSATIONS, build_lead_overview_pipeline(context["match"]))
+
+    return {
+        "data": {
+            **build_overview_response(context, counts),
+            "leadOverview": build_lead_overview(
+                context, {key: read_facet_count(leads, key) for key in LEAD_OVERVIEW_DEFINITIONS}
+            ),
+        }
+    }
 
 
 @router.get("/trends")

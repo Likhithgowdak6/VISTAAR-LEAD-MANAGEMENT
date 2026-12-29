@@ -34,15 +34,21 @@ range by the zone offset.
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from app.config import settings
 from app.zoned_time import ZonedDateParts, zoned_time_to_utc
 
 TODAY = "today"
+YESTERDAY = "yesterday"
+THIS_WEEK = "this_week"
 LAST_7_DAYS = "last_7_days"
 LAST_30_DAYS = "last_30_days"
 LAST_90_DAYS = "last_90_days"
+ALL_TIME = "all_time"
 CUSTOM = "custom"
 
-DATE_RANGE_PRESET_VALUES = (TODAY, LAST_7_DAYS, LAST_30_DAYS, LAST_90_DAYS, CUSTOM)
+DATE_RANGE_PRESET_VALUES = (
+    ALL_TIME, TODAY, YESTERDAY, THIS_WEEK, LAST_7_DAYS, LAST_30_DAYS, LAST_90_DAYS, CUSTOM,
+)
 
 PRESET_DAYS = {TODAY: 1, LAST_7_DAYS: 7, LAST_30_DAYS: 30, LAST_90_DAYS: 90}
 
@@ -50,6 +56,10 @@ PRESET_DAYS = {TODAY: 1, LAST_7_DAYS: 7, LAST_30_DAYS: 30, LAST_90_DAYS: 90}
 MAX_CUSTOM_RANGE_DAYS = 366
 
 DEFAULT_PRESET = LAST_30_DAYS
+
+# Where "All time" starts. Earlier than any record, so it excludes nothing; a real date rather than
+# no lower bound, because a match with one end missing means "ignore the date" to the pipelines.
+ALL_TIME_START = (2000, 1, 1)
 
 
 class InvalidDateRangeError(Exception):
@@ -71,6 +81,16 @@ def _zone(time_zone: str) -> ZoneInfo:
         return ZoneInfo(time_zone)
     except Exception as error:  # noqa: BLE001
         raise InvalidDateRangeError(f"Unknown timezone {time_zone!r}.") from error
+
+
+def workspace_time_zone(organization: dict | None) -> str:
+    """The zone this workspace's days are counted in: its own, or the installation's default."""
+    name = ((organization or {}).get("businessProfile") or {}).get("timezone")
+
+    try:
+        return ZoneInfo(name).key if name else settings.whatsapp_business_timezone
+    except Exception:  # noqa: BLE001 - a bad stored value must not take the page down.
+        return settings.whatsapp_business_timezone
 
 
 def _local_midnight(year: int, month: int, day: int, time_zone: str) -> datetime:
@@ -148,6 +168,35 @@ def resolve_date_range(
         now = now.replace(tzinfo=timezone.utc)
 
     tomorrow = _start_of_local_day_after(now, time_zone, 1)
+
+    if preset == ALL_TIME:
+        start = _local_midnight(*ALL_TIME_START, time_zone)
+
+        return ResolvedDateRange(
+            from_=start,
+            to=tomorrow,
+            time_zone=time_zone,
+            days=round((tomorrow - start).total_seconds() / 86_400),
+        )
+
+    if preset == YESTERDAY:
+        return ResolvedDateRange(
+            from_=_start_of_local_day_after(now, time_zone, -1),
+            to=_start_of_local_day_after(now, time_zone, 0),
+            time_zone=time_zone,
+            days=1,
+        )
+
+    if preset == THIS_WEEK:
+        # Monday to today, the week the AI assistant already uses for the same words.
+        since_monday = now.astimezone(_zone(time_zone)).weekday()
+
+        return ResolvedDateRange(
+            from_=_start_of_local_day_after(now, time_zone, -since_monday),
+            to=tomorrow,
+            time_zone=time_zone,
+            days=since_monday + 1,
+        )
 
     if preset != CUSTOM:
         days = PRESET_DAYS.get(preset, 30)
