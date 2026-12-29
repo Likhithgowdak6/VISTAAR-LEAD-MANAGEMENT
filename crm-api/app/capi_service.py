@@ -460,6 +460,7 @@ async def _send_rows(
             access_token=token,
             events=[row["payload"] for row in rows],
             test_event_code=capi.get("testEventCode"),
+            **({"meta_login": True} if capi.get("credentialSource") == "meta" else {}),
             client=client,
         )
     except MetaGraphError as exc:
@@ -699,6 +700,7 @@ async def send_test_event(*, capi: dict[str, Any], client: Any = None) -> None:
         access_token=decrypt_access_token(capi["encryptedAccessToken"]) or "",
         events=[build_test_event(event_id_value=f"test-{uuid4().hex}", now=db.utc_now())],
         test_event_code=capi["testEventCode"],
+        **({"meta_login": True} if capi.get("credentialSource") == "meta" else {}),
         client=client,
     )
 

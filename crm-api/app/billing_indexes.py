@@ -4,6 +4,7 @@ from app.payments_repository import ensure_payment_indexes
 from app.payment_links_repository import ensure_razorpay_indexes
 from app.invoice_payment_chase import ensure_payment_chase_indexes
 from app.recurring_invoices_repository import ensure_recurring_indexes
+from app.capi_oauth import ensure_indexes as ensure_capi_oauth_indexes
 from app.capi_events_repository import ensure_capi_indexes
 
 
@@ -17,6 +18,7 @@ async def ensure_billing_indexes(database=None):
     # standing between a retried sweep and a conversion counted twice in an ad account, so it
     # fails startup alongside the financial ones rather than being created lazily.
     await ensure_capi_indexes(database)
+    await ensure_capi_oauth_indexes(database)
     # AI credits. The ledger's unique (organizationId, idempotencyKey) and the actions' unique
     # (organizationId, actionKey) are what make a grant, a charge and a top-up apply exactly once,
     # so they fail startup like the financial indexes above.

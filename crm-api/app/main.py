@@ -242,6 +242,8 @@ app.include_router(
     recurring_invoices.router, prefix=f"{API_PREFIX}/recurring-invoices", tags=["invoices"]
 )
 app.include_router(razorpay_routes.settings_router, prefix=f"{API_PREFIX}/settings", tags=["razorpay"])
+# The literal Meta callback must precede the authenticated attempt-id route.
+app.include_router(capi_routes.public_router, prefix=f"{API_PREFIX}/settings", tags=["capi"])
 app.include_router(capi_routes.settings_router, prefix=f"{API_PREFIX}/settings", tags=["capi"])
 app.include_router(razorpay_routes.invoice_router, prefix=f"{API_PREFIX}/invoices", tags=["razorpay"])
 app.include_router(razorpay_routes.public_router, prefix=f"{API_PREFIX}/payments/razorpay", tags=["razorpay-webhook"])

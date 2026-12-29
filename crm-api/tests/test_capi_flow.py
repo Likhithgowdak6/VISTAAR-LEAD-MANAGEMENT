@@ -578,3 +578,33 @@ def test_the_worker_really_starts_delivery():
     assert settings.enable_background_runners is False
     runner = next(r for r in create_all_runners().runners if getattr(r, "name", "") == "capi_delivery")
     assert runner.enabled is True
+
+
+@pytest.mark.asyncio
+async def test_connect_with_meta_http_flow(api, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from unittest.mock import AsyncMock
+    from app import capi_oauth
+
+    api.base_url = httpx.URL("https://crm.test")
+    monkeypatch.setattr(capi_oauth.settings, "meta_app_id", "1234567")
+    monkeypatch.setattr(capi_oauth.settings, "meta_app_secret", "fixture-secret")
+    monkeypatch.setattr(capi_oauth.settings, "capi_meta_config_id", "9876543")
+    monkeypatch.setattr(capi_oauth.settings, "capi_meta_redirect_uri", "https://crm.test" + capi_oauth.CALLBACK_PATH)
+    monkeypatch.setattr(capi_oauth, "discover", AsyncMock(return_value=(
+        TOKEN, "123", [{"id": DATASET, "name": "Studio Ads"}],
+    )))
+
+    response = await api.post(CAPI + "/meta/start")
+    assert response.status_code == 200
+    url = response.json()["data"]["authorizeUrl"]
+    state = parse_qs(urlsplit(url).query)["state"][0]
+    callback = await api.get(CAPI + "/meta/callback", params={"state": state, "code": "fixture"})
+    assert callback.status_code == 303
+    attempt_id = parse_qs(urlsplit(callback.headers["location"]).query)["capiConnect"][0]
+    attempt = CAPI + "/meta/" + attempt_id
+    assert (await api.get(attempt)).json()["data"]["datasets"] == [{"id": DATASET, "name": "Studio Ads"}]
+    saved = await api.post(attempt + "/dataset", json={"datasetId": DATASET})
+    assert saved.status_code == 200
+    assert not saved.json()["data"]["enabled"]
+    assert saved.json()["data"]["credentialSource"] == "meta"

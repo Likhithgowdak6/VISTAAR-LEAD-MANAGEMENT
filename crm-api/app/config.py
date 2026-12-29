@@ -191,6 +191,8 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_redirect_uri: str = ""
+    capi_meta_config_id: str = ""
+    capi_meta_redirect_uri: str = ""
     meta_webhook_verify_token: str = ""
     meta_oauth_state_ttl_ms: int = 600_000
 

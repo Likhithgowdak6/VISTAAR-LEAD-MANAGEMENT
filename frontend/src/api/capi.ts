@@ -25,6 +25,9 @@ export interface CapiConnection {
   /** Credentials stored AND delivery switched on. Storing a token does not enable it. */
   enabled: boolean;
   datasetId: string | null;
+  datasetName?: string | null;
+  credentialSource?: 'meta' | null;
+  metaConnectAvailable?: boolean;
   accessTokenLast4: string | null;
   /** Present means events also show on Meta's Test Events tab. Meta still counts them. */
   testEventCode: string | null;
@@ -106,3 +109,25 @@ export const getCapiStatus = ({
   token,
 }: TokenParams): Promise<ApiSuccessResponse<CapiStatus>> =>
   apiFetch('/settings/capi/status', { token });
+
+export interface CapiMetaAttempt {
+  status: 'waiting' | 'processing' | 'ready' | 'saving' | 'failed' | 'cancelled';
+  message?: string;
+  datasets?: { id: string; name: string }[];
+}
+
+export const startCapiMeta = ({ token }: TokenParams): Promise<ApiSuccessResponse<{ authorizeUrl: string }>> =>
+  apiFetch('/settings/capi/meta/start', { method: 'POST', token });
+
+export const getCapiMetaAttempt = ({ token, attemptId }: TokenParams & {
+  attemptId: string;
+}): Promise<ApiSuccessResponse<CapiMetaAttempt>> =>
+  apiFetch(`/settings/capi/meta/${encodeURIComponent(attemptId)}`, { token });
+
+export const selectCapiMetaDataset = ({ token, attemptId, datasetId }: TokenParams & {
+  attemptId: string;
+  datasetId: string;
+}): Promise<ApiSuccessResponse<CapiConnection>> =>
+  apiFetch(`/settings/capi/meta/${encodeURIComponent(attemptId)}/dataset`, {
+    method: 'POST', token, body: { datasetId },
+  });

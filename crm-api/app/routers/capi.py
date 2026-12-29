@@ -11,10 +11,11 @@ used to post arbitrary data.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from app import db
+from app import capi_oauth, db
 from app.capi_credentials import (
     build_connection,
     normalize_test_event_code,
@@ -40,6 +41,7 @@ from app.payments_service import error
 from app.permissions import SETTINGS_MANAGE
 
 settings_router = APIRouter(dependencies=[Depends(require_feature("conversions_api"))])
+public_router = APIRouter()
 
 _require_settings = require_permission(SETTINGS_MANAGE)
 
@@ -83,6 +85,7 @@ async def get_capi(auth: AuthContext = Depends(_require_settings)):
     return {
         "data": {
             **serialize_connection(organization),
+            "metaConnectAvailable": capi_oauth.configured(),
             # The milestones this installation can report, so the form is built from the
             # server's vocabulary rather than a copy of it that drifts.
             "availableEvents": [
@@ -90,6 +93,53 @@ async def get_capi(auth: AuthContext = Depends(_require_settings)):
             ],
         }
     }
+
+
+class DatasetChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    datasetId: str = Field(pattern=r"^[0-9]{10,20}$")
+
+
+@settings_router.post("/capi/meta/start")
+async def start_meta(response: Response, auth: AuthContext = Depends(_require_settings)):
+    url, browser = await capi_oauth.start(auth.organization_id, auth.user_id)
+    response.set_cookie(
+        capi_oauth.COOKIE, browser, max_age=900, path=capi_oauth.CALLBACK_PATH,
+        secure=True, httponly=True, samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": {"authorizeUrl": url}}
+
+
+@public_router.get("/capi/meta/callback")
+async def meta_callback(request: Request):
+    params = request.query_params
+    state = params.get("state", "")
+    code = None if params.get("error") else params.get("code")
+    attempt_id = await capi_oauth.complete_callback(
+        state[:128], request.cookies.get(capi_oauth.COOKIE, ""), code if code and len(code) <= 4096 else None,
+    )
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+    if not attempt_id:
+        return PlainTextResponse(
+            "This Meta sign-in could not be verified. Return to Aiware Os and try again.",
+            status_code=400, headers=headers,
+        )
+    response = RedirectResponse(capi_oauth.return_url(attempt_id), status_code=303, headers=headers)
+    response.delete_cookie(capi_oauth.COOKIE, path=capi_oauth.CALLBACK_PATH, secure=True, httponly=True)
+    return response
+
+
+@settings_router.get("/capi/meta/{attempt_id}")
+async def meta_attempt(attempt_id: str, response: Response, auth: AuthContext = Depends(_require_settings)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": await capi_oauth.read_attempt(attempt_id, auth.organization_id, auth.user_id)}
+
+
+@settings_router.post("/capi/meta/{attempt_id}/dataset")
+async def meta_dataset(attempt_id: str, body: DatasetChoice, auth: AuthContext = Depends(_require_settings)):
+    organization = await capi_oauth.select_dataset(attempt_id, auth.organization_id, auth.user_id, body.datasetId)
+    return {"data": serialize_connection(organization)}
 
 
 @settings_router.put("/capi")

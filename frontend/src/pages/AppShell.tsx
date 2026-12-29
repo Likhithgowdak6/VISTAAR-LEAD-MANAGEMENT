@@ -132,6 +132,8 @@ const AppShell = () => {
       if (typeof window !== 'undefined') {
         const path = window.location.pathname;
         const search = window.location.search;
+        const query = new URLSearchParams(search);
+        if (query.has('capiConnect') || query.has('openCapi')) return 'settings';
         if (path.includes('/calendar') || search.includes('google_calendar_')) {
           return 'calendar';
         }

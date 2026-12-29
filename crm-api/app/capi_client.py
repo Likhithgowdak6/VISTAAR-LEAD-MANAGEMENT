@@ -22,11 +22,14 @@ it cannot be captured by anything that records request lines.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from typing import Any
 
 import httpx
 
+from app.config import settings
 from app.domain.capi_events import GRAPH_API_VERSION
 from app.lead_sources_common import META_GRAPH_FAILURE_KINDS, MetaGraphError
 
@@ -158,6 +161,7 @@ async def post_events(
     access_token: str,
     events: list[dict[str, Any]],
     test_event_code: str | None = None,
+    meta_login: bool = False,
     client: httpx.AsyncClient | None = None,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
 ) -> dict[str, Any]:
@@ -178,6 +182,16 @@ async def post_events(
         "data": events,
         "access_token": access_token,
     }
+
+    if meta_login:
+        if not settings.meta_app_secret:
+            raise CapiError(
+                "Meta login is not configured on the server. Ask a workspace administrator to check the connection.",
+                code="META_LOGIN_NOT_CONFIGURED", failure_kind=META_GRAPH_FAILURE_KINDS.NEEDS_ATTENTION,
+            )
+        body["appsecret_proof"] = hmac.new(
+            settings.meta_app_secret.encode(), access_token.encode(), hashlib.sha256,
+        ).hexdigest()
 
     if test_event_code:
         body["test_event_code"] = test_event_code

@@ -135,7 +135,30 @@ Do this in **Events Manager**, not the App Dashboard.
    usual cause is leads without a stored Meta lead id.
 6. **Clear the test event code** in Aiware Os settings before switching delivery on.
 
-### In Aiware Os
+### Connect with Meta
+
+A server administrator configures this option once. In the Meta App Dashboard, create a
+[Facebook Login for Business configuration](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business)
+for a business integration system user access token. Grant access to the dataset/pixel assets
+and include the `business_management` and `ads_management` permissions. For client businesses,
+complete Meta's required app review and business setup. Keep the normal Lead Ads login
+configuration separate.
+
+- Reuse the installed Meta app's `META_APP_ID` and `META_APP_SECRET` in the CRM API and worker.
+- Set `CAPI_META_CONFIG_ID` to the Meta configuration ID.
+- Set `CAPI_META_REDIRECT_URI` to the exact public HTTPS URL
+  `https://<your-crm-host>/api/v1/settings/capi/meta/callback`. Register that same URL under the
+  app's valid OAuth redirect URIs. Use the same host as the web CRM.
+- Rebuild and recreate the CRM API and worker with the updated configuration.
+
+In the web CRM, open **Settings → Meta Conversions API → Connect with Meta**. Grant access in
+Meta, pick a dataset from the business's shared or owned pixel datasets, and select **Use this
+dataset**. Meta grants the credential directly to the server. New datasets start with delivery
+paused. A same-dataset reconnection keeps its existing delivery setting. A dataset that does
+not appear in Meta's pixel dataset list can still be connected with the manual setup below.
+On Android, open the web CRM in a browser to complete business sign-in.
+
+### Manual setup in Aiware Os
 
 **Settings → Meta Conversions API** (requires `settings.manage`):
 

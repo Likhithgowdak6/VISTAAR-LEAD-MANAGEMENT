@@ -133,6 +133,8 @@ def serialize_connection(organization: dict[str, Any] | None) -> dict[str, Any]:
         "connected": connected,
         "enabled": bool(capi.get("enabled")) and connected,
         "datasetId": capi.get("datasetId"),
+        "datasetName": capi.get("datasetName"),
+        "credentialSource": capi.get("credentialSource"),
         "accessTokenLast4": capi.get("accessTokenLast4"),
         # Shown so nobody leaves it on by accident: real events carry it for as long as it is set.
         "testEventCode": capi.get("testEventCode"),

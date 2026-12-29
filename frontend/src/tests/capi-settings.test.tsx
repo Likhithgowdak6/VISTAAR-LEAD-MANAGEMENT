@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   retryCapiEvents: vi.fn(),
   setCapiEnabled: vi.fn(),
   setCapiEvents: vi.fn(),
+  getCapiMetaAttempt: vi.fn(),
+  selectCapiMetaDataset: vi.fn(),
 }));
 
 vi.mock('../api/capi', () => ({
@@ -34,6 +36,9 @@ vi.mock('../api/capi', () => ({
   retryCapiEvents: mocks.retryCapiEvents,
   setCapiEnabled: mocks.setCapiEnabled,
   setCapiEvents: mocks.setCapiEvents,
+  getCapiMetaAttempt: mocks.getCapiMetaAttempt,
+  selectCapiMetaDataset: mocks.selectCapiMetaDataset,
+  startCapiMeta: vi.fn(),
 }));
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: mocks.useAuth }));
@@ -85,6 +90,38 @@ describe('an unconnected workspace', () => {
     render(<ConversionsApiPanel />);
 
     expect(await screen.findByText(/no pixel and no script/i)).toBeInTheDocument();
+  });
+
+  it('offers Meta login and keeps token entry as a manual option', async () => {
+    mocks.getCapiConnection.mockResolvedValue({ data: connection({ metaConnectAvailable: true }) });
+    render(<ConversionsApiPanel />);
+    expect(await screen.findByRole('button', { name: 'Connect with Meta' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Access token')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use a token instead' }));
+    expect(screen.getByLabelText('Access token')).toHaveAttribute('type', 'password');
+  });
+
+  it('lists the granted datasets and saves the selection', async () => {
+    const original = window.location.href;
+    window.history.replaceState(null, '', '/?capiConnect=setup123');
+    const granted = { id: '1234567890123', name: 'Studio Ads' };
+    mocks.getCapiConnection.mockResolvedValue({ data: connection({ metaConnectAvailable: true }) });
+    mocks.getCapiMetaAttempt.mockResolvedValue({ data: { status: 'ready', datasets: [granted] } });
+    mocks.selectCapiMetaDataset.mockResolvedValue({ data: connection({ connected: true }) });
+    try {
+      render(<ConversionsApiPanel />);
+      const picker = await screen.findByLabelText('Choose a Meta dataset');
+      expect(within(picker).getByRole('option', { name: /Studio Ads/ })).toBeInTheDocument();
+      fireEvent.change(picker, { target: { value: granted.id } });
+      fireEvent.click(screen.getByRole('button', { name: 'Use this dataset' }));
+      await waitFor(() => expect(mocks.selectCapiMetaDataset).toHaveBeenCalledWith({
+        token: 't', attemptId: 'setup123', datasetId: granted.id,
+      }));
+      expect(await screen.findByText(/Dataset saved/)).toBeInTheDocument();
+      expect(mocks.setCapiEnabled).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
   });
 
   it('connects a dataset with Qualified and Won chosen, and starts nothing', async () => {

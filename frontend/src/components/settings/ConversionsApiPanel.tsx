@@ -20,6 +20,7 @@ import {
   Callout, NATIVE_CHECK, PAD, PanelFooter, SettingRow, SettingsPanel, SettingsSkeleton, StatusLine, TOUCH,
 } from '../../crm/settings/parts';
 import ConfirmDialog from '../ConfirmDialog';
+import CapiMetaConnect from './CapiMetaConnect';
 import { errorMessage } from '../types';
 
 /** How each milestone reads to somebody who has never seen Meta's funnel vocabulary. */
@@ -83,6 +84,7 @@ const ConversionsApiPanel = () => {
   const [datasetId, setDatasetId] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [replacing, setReplacing] = useState(false);
+  const [manual, setManual] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [testEventCode, setTestEventCode] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
@@ -241,14 +243,25 @@ const ConversionsApiPanel = () => {
             <p className="flex items-center gap-2 text-meta text-fg-muted">
               <Icon name="link" size={14} className="shrink-0 text-fg-subtle" />
               <span className="min-w-0 font-code [overflow-wrap:anywhere]">
-                Dataset {connection.datasetId}
+                {connection.datasetName ? `${connection.datasetName} · ` : ''}Dataset {connection.datasetId}
               </span>
             </p>
           ) : null}
         </div>
       ) : null}
 
-      {!loadFailed && (!connection?.connected || replacing) ? (
+      {connection?.metaConnectAvailable ? (
+        <SettingRow label={connection.connected ? 'Meta sign-in' : 'Connect a dataset'}>
+          <CapiMetaConnect connected={connection.connected} onConnected={load} />
+          {!connection.connected ? (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setManual((open) => !open)} aria-expanded={manual}>
+              {manual ? 'Hide manual setup' : 'Use a token instead'}
+            </Button>
+          ) : null}
+        </SettingRow>
+      ) : null}
+
+      {!loadFailed && ((!connection?.connected && (!connection?.metaConnectAvailable || manual)) || replacing) ? (
         <form onSubmit={saveConnection} autoComplete="off" className="border-b border-line"
           aria-label={connection?.connected ? 'Replace access token' : 'Connect a Meta dataset'}>
           <SettingRow label="Dataset" htmlFor="capi-dataset"
