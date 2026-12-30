@@ -34,6 +34,8 @@ export interface AiBrainApprovalDocument {
    * insert and a revised "edit" re-open both count as a new card needing a new code.
    */
   code: string | null;
+  /** The WhatsApp messages that carried this card, so a swipe-reply finds it. */
+  cardMessageIds?: string[];
   status: AiBrainApprovalStatus;
   resolution: AiBrainApprovalResolution | null;
   resolvedBy: Types.ObjectId | null;
@@ -92,6 +94,8 @@ const aiBrainApprovalSchema = new mongoose.Schema<AiBrainApprovalDocument>(
       match: /^[A-Z][1-9]$/,
       default: null,
     },
+
+    cardMessageIds: { type: [String], default: undefined },
 
     status: {
       type: String,

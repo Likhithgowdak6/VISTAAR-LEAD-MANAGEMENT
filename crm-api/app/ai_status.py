@@ -56,6 +56,7 @@ TURN_REASONS: dict[str, str] = {
     "classifier_unavailable": "The AI could not tell whether this is an enquiry. Please reply yourself.",
     "greeting_already_answered": "The AI has already said hello and is waiting to hear what they need.",
     "unqualified_reply_limit": "The AI has asked how it can help and they have not said yet. Please take a look.",
+    "catching_up": "This reached us late. Please reply yourself.",
     "message_too_old": "This reached us too late for an automatic reply. Please reply yourself.",
     # Reasons for answering. Normally replaced by "replied" or "greeted" once the reply is queued.
     "replied": "The AI replied.",
@@ -69,6 +70,7 @@ TURN_REASONS: dict[str, str] = {
 }
 
 IN_PROGRESS = "The AI is working on a reply."
+CATCHING_UP = "This message reached us late. The AI will reply in a minute or two."
 RETRYING = "The AI service did not respond. It will try again in a few minutes."
 
 DELIVERY: dict[str, str] = {
@@ -89,7 +91,7 @@ def turn_reason_text(status: str | None, reason: str | None) -> str | None:
     if status in ("pending", "processing"):
         return IN_PROGRESS
     if status == "retry":
-        return RETRYING
+        return CATCHING_UP if reason == "catching_up" else RETRYING
     return TURN_REASONS.get(str(reason or ""))
 
 

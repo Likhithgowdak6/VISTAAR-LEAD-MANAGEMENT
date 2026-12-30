@@ -456,7 +456,6 @@ async def handle_inbound_message_for_automation(
                 approval_id=newly_pending_approval.get("_id"),
                 draft=result.get("message", ""),
                 lead_display_name=conversation.get("displayName", ""),
-                code=newly_pending_approval["code"],
             )
 
         if escalated:
@@ -575,7 +574,6 @@ async def resolve_approval_for_actor(
                 approval_id=updated.get("_id"),
                 draft=result.get("message", ""),
                 lead_display_name=conv.get("displayName", ""),
-                code=updated["code"],
             )
         return {"approval": serialize_ai_brain_approval(updated), "sent": False}
 

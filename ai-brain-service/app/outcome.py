@@ -21,7 +21,7 @@ from app.llm import complete_json
 OUTCOME_SCHEMA = """{
   "decision": "won" | "lost" | "answer" | "reopen" | "wait" | "unclear",
   "message": "for answer/reopen only, else empty",
-  "reasoning": "one short sentence - shown to the team, not the customer"
+  "reasoning": "one plain sentence, under 20 words, for a busy business owner: what the customer wants and what is pending"
 }"""
 
 # A lead can't be left "waiting" forever. If the model still says "wait" after
@@ -65,8 +65,7 @@ def classify(
     if result["decision"] == "wait" and days_silent >= MAX_PARKED_DAYS:
         result["decision"] = "unclear"
         result["reasoning"] = (
-            f"Been waiting {days_silent} days with no update - flagging instead "
-            f"of parking it again. {result['reasoning']}".strip()
+            f"No news for {days_silent} days. {result['reasoning']}".strip()
         )
 
     return result

@@ -200,7 +200,6 @@ export const createHandoverReadService = ({
         approvalId: approval._id,
         leadDisplayName: conversation.displayName,
         verdict,
-        code: approval.code,
         summary: await storedSummaryFor(conversation),
       });
     }
@@ -234,7 +233,6 @@ export const createHandoverReadService = ({
         approvalId: approval._id,
         draft,
         leadDisplayName: conversation.displayName,
-        code: approval.code,
       });
     }
   };

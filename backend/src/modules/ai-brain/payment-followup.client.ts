@@ -3,7 +3,11 @@ import { type ObjectIdLike } from '../../types/common.js';
 
 /** Existing trusted owner handler calls Python; no billing decisions or credentials live here. */
 export const forwardOwnerPaymentReply = async (
-  { organizationId, text }: { organizationId: ObjectIdLike; text: string },
+  {
+    organizationId,
+    text,
+    quotedMessageId,
+  }: { organizationId: ObjectIdLike; text: string; quotedMessageId?: string | null },
   { fetchFn = fetch, config = env } = {},
 ): Promise<boolean> => {
   const key = config.WHATSAPP_GATEWAY_SERVICE_KEY || config.AI_BRAIN_SERVICE_KEY;
@@ -15,11 +19,15 @@ export const forwardOwnerPaymentReply = async (
     const response = await fetchFn(base.replace(/\/$/, '') + '/internal/v1/payments/owner-reply', {
       method: 'POST', signal: controller.signal, redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'X-Service-Key': key },
-      body: JSON.stringify({ organizationId: String(organizationId), text }),
+      body: JSON.stringify({
+        organizationId: String(organizationId),
+        text,
+        ...(quotedMessageId ? { quotedMessageId } : {}),
+      }),
     });
     if (!response.ok) throw new Error('PAYMENT_GATEWAY_UNAVAILABLE');
     const result = await response.json() as { data?: { handled?: boolean } };
-    if (result.data?.handled !== true) throw new Error('PAYMENT_GATEWAY_NOT_HANDLED');
-    return true;
+    if (typeof result.data?.handled !== 'boolean') throw new Error('PAYMENT_GATEWAY_NOT_HANDLED');
+    return result.data.handled;
   } finally { clearTimeout(timer); }
 };

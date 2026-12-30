@@ -38,6 +38,8 @@ export const AI_TURN_REASONS = Object.freeze({
   CONVERSATION_CLOSING: 'conversation_closing',
   AUTOMATED_REPLY: 'automated_reply',
   // retry, and failed once the retries run out
+  /** Reached us late: waits for the rest of the backlog, which may hold a colleague's answer. */
+  CATCHING_UP: 'catching_up',
   AI_UNAVAILABLE: 'ai_unavailable',
   AI_REFUSED: 'ai_refused',
 } as const);

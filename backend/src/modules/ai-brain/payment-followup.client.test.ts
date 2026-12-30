@@ -34,6 +34,19 @@ describe('owner payment reply bridge', () => {
     expect(notifyOwner).toHaveBeenCalledOnce();
     expect(sendToClient).not.toHaveBeenCalled();
   });
+  it.each([
+    ['received', 'PAY-1'],
+    ['no', 'PAY-1'],
+    ['Riya not received', null],
+    ['Riya pending', null],
+  ])('asks crm-api whether "%s" (swiped on %s) answers a payment question', async (text, quotedMessageId) => {
+    // False means it was not about a booking, so the message goes on to its other readings.
+    const forward = vi.fn().mockResolvedValue(false);
+    const service = createPaymentFollowUpService({ gatewayOnly: true, forwardPaymentReply: forward } as never);
+    expect(await service.handleOwnerReply({ organizationId: 'tenant', text, quotedMessageId })).toBe(false);
+    expect(forward).toHaveBeenCalledWith({ organizationId: 'tenant', text, quotedMessageId });
+  });
+
   it('does not forward ordinary approval or sales text', async () => {
     const forward = vi.fn();
     const service = createPaymentFollowUpService({ sendToClient: vi.fn(), gatewayOnly: true, forwardPaymentReply: forward } as never);

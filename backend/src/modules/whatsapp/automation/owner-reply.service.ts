@@ -9,6 +9,8 @@ export interface HandleOwnerSelfChatReplyParams {
   whatsappAccountId?: ObjectIdLike;
   text?: string;
   messageId?: string | null;
+  /** The message the owner swiped on to write this, if any. */
+  quotedMessageId?: string | null;
   /** When the owner wrote it, which can be hours before a reconnected number hands it over. */
   sentAt?: Date | null;
   now?: () => Date;
@@ -19,8 +21,8 @@ export interface HandleOwnerSelfChatReplyParams {
 }
 
 /**
- * The owner's "message yourself" chat is the approval channel - a typed reply like "A7 1" (or
- * just "1" when only one draft is open) acts on a pending AI draft exactly like the dashboard's
+ * The owner's "message yourself" chat is the approval channel - a swipe-reply to a card (or
+ * "Riya 1", or just "1" when only one is open) acts on a pending AI draft exactly like the dashboard's
  * Approve/Revise/Skip buttons. The actual parsing/classification/resolution lives in
  * owner-approval-card.service.ts; this is just the routed call site, wrapped so a malformed or
  * unexpected owner reply can never crash the inbound WhatsApp message pipeline.
@@ -36,6 +38,7 @@ export const handleOwnerSelfChatReply = async ({
   whatsappAccountId,
   text,
   messageId,
+  quotedMessageId,
   sentAt,
   now = () => new Date(),
   handleOwnerApprovalReply = defaultHandleOwnerApprovalReply,
@@ -69,6 +72,7 @@ export const handleOwnerSelfChatReply = async ({
       whatsappAccountId,
       text,
       messageId,
+      quotedMessageId,
       arrivedLate,
     });
   } catch (error: unknown) {

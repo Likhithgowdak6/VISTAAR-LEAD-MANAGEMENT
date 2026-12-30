@@ -66,6 +66,12 @@ const ORGANIZATION_LIMIT = 200;
 const PAYMENT_REPLY_PATTERN =
   /^\s*([A-Z][1-9])\s+((?:not\s*)?(?:collected|received|paid|done)|pending|no)\s*$/i;
 
+/** "received", "Riya pending": may answer a payment question. crm-api knows which are open. */
+const POSSIBLE_PAYMENT_ANSWER = /(?:^|[\s:,.=-])(?:(?:not\s*)?(?:collected|received|paid)|pending)\s*[.!]?\s*$/i;
+/** Swiped onto a message, these may answer a payment question too. */
+const POSSIBLE_SWIPED_ANSWER = /^\s*(?:yes|no|done)\s*[.!]?\s*$/i;
+const MAX_PAYMENT_ANSWER_LENGTH = 120;
+
 /**
  * Positive answers, listed exhaustively - the check is "is this explicitly a yes", never "is this
  * not a no".
@@ -249,21 +255,35 @@ export const createPaymentFollowUpService = ({
   const handleOwnerReply = async ({
     organizationId,
     text,
+    quotedMessageId,
   }: {
     organizationId: ObjectIdLike;
     text: string;
+    quotedMessageId?: string | null;
   }): Promise<boolean> => {
     const parsed = parsePaymentReply(text);
 
     if (!parsed) {
-      return false;
+      // Without a code only crm-api can tell an answer from ordinary talk ("Riya paid me back").
+      if (
+        !gatewayOnly ||
+        text.length > MAX_PAYMENT_ANSWER_LENGTH ||
+        !(
+          POSSIBLE_PAYMENT_ANSWER.test(text) ||
+          (quotedMessageId && POSSIBLE_SWIPED_ANSWER.test(text))
+        )
+      ) {
+        return false;
+      }
+
+      return forwardPaymentReply({ organizationId, text, quotedMessageId });
     }
 
     if (gatewayOnly) {
       try {
         await forwardPaymentReply({ organizationId, text });
       } catch {
-        await notify({ organizationId, text: 'I could not process that payment confirmation. Please retry the same code shortly.' }).catch(() => {});
+        await notify({ organizationId, text: 'I could not process that payment confirmation. Please send it again shortly.' }).catch(() => {});
       }
       return true;
     }

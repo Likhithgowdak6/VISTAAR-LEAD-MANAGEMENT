@@ -15,7 +15,7 @@ from bson import ObjectId
 from mongomock_motor import AsyncMongoMockClient
 
 from app import ai_billing, ai_brain, ai_brain_service, db, owner_approval_card
-from app.digest import QUESTION_USAGE_HINT, compose_digest_text, create_digest_service
+from app.digest import compose_digest_text, create_digest_service
 from app.handover_read import create_handover_read_service
 
 # 9 am in India on 24 December.
@@ -78,7 +78,7 @@ async def morning(monkeypatch):
         yield None
 
     monkeypatch.setattr(ai_billing, "ai_action", billed)
-    cards = AsyncMock()
+    cards = AsyncMock(return_value={"providerMessageId": "CARD-1"})
     monkeypatch.setattr(owner_approval_card, "get_owner_notify_service",
                         lambda: type("Notify", (), {"notify_owner": staticmethod(cards)})())
     return Morning(database, brain, cards)
@@ -93,8 +93,14 @@ async def test_the_owner_is_asked_about_a_chat_they_took_over_yesterday(morning)
 
     assert (result["handoverCards"], result["failed"]) == (1, 0)
     [text] = morning.texts()
-    assert text.startswith("Where it stands: They asked for a price.")
-    assert "Riya Sharma — is this one still going?" in text
+    assert text == (
+        "*Riya Sharma*\nThey asked for a price.\n\n"
+        "Is this chat still active? Swipe to reply to this message with:\n"
+        "1 = Yes, I'm handling it\n2 = Let the AI continue\n3 = Finished, close it")
+    # Without this the owner's swipe could not be matched to the customer.
+    [approval] = await morning.db.aibrainapprovals.find({}).to_list(length=5)
+    assert approval["cardMessageIds"] == ["CARD-1"]
+    assert approval["code"] not in text
     assert morning.activity.await_args.kwargs["event_type"] == "ai_brain.handover_read"
 
 
@@ -228,9 +234,11 @@ async def test_the_digest_does_not_explain_a_question_as_if_it_were_a_draft(morn
     content = await create_digest_service().build_content_for_organization(morning.org, NOW)
     text = compose_digest_text(content)
 
-    assert "*Where do these stand?*" in text and QUESTION_USAGE_HINT in text
-    assert "to send" not in text and "*Waiting on you*" not in text
+    assert "*Are these chats still active?*" in text and "with 1, 2 or 3" in text
+    assert "*send*" not in text and "waiting for your OK" not in text
     assert "Mum" not in text
+    # Asked about above, so not listed a second time as parked.
+    assert text.count("• Riya Sharma") == 1
 
 
 @pytest.mark.asyncio

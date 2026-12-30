@@ -6,7 +6,7 @@ owner approval flow. It does not replace sales follow-ups or import the payment 
 ## Starting a sequence
 
 The existing runner asks the owner about a won booking at least one day after its event.
-The owner must explicitly answer its approval code with `pending`. A due invoice alone does
+The owner must explicitly answer `pending`, by swiping to reply on the question or by naming the customer ("Riya pending"). A due invoice alone does
 not authorize messages. The invoice must belong to the same workspace, conversation and contact.
 Exactly one outstanding issued/sent invoice is required; multiple outstanding invoices require
 manual review. Bookings without an invoice retain the existing single generic reminder.
@@ -44,7 +44,7 @@ review; this feature does not silently substitute a template.
 
 Atomic conversation approval, invoice leases and deterministic outbound keys protect retries
 and concurrent owner answers. The runner recovers approval interrupted before invoice setup.
-Ambiguous approval codes never select an arbitrary booking.
+Ambiguous answers never select an arbitrary booking: the owner is asked which one.
 
 In gateway deployments (`WHATSAPP_GATEWAY_ONLY=true`), Node forwards owner payment replies to
 Python at `CRM_API_URL` (default `http://127.0.0.1:5002`). Both services must share the existing

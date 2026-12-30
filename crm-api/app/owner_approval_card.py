@@ -33,7 +33,7 @@ from app.realtime import REALTIME_REASONS, enqueue_conversation_changed
 logger = logging.getLogger("crm-api.owner-approval-card")
 
 MAX_DRAFT_PREVIEW_LENGTH = 300
-MAX_SUMMARY_LINE_LENGTH = 320
+MAX_SUMMARY_LINE_LENGTH = 240
 ESCALATION_QUOTE_MAX_LENGTH = 300
 OPT_OUT_QUOTE_MAX_LENGTH = 200
 PENDING_APPROVALS_LOOKUP_LIMIT = 200
@@ -73,14 +73,16 @@ def preview_draft(draft: str) -> str:
 
 def summary_line(text: Optional[str]) -> str:
     trimmed = re.sub(r"\s+", " ", text or "").strip()
-    return f"{trimmed[:MAX_SUMMARY_LINE_LENGTH].rstrip()}…" if len(trimmed) > MAX_SUMMARY_LINE_LENGTH else trimmed
+    if len(trimmed) <= MAX_SUMMARY_LINE_LENGTH:
+        return trimmed
+    return f"{trimmed[:MAX_SUMMARY_LINE_LENGTH].rsplit(' ', 1)[0].rstrip()}…"
 
 
-def build_approval_card_text(*, lead_display_name: str, draft: str, code: str) -> str:
+def build_approval_card_text(*, lead_display_name: str, draft: str) -> str:
     return (
-        f"New draft for {lead_display_name}:\n"
+        f"*{lead_display_name}*: a reply is ready\n"
         f'"{preview_draft(draft)}"\n\n'
-        f"Reply {code} 1 to send, {code} 2 to revise, {code} 3 to skip."
+        "Swipe to reply to this message with *send* or *skip*, or type what to change."
     )
 
 
@@ -93,7 +95,7 @@ def build_handover_summary_block(summary: Optional[dict[str, Any]] = None) -> st
         return ""
     lines = []
     if headline:
-        lines.append(f"Where it stands: {headline}")
+        lines.append(headline)
     if next_step:
         lines.append(f"Next: {next_step}")
     if summary.get("stale"):
@@ -105,22 +107,25 @@ def build_handover_card_text(
     *,
     lead_display_name: str,
     verdict: str,
-    code: str,
     summary: Optional[dict[str, Any]] = None,
 ) -> str:
     if verdict in ("won", "lost"):
         label = "Won" if verdict == "won" else "Lost"
-        question = (
-            f"{lead_display_name} — looks like this one's {label}. "
-            f"Reply {code} 1 to mark it {label}, {code} 2 if it's still open and I should carry on, {code} 3 to leave it with you."
-        )
+        choices = [
+            f"This looks *{label}*. Swipe to reply to this message with:",
+            f"1 = Yes, mark it {label}",
+            "2 = Still open, let the AI continue",
+            "3 = Leave it with me",
+        ]
     else:
-        question = (
-            f"{lead_display_name} — is this one still going? "
-            f"Reply {code} 1 if you're on it, {code} 2 to hand it back to me, {code} 3 if it's finished."
-        )
+        choices = [
+            "Is this chat still active? Swipe to reply to this message with:",
+            "1 = Yes, I'm handling it",
+            "2 = Let the AI continue",
+            "3 = Finished, close it",
+        ]
     block = build_handover_summary_block(summary)
-    return f"{block}\n\n{question}" if block else question
+    return "\n".join([f"*{lead_display_name}*", *([block] if block else []), "", *choices])
 
 
 def build_escalation_alert_text(*, lead_display_name: str, reason: str, last_lead_message: Optional[str] = None) -> str:
@@ -156,6 +161,15 @@ def build_opt_out_alert_text(*, lead_display_name: str, last_lead_message: Optio
     return "\n".join(lines)
 
 
+async def _remember_card_message(approval_id: Any, organization_id: Any, sent: Any) -> None:
+    """So a swipe-reply finds its card. Without it the owner has to type the customer's name."""
+    message_id = sent.get("providerMessageId") if isinstance(sent, dict) else None
+    if approval_id and message_id:
+        from app.ai_brain_approval import record_approval_card_message
+        await record_approval_card_message(
+            approval_id=approval_id, organization_id=organization_id, provider_message_id=message_id)
+
+
 async def send_approval_card(
     *,
     organization_id: Any,
@@ -164,16 +178,16 @@ async def send_approval_card(
     approval_id: Any,
     draft: str,
     lead_display_name: str,
-    code: str,
     notify_service: Optional[OwnerNotifyService] = None,
 ) -> None:
     svc = notify_service or get_owner_notify_service()
     try:
-        await svc.notify_owner(
+        sent = await svc.notify_owner(
             account_id=account_id,
             organization_id=organization_id,
-            text=build_approval_card_text(lead_display_name=lead_display_name, draft=draft, code=code),
+            text=build_approval_card_text(lead_display_name=lead_display_name, draft=draft),
         )
+        await _remember_card_message(approval_id, organization_id, sent)
     except Exception as error:
         logger.error(
             "Owner WhatsApp approval-card send failed safely; dashboard approval flow continues.",
@@ -243,22 +257,21 @@ async def send_handover_card(
     approval_id: Any,
     lead_display_name: str,
     verdict: str,
-    code: str,
     summary: Optional[dict[str, Any]] = None,
     notify_service: Optional[OwnerNotifyService] = None,
 ) -> None:
     svc = notify_service or get_owner_notify_service()
     try:
-        await svc.notify_owner(
+        sent = await svc.notify_owner(
             account_id=account_id,
             organization_id=organization_id,
             text=build_handover_card_text(
                 lead_display_name=lead_display_name,
                 verdict=verdict,
-                code=code,
                 summary=summary,
             ),
         )
+        await _remember_card_message(approval_id, organization_id, sent)
     except Exception as error:
         logger.error(
             "Owner WhatsApp handover-card send failed safely; conversation stays owner-handled.",

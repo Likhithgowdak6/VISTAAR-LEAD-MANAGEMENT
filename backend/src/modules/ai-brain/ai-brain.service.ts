@@ -898,7 +898,6 @@ const handleInboundMessageTurn = async ({
         approvalId: newlyPendingApproval._id,
         draft: result.message,
         leadDisplayName: conversation.displayName,
-        code: newlyPendingApproval.code,
       });
     }
 
@@ -1080,7 +1079,6 @@ export const resolveApprovalForActor = async ({
         approvalId: updated._id,
         draft: result.message,
         leadDisplayName: conversation.displayName,
-        code: updated.code,
       });
     }
 

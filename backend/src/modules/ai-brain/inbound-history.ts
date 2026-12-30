@@ -23,7 +23,7 @@ export const GREETING_KEY_PREFIX = 'ai-greeting:';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Past this, their message is a new conversation rather than an answer to our last one. */
-const ANSWERING_WINDOW_MS = 72 * HOUR_MS;
+export const ANSWERING_WINDOW_MS = 72 * HOUR_MS;
 /** A second "hi" inside this is the same hello. */
 const GREETED_WINDOW_MS = 12 * HOUR_MS;
 const DAY_MS = 24 * HOUR_MS;

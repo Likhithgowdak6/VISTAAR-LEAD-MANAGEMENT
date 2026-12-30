@@ -8,7 +8,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LATE_REPLY_AFTER_MS } from '../../../constants/late-reply.js';
+import { LATE_REPLY_AFTER_MS, LATE_REPLY_TO_AI_AFTER_MS } from '../../../constants/late-reply.js';
 
 vi.mock('../../../config/env.js', () => ({
   env: { NODE_ENV: 'test', LOG_LEVEL: 'silent', AI_BRAIN_ENABLED: true },
@@ -364,6 +364,72 @@ it('leaves a message that is two hours late to a person, but still keeps its rem
   expect(handleAutomation).not.toHaveBeenCalled();
   expect(extractLeadCommitment).toHaveBeenCalledTimes(1);
   expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'message_too_old' });
+});
+
+describe('the customer was answering the AI, and their message reached us late', () => {
+  const answering = (extra = {}) => {
+    thread = [
+      inbound('m0', 'Do you have a hall?', -40),
+      outbound('q1', 'Yes. Which date?', -39, extra),
+      inbound('m1', '14 Feb', 0),
+    ];
+    // What the database holds for a turn that has just been opened.
+    openTurn('m1');
+  };
+  /** Production's order: the first look, then the sweep a minute later. */
+  const readTwice = async () => {
+    await worker().runInboundTurn(turnFor('m1', '14 Feb'));
+    clock += 2 * MINUTE;
+    await worker().recoverDueTurns();
+  };
+
+  it('is answered, after a minute for the rest of the backlog to arrive', async () => {
+    clock += 120 * MINUTE;
+    answering();
+    await worker().runInboundTurn(turnFor('m1', '14 Feb'));
+
+    expect(handleAutomation).not.toHaveBeenCalled();
+    expect(conversation.aiTurn).toMatchObject({ status: 'retry', reason: 'catching_up' });
+
+    clock += 2 * MINUTE;
+    await worker().recoverDueTurns();
+
+    expect(handleAutomation).toHaveBeenCalledTimes(1);
+    expect(conversation.aiTurn.status).toBe('replied');
+  });
+
+  it('is left alone when a colleague turns out to have answered on the phone', async () => {
+    clock += 120 * MINUTE;
+    answering();
+    await worker().runInboundTurn(turnFor('m1', '14 Feb'));
+    thread.push(outbound('staff', 'Booked for you', 5, { authoredBy: 'human', sentByUserId: 'u1', idempotencyKey: 'k' }));
+    clock += 2 * MINUTE;
+    await worker().recoverDueTurns();
+
+    expect(handleAutomation).not.toHaveBeenCalled();
+    expect(conversation.aiTurn.reason).toBe('answered_by_staff');
+  });
+
+  it.each([
+    ['a person, not the AI, wrote last', { authoredBy: 'human', sentByUserId: 'u1', idempotencyKey: 'k' }, 120],
+    ['the AI message never reached them', { status: 'failed_permanent' }, 120],
+    ['the AI message is from an old conversation', { sentAt: new Date(START - 5 * 24 * 60 * MINUTE) }, 120],
+    ['it is later than half a day', {}, LATE_REPLY_TO_AI_AFTER_MS / MINUTE + 1],
+  ])('is left for a person when %s', async (_label, extra, late) => {
+    clock += late * MINUTE;
+    answering(extra);
+    await readTwice();
+
+    expect(handleAutomation).not.toHaveBeenCalled();
+    expect(conversation.aiTurn).toMatchObject({ status: 'waiting', reason: 'message_too_old' });
+  });
+
+  it('is answered straight away when they simply took 35 minutes to write back', async () => {
+    answering();
+    await worker().runInboundTurn(turnFor('m1', '14 Feb'));
+
+    expect(handleAutomation).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('has time for every retry before it is too late', () => {

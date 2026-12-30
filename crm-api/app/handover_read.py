@@ -25,6 +25,7 @@ from app.ai_brain_approval import (
 )
 from app.ai_brain_service import classify_conversation_outcome as default_classify_conversation_outcome
 from app.config import settings
+from app.encryption import CONTACT_PHONE, decrypt_string
 from app.conversations_repository import (
     find_conversations_due_for_handover_read as default_find_conversations_due_for_handover_read,
     update_automation_state as default_update_automation_state,
@@ -51,6 +52,22 @@ def _utc(value: Any) -> datetime | None:
     if not isinstance(value, datetime):
         return None
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def lead_label(conversation: dict[str, Any]) -> str:
+    """The customer's name, with their number when the name alone ("S") says too little."""
+    name = str(conversation.get("displayName") or "").strip()
+    if len(name) >= 3:
+        return name
+    try:
+        contact = await db.get_database()["contacts"].find_one(
+            {"_id": conversation.get("contactId"), "organizationId": conversation.get("organizationId")},
+            {"encryptedPhone": 1})
+        phone = decrypt_string((contact or {}).get("encryptedPhone"), CONTACT_PHONE)
+    except Exception as error:  # noqa: BLE001 - the question matters more than the number
+        logger.warning("Could not read a lead's number for the morning card (%s).", type(error).__name__)
+        phone = None
+    return f"{name or 'Unknown lead'} ({phone})" if phone else name or "Unknown lead"
 
 
 def already_asked(card: dict[str, Any] | None, conversation: dict[str, Any], now: datetime) -> bool:
@@ -156,15 +173,14 @@ class HandoverReadService:
             reason=REALTIME_REASONS["AI_PENDING"],
         )
 
-        if approval and approval.get("code"):
+        if approval:
             await self.send_handover_card_fn(
                 organization_id=org_id,
                 account_id=conversation.get("whatsappAccountId"),
                 conversation_id=conv_id,
                 approval_id=approval["_id"],
-                lead_display_name=conversation.get("displayName") or "Unknown lead",
+                lead_display_name=await lead_label(conversation),
                 verdict=verdict,
-                code=approval["code"],
                 summary={"headline": reasoning} if reasoning else None,
             )
 

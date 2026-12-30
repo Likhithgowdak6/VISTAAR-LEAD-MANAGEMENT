@@ -12,6 +12,7 @@ router = APIRouter()
 class OwnerReplyBody(BaseModel):
     organizationId: str = Field(pattern=r"^[a-fA-F0-9]{24}$")
     text: str = Field(min_length=1, max_length=200)
+    quotedMessageId: str | None = Field(default=None, max_length=256)
 
 @router.post("/owner-reply")
 async def owner_reply(body: OwnerReplyBody, request: Request):
@@ -23,5 +24,6 @@ async def owner_reply(body: OwnerReplyBody, request: Request):
     org = ObjectId(body.organizationId)
     if not await db.get_database().organizations.find_one({"_id": org, "status": "active"}):
         raise error(404, "ORGANIZATION_NOT_FOUND", "Workspace not found.")
-    handled = await get_payment_follow_up_service().handle_owner_reply(org, body.text)
+    handled = await get_payment_follow_up_service().handle_owner_reply(
+        org, body.text, quoted_message_id=body.quotedMessageId)
     return {"data": {"handled": handled}}

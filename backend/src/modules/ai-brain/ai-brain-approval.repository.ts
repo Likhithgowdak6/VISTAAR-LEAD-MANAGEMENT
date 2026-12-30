@@ -105,7 +105,8 @@ export const upsertPendingApproval = async ({
       status: AI_BRAIN_APPROVAL_STATUSES.PENDING,
     },
     {
-      $set: { draft, facts, code, kind, handoverVerdict },
+      // A revised draft is a new card: swiping on the old message must not send the new wording.
+      $set: { draft, facts, code, kind, handoverVerdict, cardMessageIds: [] },
       $setOnInsert: {
         organizationId: toObjectId(organizationId),
         conversationId: toObjectId(conversationId),
@@ -115,6 +116,21 @@ export const upsertPendingApproval = async ({
     { upsert: true, returnDocument: 'after', runValidators: true, session },
   ).exec();
 };
+
+/** Remembers which WhatsApp message carried the card. */
+export const recordApprovalCardMessage = ({
+  approvalId,
+  organizationId,
+  providerMessageId,
+}: {
+  approvalId: ObjectIdLike;
+  organizationId: ObjectIdLike;
+  providerMessageId: string;
+}) =>
+  AiBrainApproval.updateOne(
+    { _id: approvalId, organizationId },
+    { $addToSet: { cardMessageIds: providerMessageId } },
+  ).exec();
 
 export interface FindPendingApprovalParams {
   organizationId?: ObjectIdLike;

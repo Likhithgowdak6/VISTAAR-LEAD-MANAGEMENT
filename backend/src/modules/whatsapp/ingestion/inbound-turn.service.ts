@@ -20,7 +20,8 @@ import { type HydratedDocument } from 'mongoose';
 
 import { env } from '../../../config/env.js';
 import { logger as defaultLogger } from '../../../config/logger.js';
-import { isTooLateToAnswer } from '../../../constants/late-reply.js';
+import { isTooLateToAnswer, LATE_REPLY_TO_AI_AFTER_MS } from '../../../constants/late-reply.js';
+import { MESSAGE_AUTHORS } from '../../../constants/message-authors.js';
 import { MESSAGE_DIRECTIONS } from '../../../constants/message-directions.js';
 import { buildTranscript } from '../../ai-brain/ai-brain-transcript.js';
 import { MESSAGE_TYPES, type MessageType } from '../../../constants/message-types.js';
@@ -33,7 +34,7 @@ import {
   turnOutcome,
   type AiTurnOutcome,
 } from '../../ai-brain/ai-turn-outcome.js';
-import { isStaffReply, REACHED_CUSTOMER } from '../../ai-brain/inbound-history.js';
+import { ANSWERING_WINDOW_MS, isStaffReply, REACHED_CUSTOMER } from '../../ai-brain/inbound-history.js';
 import {
   checkForEndlessChat,
   LOOP_GUARD_MESSAGE_LIMIT,
@@ -144,6 +145,47 @@ export const answeredByStaff = (
 
   return messages.slice(0, Math.max(0, start)).some(isStaffReply);
 };
+
+/**
+ * Whether the customer was answering the AI: the last thing that reached them before this message
+ * was the AI's, and recent enough to be the same conversation.
+ */
+export const answersTheAi = (
+  /** Newest first, as the repository returns them. */
+  messages: readonly ThreadMessage[],
+  lastMessageId: ObjectIdLike | string,
+): boolean => {
+  const start = messages.findIndex((message) => message._id.toString() === lastMessageId.toString());
+
+  if (start === -1) {
+    return false;
+  }
+
+  const before = messages
+    .slice(start + 1)
+    .find(
+      (message) =>
+        message.direction === MESSAGE_DIRECTIONS.OUT && REACHED_CUSTOMER.has(message.status ?? ''),
+    );
+
+  return (
+    before?.authoredBy === MESSAGE_AUTHORS.AI &&
+    timeOf(messages[start]!) - timeOf(before) <= ANSWERING_WINDOW_MS
+  );
+};
+
+/** Late, and not the answer to something the AI said that is still worth replying to. */
+const leaveForAPerson = (
+  messages: readonly ThreadMessage[],
+  messageId: ObjectIdLike | string,
+  sentAt: Date | null | undefined,
+  now: Date,
+): boolean =>
+  isTooLateToAnswer(sentAt, now) &&
+  !(
+    now.getTime() - sentAt!.getTime() <= LATE_REPLY_TO_AI_AFTER_MS &&
+    answersTheAi(messages, messageId)
+  );
 
 /** Every method optional: a caller without durable turns still gets its messages answered. */
 export interface InboundTurnRepository {
@@ -411,8 +453,19 @@ export const createInboundTurnService = ({
       return turnOutcome('skipped', AI_TURN_REASONS.ANSWERED_BY_STAFF);
     }
 
-    if (isTooLateToAnswer(sentAt, now())) {
+    if (leaveForAPerson(messages, turn.messageId, sentAt, now())) {
       return turnOutcome('waiting', AI_ELIGIBILITY_REASONS.MESSAGE_TOO_OLD);
+    }
+
+    // A reconnected number hands its backlog over in pieces. Come back in a minute, when anything
+    // a colleague typed on the phone meanwhile is in the thread too.
+    if (
+      isTooLateToAnswer(sentAt, now()) &&
+      conversation.aiAutomationEnabled &&
+      conversation.aiTurn &&
+      !conversation.aiTurn.reason
+    ) {
+      return turnOutcome('retry', AI_TURN_REASONS.CATCHING_UP);
     }
 
     const generationStart = now().getTime();
@@ -547,7 +600,7 @@ export const createInboundTurnService = ({
           (message) => message._id.toString() === open.messageId.toString(),
         );
 
-        if (!last || isTooLateToAnswer(last.sentAt, now())) {
+        if (!last || leaveForAPerson(messages, open.messageId, last.sentAt, now())) {
           await conversationRepository.finishAiTurn?.({
             conversationId,
             organizationId,

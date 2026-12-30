@@ -225,7 +225,6 @@ describe('runMorningRead - verdict to action', () => {
           conversationId: 'conv-1',
           leadDisplayName: 'Riya Sharma',
           verdict: decision,
-          code: 'H4',
         }),
       );
       expect(h.sendApprovalCard).not.toHaveBeenCalled();
@@ -263,7 +262,7 @@ describe('runMorningRead - verdict to action', () => {
       ];
       expect(params.kind).toBeUndefined();
       expect(h.sendApprovalCard).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'H4', draft: expect.stringContaining('lock the date') }),
+        expect.objectContaining({ draft: expect.stringContaining('lock the date') }),
       );
       expect(h.sendHandoverCard).not.toHaveBeenCalled();
       expect(result).toMatchObject({ replyCards: 1 });

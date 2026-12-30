@@ -33,7 +33,9 @@ from app.daily_jobs_runner import (
     create_morning_read_runner,
 )
 from app.daily_scheduler import DailyScheduler, create_daily_scheduler
+from app.takeover import STAFF
 from app.digest import (
+    SECTION_LIMIT,
     ALL_CLEAR_TEXT,
     DigestService,
     compose_digest_text,
@@ -249,18 +251,39 @@ def test_compose_digest_text():
 
     rich_content = {
         "newLeadCount": 3,
-        "waiting": [{"code": "A1", "leadDisplayName": "Alice", "hoursOld": 2}],
-        "parked": [{"leadDisplayName": "Bob", "reason": "Paused for manual follow up"}],
+        "waiting": [
+            {"leadDisplayName": "Alice", "hoursOld": 2},
+            {"leadDisplayName": "Shiva Prakash", "hoursOld": 72, "isQuestion": True},
+        ],
+        "parked": [
+            {"leadDisplayName": "Bob", "reason": "Paused for manual follow up"},
+            {"leadDisplayName": "Dev", "reason": STAFF},
+        ],
         "goingCold": [{"leadDisplayName": "Charlie", "nurtureStep": 3}],
     }
     text = compose_digest_text(rich_content)
-    assert "Good morning — 3 new leads in the last 24h." in text
-    assert "*Waiting on you*" in text
-    assert "• A1 Alice (2 hrs old)" in text
-    assert "*Parked for you*" in text
-    assert "• Bob — Paused for manual follow up" in text
-    assert "*About to go cold*" in text
-    assert "• Charlie (nudge 3 sent, no reply)" in text
+    assert text == (
+        "Good morning! 3 new leads in the last 24 hours.\n\n"
+        "*Replies waiting for your OK*\n• Alice, 2 hours\n"
+        "Swipe to reply on the draft with *send* or *skip*.\n\n"
+        "*Are these chats still active?*\n• Shiva Prakash, 3 days\n"
+        "Swipe to reply on their message with 1, 2 or 3, or type the name too, "
+        'e.g. "Shiva Prakash 1".\n\n'
+        "*With you, AI is off*\n• Bob: Paused for manual follow up\n• Dev\n\n"
+        "*No answer to our follow-ups*\n• Charlie, 3 follow-ups sent")
+
+
+def test_the_digest_stays_short_when_many_are_waiting():
+    def parked(count):
+        return compose_digest_text({"newLeadCount": 1, "parked": [
+            {"leadDisplayName": f"Lead {i}", "reason": "x" * 30 + " " + "y" * 90} for i in range(count)]})
+
+    assert parked(8).count("•") == 5
+    assert "+ 3 more in the CRM" in parked(8)
+    assert "• Lead 0: " + "x" * 30 + "…" in parked(8)
+    # A full page may not be everyone, so it does not claim a number.
+    assert "+ more in the CRM" in parked(SECTION_LIMIT)
+    assert "more in the CRM" not in parked(5)
 
 
 @pytest.mark.asyncio

@@ -430,6 +430,7 @@ export const createInboundMessageRouter = ({
             whatsappAccountId,
             text: inboundMessage.text,
             messageId: inboundMessage.messageId,
+            quotedMessageId: inboundMessage.quotedProviderId ?? null,
             sentAt: resolveProviderTimestamp(inboundMessage.timestamp),
           });
         } catch (error: unknown) {
@@ -518,6 +519,7 @@ export const createInboundMessageRouter = ({
           whatsappAccountId,
           text: inboundMessage.text,
           messageId: inboundMessage.messageId,
+          quotedMessageId: inboundMessage.quotedProviderId ?? null,
           sentAt: resolveProviderTimestamp(inboundMessage.timestamp),
         });
         return;

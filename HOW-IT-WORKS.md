@@ -107,7 +107,7 @@ Something on tomorrow? Your phone rings with the names.
 Nothing on tomorrow? No call. Silence means clear.
     ↓
 Day after the booking: "💰 Likhith (12 Sep) has finished. Payment collected?
-                      Reply B4 collected or B4 pending"
+                      Swipe to reply with received or pending"
     ↓
 You say collected  → done, nothing more said
 You say pending    → client gets ONE polite reminder, then it's assigned to you

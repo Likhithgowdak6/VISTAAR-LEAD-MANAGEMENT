@@ -125,7 +125,7 @@ async def test_payment_prompt_goes_out_on_the_bookings_account(database):
 
     assert len(notify.calls) == 1
     assert notify.calls[0]["account_id"] == booking["whatsappAccountId"]
-    assert "has finished. Payment collected?" in notify.calls[0]["text"]
+    assert "has finished. Has the payment come in?" in notify.calls[0]["text"]
     release.assert_not_awaited()
 
 
@@ -149,7 +149,7 @@ async def test_owner_reply_is_answered_on_the_account_the_owner_wrote_from(datab
     assert await service.handle_owner_reply(ObjectId(), "Z9 pending", account_id=owner_account)
 
     assert notify.calls[0]["account_id"] == owner_account
-    assert "open payment question for code Z9" in notify.calls[0]["text"]
+    assert "already closed" in notify.calls[0]["text"]
 
 
 @pytest.mark.asyncio
@@ -172,11 +172,11 @@ async def test_legacy_reminder_confirmation_uses_the_bookings_account(database):
 
 def test_payment_messages_are_not_written_for_photographers():
     chase = build_payment_chase_message("Priya")
-    prompt = build_payment_prompt("Priya Nair", NOW, "B4")
+    prompt = build_payment_prompt("Priya Nair", NOW)
     for text in (chase, prompt):
         assert "photo" not in text.lower() and "shoot" not in text.lower()
     assert chase.startswith("Hi Priya,") and "payment for your booking is still pending" in chase
-    assert "*B4 collected*" in prompt and "*B4 pending*" in prompt
+    assert "with *received* or *pending*" in prompt
 
 
 # --- Booking countdown and the owner approval card -----------------------------------------------

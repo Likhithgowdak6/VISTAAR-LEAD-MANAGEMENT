@@ -260,7 +260,8 @@ describe('sendEscalationAlert', () => {
 // sendApprovalCard
 // --------------------------------------------------------------------------
 describe('sendApprovalCard', () => {
-  it('composes the card text with the code and draft, and sends it through notifyOwner', async () => {
+  it('sends the name, the draft and how to answer, with no code, and remembers the message', async () => {
+    const recordCardMessage = vi.fn().mockResolvedValue(undefined);
     const notifyOwner = vi.fn().mockResolvedValue({ providerMessageId: 'MSG-1' });
 
     await sendApprovalCard({
@@ -270,18 +271,22 @@ describe('sendApprovalCard', () => {
       approvalId: 'appr-1',
       draft: 'Yes, we do house-warming shoots.',
       leadDisplayName: 'Riya Sharma',
-      code: 'A7',
+      recordCardMessage,
       notifyOwner,
     });
 
     expect(notifyOwner).toHaveBeenCalledWith({
       accountId: 'account-1',
       organizationId: 'org-1',
-      text: expect.stringContaining('A7 1 to send, A7 2 to revise, A7 3 to skip'),
+      text:
+        '*Riya Sharma*: a reply is ready\n"Yes, we do house-warming shoots."\n\n' +
+        'Swipe to reply to this message with *send* or *skip*, or type what to change.',
     });
-    const [{ text }] = notifyOwner.mock.calls[0];
-    expect(text).toContain('New draft for Riya Sharma');
-    expect(text).toContain('Yes, we do house-warming shoots.');
+    expect(recordCardMessage).toHaveBeenCalledWith({
+      approvalId: 'appr-1',
+      organizationId: 'org-1',
+      providerMessageId: 'MSG-1',
+    });
   });
 
   it('is failure-isolated: a notifyOwner throw never propagates out of sendApprovalCard', async () => {
@@ -296,7 +301,6 @@ describe('sendApprovalCard', () => {
         approvalId: 'appr-1',
         draft: 'Draft text',
         leadDisplayName: 'Riya Sharma',
-        code: 'A7',
         notifyOwner,
         logger,
       }),
@@ -314,7 +318,12 @@ describe('handleOwnerApprovalReply', () => {
   const whatsappAccountId = 'account-1';
 
   const createHarness = (
-    pendingApprovals: Array<{ _id: string; conversationId: string; code: string }>,
+    pendingApprovals: Array<{
+      _id: string;
+      conversationId: string;
+      code: string;
+      cardMessageIds?: string[];
+    }>,
     escalatedConversation: { _id: string; displayName: string } | null = null,
     // What the assistant's dispatcher decides this message was. Defaults to answering it, which
     // is what happens to anything that is not an order about a parked lead.
@@ -347,8 +356,9 @@ describe('handleOwnerApprovalReply', () => {
       handleOwnerQuestion,
       handleOwnerPaymentReply,
       ownerActor,
-      run: (text: string, arrivedLate = false) =>
+      run: (text: string, arrivedLate = false, quotedMessageId: string | null = null) =>
         handleOwnerApprovalReply({
+          quotedMessageId,
           organizationId,
           whatsappAccountId,
           text,
@@ -411,7 +421,7 @@ describe('handleOwnerApprovalReply', () => {
       await h.run('make it warmer');
 
       expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
-      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('A7, B3');
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('• Lead conv-1\n• Lead conv-2');
     });
 
     it('answers a question about the business without touching the open draft', async () => {
@@ -423,7 +433,7 @@ describe('handleOwnerApprovalReply', () => {
       expect(h.notifyOwner.mock.calls[0]![0].text).toBe('You have 3 birthday bookings.');
     });
 
-    it.each(['A7 1', 'A7 make it warmer', 'yes', '2'])(
+    it.each(['A7 1', 'A7 make it warmer', 'yes', 'send'])(
       'never asks the assistant about a plain answer to a card: %s',
       async (text) => {
         const h = createHarness([draft]);
@@ -434,12 +444,20 @@ describe('handleOwnerApprovalReply', () => {
       },
     );
 
+    it('asks what to change when an old-style "2" answers a draft', async () => {
+      const h = createHarness([draft]);
+      await h.run('2');
+
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('what should I change?');
+    });
+
     it('says so when an approval names a draft that is no longer open', async () => {
       const h = createHarness([]);
       await h.run('A7 1');
 
       expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
-      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('A7');
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('already closed');
     });
   });
 
@@ -630,7 +648,7 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: 'Sent ✅',
+      text: 'Lead conv-1: Sent ✅',
     });
   });
 
@@ -655,7 +673,7 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: 'Skipped.',
+      text: 'Lead conv-1: Skipped.',
     });
   });
 
@@ -675,7 +693,7 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).not.toHaveBeenCalled();
   });
 
-  it('replies with the still-pending codes when ambiguous (2+ pending, no code)', async () => {
+  it('asks which customer when several drafts are open and the reply names none', async () => {
     const h = createHarness([
       { _id: 'appr-1', conversationId: 'conv-1', code: 'A7' },
       { _id: 'appr-2', conversationId: 'conv-2', code: 'B3' },
@@ -687,11 +705,11 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: expect.stringContaining('A7, B3'),
+      text: expect.stringContaining('• Lead conv-1\n• Lead conv-2'),
     });
   });
 
-  it('replies that the code is unknown rather than guessing', async () => {
+  it('says it is closed when an old code is unknown, rather than guessing', async () => {
     const h = createHarness([{ _id: 'appr-1', conversationId: 'conv-1', code: 'A7' }]);
 
     await h.run('Z9 1');
@@ -700,7 +718,7 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: expect.stringContaining('Z9'),
+      text: expect.stringContaining('already closed'),
     });
   });
 
@@ -721,6 +739,64 @@ describe('handleOwnerApprovalReply', () => {
     );
   });
 
+  describe('swiping on a card, or typing the name', () => {
+    const drafts = [
+      { _id: 'appr-1', conversationId: 'conv-1', code: 'A7', cardMessageIds: ['CARD-1'] },
+      { _id: 'appr-2', conversationId: 'conv-2', code: 'B3', cardMessageIds: ['CARD-2'] },
+    ];
+
+    it.each([
+      ['send', AI_BRAIN_APPROVAL_RESOLUTIONS.APPROVE, ''],
+      ['skip', AI_BRAIN_APPROVAL_RESOLUTIONS.SKIP, ''],
+      ['say the hall is free', AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT, 'say the hall is free'],
+    ])('"%s" swiped on a card is about that customer only', async (text, verdict, instruction) => {
+      const h = createHarness(drafts);
+      await h.run(text, false, 'CARD-2');
+
+      expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+      expect(h.resolveApprovalForActor).toHaveBeenCalledTimes(1);
+      expect(h.resolveApprovalForActor).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: 'conv-2', verdict, instruction }),
+      );
+    });
+
+    it.each(['send', 'yes', '2'])('never guesses when "%s" is swiped on another message', async (text) => {
+      const h = createHarness([drafts[0]!]);
+      await h.run(text, false, 'SOME-OLD-MESSAGE');
+
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('Which customer is this for?');
+    });
+
+    it('takes the typed name', async () => {
+      const h = createHarness(drafts);
+      await h.run('Lead conv-2 send');
+
+      expect(h.resolveApprovalForActor).toHaveBeenCalledTimes(1);
+      expect(h.resolveApprovalForActor).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: 'conv-2', verdict: 'approve' }),
+      );
+    });
+
+    it('asks which one when the typed name fits several', async () => {
+      const h = createHarness(drafts);
+      await h.run('Lead send');
+
+      expect(h.resolveApprovalForActor).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('• Lead conv-1\n• Lead conv-2');
+    });
+
+    it('passes the swiped message on, for a payment question', async () => {
+      const h = createHarness([]);
+      h.handleOwnerPaymentReply.mockResolvedValue(true);
+      await h.run('received', false, 'PAY-1');
+
+      expect(h.handleOwnerPaymentReply).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'received', quotedMessageId: 'PAY-1' }),
+      );
+    });
+  });
+
   it('never throws, even when resolving one segment fails', async () => {
     const h = createHarness([{ _id: 'appr-1', conversationId: 'conv-1', code: 'A7' }]);
     h.resolveApprovalForActor.mockRejectedValue(new Error('boom'));
@@ -733,79 +809,50 @@ describe('handleOwnerApprovalReply', () => {
 // Handover cards (Phase 5): the card text, the 1/2/3 mapping, and what each answer applies.
 // --------------------------------------------------------------------------
 describe('buildHandoverCardText', () => {
-  it('asks the owner to confirm a "won" reading rather than announcing it', () => {
-    const text = buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict: 'won', code: 'H4' });
-
-    expect(text).toBe(
-      "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open and I should carry on, H4 3 to leave it with you.",
-    );
-  });
-
-  it('uses the Lost wording for a "lost" reading', () => {
-    const text = buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict: 'lost', code: 'H4' });
-
-    expect(text).toContain("looks like this one's Lost");
-    expect(text).toContain('H4 1 to mark it Lost');
-  });
-
-  it('asks what is happening for an "unclear" reading', () => {
-    const text = buildHandoverCardText({
-      leadDisplayName: 'Riya Sharma',
-      verdict: 'unclear',
-      code: 'H4',
-    });
-
-    expect(text).toBe(
-      "Riya Sharma — is this one still going? Reply H4 1 if you're on it, H4 2 to hand it back to me, H4 3 if it's finished.",
-    );
-  });
-});
-
-describe('the handover card\'s summary block', () => {
   const summary = {
     headline: 'Riya wants candid wedding photography in Pune on 14 Feb.',
     suggestedNextStep: 'Confirm the date and send the two-photographer option.',
   };
+  const active =
+    'Is this chat still active? Swipe to reply to this message with:\n' +
+    "1 = Yes, I'm handling it\n2 = Let the AI continue\n3 = Finished, close it";
 
-  it('carries the catch-up read above the question, so the owner can answer without scrolling', () => {
-    const text = buildHandoverCardText({
-      leadDisplayName: 'Riya Sharma',
-      verdict: 'won',
-      code: 'H4',
-      summary,
-    });
-
-    expect(text).toBe(
-      'Where it stands: Riya wants candid wedding photography in Pune on 14 Feb.\n' +
-        'Next: Confirm the date and send the two-photographer option.\n\n' +
-        "Riya Sharma — looks like this one's Won. Reply H4 1 to mark it Won, H4 2 if it's still open and I should carry on, H4 3 to leave it with you.",
+  it('names the customer, says where the chat stands, and explains every answer', () => {
+    expect(
+      buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict: 'unclear', summary }),
+    ).toBe(
+      '*Riya Sharma*\nRiya wants candid wedding photography in Pune on 14 Feb.\n' +
+        `Next: Confirm the date and send the two-photographer option.\n\n${active}`,
     );
+  });
+
+  it.each([
+    ['won', 'Won'],
+    ['lost', 'Lost'],
+  ])('asks the owner to confirm a "%s" reading rather than announcing it', (verdict, label) => {
+    expect(buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict })).toBe(
+      `*Riya Sharma*\n\nThis looks *${label}*. Swipe to reply to this message with:\n` +
+        `1 = Yes, mark it ${label}\n2 = Still open, let the AI continue\n3 = Leave it with me`,
+    );
+  });
+
+  it('is only the name and the question when there is no summary', () => {
+    const bare = `*Riya Sharma*\n\n${active}`;
+
+    expect(buildHandoverCardText({ leadDisplayName: 'Riya Sharma', verdict: 'unclear' })).toBe(bare);
+    expect(
+      buildHandoverCardText({
+        leadDisplayName: 'Riya Sharma',
+        verdict: 'unclear',
+        summary: { headline: '   ', suggestedNextStep: '' },
+      }),
+    ).toBe(bare);
   });
 
   it('says out loud that the read predates the latest messages', () => {
     expect(buildHandoverSummaryBlock({ ...summary, stale: true })).toContain(
       '(Read before the latest messages.)',
     );
-  });
-
-  it('leaves the card exactly as it was when there is no summary', () => {
-    const withNothing = buildHandoverCardText({
-      leadDisplayName: 'Riya Sharma',
-      verdict: 'unclear',
-      code: 'H4',
-    });
-
-    expect(withNothing).toBe(
-      "Riya Sharma — is this one still going? Reply H4 1 if you're on it, H4 2 to hand it back to me, H4 3 if it's finished.",
-    );
-    expect(
-      buildHandoverCardText({
-        leadDisplayName: 'Riya Sharma',
-        verdict: 'unclear',
-        code: 'H4',
-        summary: { headline: '   ', suggestedNextStep: '' },
-      }),
-    ).toBe(withNothing);
   });
 
   it('drops a half-empty summary to the half that exists rather than printing a blank label', () => {
@@ -815,15 +862,14 @@ describe('the handover card\'s summary block', () => {
     expect(buildHandoverSummaryBlock(null)).toBe('');
   });
 
-  it('keeps the card readable on a phone: long lines are collapsed and truncated', () => {
-    const block = buildHandoverSummaryBlock({
-      headline: `${'wedding '.repeat(40)}`,
+  it('keeps the card readable on a phone: long lines are collapsed and cut at a word', () => {
+    const [headlineLine, nextLine] = buildHandoverSummaryBlock({
+      headline: 'wedding '.repeat(60),
       suggestedNextStep: 'Call\n  her.',
-    });
+    }).split('\n');
 
-    const [headlineLine, nextLine] = block.split('\n');
-    expect(headlineLine!.length).toBeLessThanOrEqual('Where it stands: '.length + 161);
-    expect(headlineLine!.endsWith('…')).toBe(true);
+    expect(headlineLine!.length).toBeLessThanOrEqual(241);
+    expect(headlineLine).toMatch(/wedding…$/);
     expect(nextLine).toBe('Next: Call her.');
   });
 });
@@ -841,7 +887,6 @@ describe('sendHandoverCard', () => {
         approvalId: 'appr-1',
         leadDisplayName: 'Riya Sharma',
         verdict: 'won',
-        code: 'H4',
         notifyOwner,
         logger,
       }),
@@ -939,7 +984,7 @@ describe('applyHandoverDecision', () => {
     async (verdict) => {
       const h = createHarness();
 
-      await expect(h.run(verdict, 2)).resolves.toBe('Back on it.');
+      await expect(h.run(verdict, 2)).resolves.toBe('The AI will carry on.');
 
       expect(h.conversationRepository.updateStage).not.toHaveBeenCalled();
       expect(h.conversationRepository.updateAutomationState).toHaveBeenCalledWith(
@@ -977,7 +1022,7 @@ describe('applyHandoverDecision', () => {
   it('unclear card + 2 ("you follow up") re-enables automation AND restarts the nurture cadence', async () => {
     const h = createHarness();
 
-    await expect(h.run('unclear', 2)).resolves.toBe('Back on it.');
+    await expect(h.run('unclear', 2)).resolves.toBe('The AI will carry on.');
 
     expect(h.conversationRepository.updateAutomationState).toHaveBeenCalledWith(
       expect.objectContaining({ aiAutomationEnabled: true, aiAutomationPausedReason: null }),
@@ -990,7 +1035,7 @@ describe('applyHandoverDecision', () => {
   it('unclear card + 3 ("it\'s finished") closes the conversation', async () => {
     const h = createHarness();
 
-    await expect(h.run('unclear', 3)).resolves.toBe('Marked closed.');
+    await expect(h.run('unclear', 3)).resolves.toBe('Finished and closed.');
 
     expect(h.conversationRepository.updateStage).toHaveBeenCalledWith(
       expect.objectContaining({ stage: CONVERSATION_STAGES.CLOSED }),
@@ -1022,6 +1067,9 @@ describe('handleOwnerApprovalReply - handover cards', () => {
     const handleOwnerQuestion = vi.fn().mockResolvedValue({ kind: 'ignored' });
     const findMostRecentlyEscalatedConversation = vi.fn().mockResolvedValue(null);
     const resumeEscalatedConversationWithInstruction = vi.fn().mockResolvedValue(undefined);
+    const findConversationById = vi.fn(async ({ conversationId }: { conversationId?: unknown }) => ({
+      displayName: conversationId === 'conv-1' ? 'Riya Sharma' : 'Shiva Prakash',
+    }));
 
     return {
       listPendingApprovals,
@@ -1033,11 +1081,13 @@ describe('handleOwnerApprovalReply - handover cards', () => {
       resumeEscalatedConversationWithInstruction,
       notifyOwner,
       ownerActor,
-      run: (text: string) =>
+      run: (text: string, quotedMessageId: string | null = null) =>
         handleOwnerApprovalReply({
           organizationId,
           whatsappAccountId,
           text,
+          quotedMessageId,
+          findConversationById: findConversationById as never,
           listPendingApprovals,
           resolveApprovalForActor,
           applyHandoverDecision: applyHandoverDecisionMock as never,
@@ -1079,7 +1129,7 @@ describe('handleOwnerApprovalReply - handover cards', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: 'Marked Won.',
+      text: 'Riya Sharma: Marked Won.',
     });
   });
 
@@ -1104,7 +1154,7 @@ describe('handleOwnerApprovalReply - handover cards', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: 'Reply H4 with 1, 2 or 3.',
+      text: expect.stringMatching(/^Riya Sharma: please answer with a number\./),
     });
   });
 
@@ -1138,7 +1188,47 @@ describe('handleOwnerApprovalReply - handover cards', () => {
     await h.run('3');
 
     expect(h.applyHandoverDecision).not.toHaveBeenCalled();
-    expect(h.notifyOwner.mock.calls[0]![0].text).toContain('H4, B3');
+    expect(h.notifyOwner.mock.calls[0]![0].text).toContain(
+      '• Riya Sharma\n• Shiva Prakash',
+    );
+  });
+
+  describe('with several questions open', () => {
+    const cards = [
+      { ...handoverCard('unclear'), cardMessageIds: ['CARD-1'] },
+      {
+        ...handoverCard('unclear'),
+        _id: 'appr-2',
+        conversationId: 'conv-2',
+        code: 'B3',
+        cardMessageIds: ['CARD-2'],
+      },
+    ];
+
+    it.each([
+      ['3', 'CARD-2'],
+      ['Shiva Prakash 3', null],
+      ['shiva 3', null],
+      ['3 Shiva', null],
+      ['B3 3', null],
+    ])('"%s" (swiped on %s) closes only that customer', async (text, quoted) => {
+      const h = createHarness(cards, 'Finished and closed.');
+      await h.run(text, quoted);
+
+      expect(h.applyHandoverDecision).toHaveBeenCalledTimes(1);
+      expect(h.applyHandoverDecision).toHaveBeenCalledWith(
+        expect.objectContaining({ choice: 3, approval: expect.objectContaining({ _id: 'appr-2' }) }),
+      );
+      expect(h.notifyOwner.mock.calls[0]![0].text).toBe('Shiva Prakash: Finished and closed.');
+    });
+
+    it('does not take "skip" as "finished"', async () => {
+      const h = createHarness(cards);
+      await h.run('skip', 'CARD-2');
+
+      expect(h.applyHandoverDecision).not.toHaveBeenCalled();
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('please answer with a number');
+    });
   });
 
   it('sends "yes" to the open draft, not to the question beside it', async () => {

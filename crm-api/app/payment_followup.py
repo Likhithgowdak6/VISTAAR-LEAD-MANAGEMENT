@@ -2,7 +2,8 @@
 Payment follow-up service.
 
 A DIRECT PORT OF backend/src/modules/ai-brain/payment-followup.service.ts.
-Asks the owner about finished bookings ("B4 collected or pending?").
+Asks the owner about finished bookings. The owner swipes on the question with "received" or "pending",
+or types the name with it ("Riya received"). A code from an older question ("B4 pending") still works.
 If owner says collected -> records payment settled.
 If owner says pending -> claims payment chase, sends exactly ONE polite reminder to client,
 and assigns to owner with a follow-up task.
@@ -32,6 +33,7 @@ from app.conversations_repository import (
 )
 from app.event_date import format_event_date
 from app.outbound_messages import enqueue_outbound_message
+from app.owner_named_reply import match_by_name
 from app.owner_notify import create_owner_notify_service
 
 logger = logging.getLogger("crm-api.payment-followup")
@@ -64,13 +66,55 @@ def parse_payment_reply(text: Any) -> dict[str, Any] | None:
     }
 
 
-def build_payment_prompt(display_name: str, event_date: datetime | None, code: str) -> str:
+PAYMENT_ANSWER_PATTERN = re.compile(
+    r"^\s*(?:(.{1,80}?)[\s:,.=-]+)?((?:not\s*)?(?:collected|received|paid)|pending)\s*[.!]?\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+NOT_YET_PATTERN = re.compile(r"(?:^|\s)(?:not|no|never|\w+n['’]t|(?:has|have|is|was|did)nt)(?:\s+(?:yet|been))*$", re.IGNORECASE)
+# Words around the answer that change nothing: "yes, payment received", "full amount received".
+FILLER_PATTERN = re.compile(
+    r"\b(?:yes|yeah|ok|okay|full|fully|the|payment|amount|money|is|has|been|have|already|still)\b", re.IGNORECASE)
+# A question older than this is not what somebody means by a name and "paid".
+PAYMENT_ANSWER_WINDOW = timedelta(days=30)
+
+
+def parse_payment_answer(text: Any) -> dict[str, Any] | None:
+    """Parses 'received', 'pending' or 'Riya received'. The name is None when only the word was sent."""
+    match = PAYMENT_ANSWER_PATTERN.match(text) if isinstance(text, str) else None
+    if not match:
+        return None
+    collected = re.sub(r"\s+", "", match.group(2).lower()) in POSITIVE_ANSWERS
+    name = (match.group(1) or "").strip()
+    # "Riya not received": the name must not swallow the "not", which would turn a no into a yes.
+    if NOT_YET_PATTERN.search(name):
+        name, collected = NOT_YET_PATTERN.sub("", name).strip(), False
+    return {"name": name or None, "collected": collected}
+
+
+def read_swiped_payment_answer(text: str, display_name: Any) -> bool | None:
+    """The answer swiped onto a payment question: received or not, or None when it is neither.
+
+    "Half received" and "will be paid Friday" are neither. Nothing is recorded about money on a guess.
+    """
+    word = re.sub(r"[^\w\s]", "", text or "").strip().lower()
+    if word in ("yes", "done", "no"):
+        return word != "no"
+    answer = parse_payment_answer(text)
+    if not answer:
+        return None
+    left_over = re.sub(r"[^\w\s]", " ", FILLER_PATTERN.sub(" ", answer["name"] or "")).strip()
+    if left_over and not match_by_name(left_over, [display_name], lambda name: str(name or "")):
+        return None
+    return answer["collected"]
+
+
+def build_payment_prompt(display_name: str, event_date: datetime | None) -> str:
     """WhatsApp prompt sent to owner."""
     when = f" ({format_event_date(event_date)})" if event_date else ""
     return "\n".join([
-        f"💰 {display_name}{when} has finished. Payment collected?",
+        f"💰 *{display_name}*{when} has finished. Has the payment come in?",
         "",
-        f"Reply *{code} collected* or *{code} pending*.",
+        "Swipe to reply to this message with *received* or *pending*.",
     ])
 
 
@@ -190,11 +234,11 @@ class PaymentFollowUpService:
             if not claimed:
                 continue
 
+            asked_message_id = None
             try:
                 prompt_text = build_payment_prompt(
                     display_name=booking.get("displayName") or "This booking",
                     event_date=booking.get("eventDate"),
-                    code=code,
                 )
                 result = await self._notify_owner(
                     account_id=booking.get("whatsappAccountId"),
@@ -205,12 +249,24 @@ class PaymentFollowUpService:
                     # Nothing reached the owner, so nobody can answer this code: free the booking
                     # for the next run instead of leaving it claimed with an unasked question.
                     raise RuntimeError(f"owner prompt not delivered ({result.get('skipped') or result.get('blocked')})")
+                if isinstance(result, dict) and result.get("providerMessageId"):
+                    asked_message_id = result["providerMessageId"]
             except Exception as exc:
                 try:
                     await self.release_prompt_fn(conversation_id=conv_id, organization_id=organization_id)
                 except Exception:
                     pass
                 logger.error("Payment prompt failed for %s, claim released: %s", conv_id, exc)
+                continue
+
+            # Outside the block above: the question has been asked, so a failure here must not ask it again.
+            if asked_message_id:
+                try:
+                    await db.get_database().conversations.update_one(
+                        {"_id": conv_id, "organizationId": organization_id},
+                        {"$set": {"paymentPromptMessageId": asked_message_id}})
+                except Exception as exc:
+                    logger.warning("Could not link the payment question to its message (%s).", type(exc).__name__)
 
     async def run(self) -> None:
         """Runs payment follow-up for all active organizations."""
@@ -225,8 +281,51 @@ class PaymentFollowUpService:
             except Exception as exc:
                 logger.error("Payment follow-up failed for organization %s: %s", org["_id"], exc)
 
-    async def handle_owner_reply(self, organization_id: Any, text: str, account_id: Any = None) -> bool:
-        """Handles owner reply like 'B4 collected' or 'B4 pending'.
+    async def _open_questions(self, organization_id: Any, **match: Any) -> list[dict[str, Any]]:
+        return await db.get_database().conversations.find({
+            "organizationId": organization_id, "paymentPromptCode": {"$ne": None},
+            "paymentSettledAt": None, "deletedAt": None, "isDeleted": {"$ne": True}, **match,
+        }).sort("paymentPromptSentAt", -1).limit(50).to_list(length=50)
+
+    async def _read_without_code(
+        self, organization_id: Any, text: str, quoted_message_id: str | None, account_id: Any,
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """(the booking and answer, or None; whether the owner's message has been dealt with)."""
+        if quoted_message_id:
+            for conv in await self._open_questions(organization_id, paymentPromptMessageId=quoted_message_id):
+                collected = read_swiped_payment_answer(text, conv.get("displayName"))
+                if collected is not None:
+                    return {"conv": conv, "collected": collected}, True
+                await self._notify_owner(
+                    account_id=account_id, organization_id=organization_id,
+                    text=f"{conv.get('displayName') or 'This booking'}: please reply with just *received* or *pending*.")
+                return None, True
+
+        answer = parse_payment_answer(text)
+        # Swiped on something else: a bare word there is not about money.
+        if not answer or (quoted_message_id and not answer["name"]):
+            return None, False
+        asked = await self._open_questions(
+            organization_id, paymentPromptSentAt={"$gte": self.now_fn() - PAYMENT_ANSWER_WINDOW})
+        if answer["name"]:
+            asked = match_by_name(answer["name"], asked, lambda c: str(c.get("displayName") or ""))
+            if len(asked) == 1:
+                return {"conv": asked[0], "collected": answer["collected"]}, True
+        if not asked:
+            return None, False
+        # A bare "received" could be about anything, so it never settles a booking on its own.
+        names = "\n".join(f"• {c.get('displayName') or 'Unknown'}" for c in asked[:8])
+        await self._notify_owner(
+            account_id=account_id, organization_id=organization_id,
+            text=(f"Which booking is this for?\n{names}\n\nSwipe to reply on its payment question, "
+                  f'or type the full name, e.g. "{asked[0].get("displayName") or "Riya"} received".'))
+        return None, True
+
+    async def handle_owner_reply(self, organization_id: Any, text: str, account_id: Any = None,
+                                 quoted_message_id: str | None = None) -> bool:
+        """Handles 'received'/'pending' swiped on the question, 'Riya received', or an old 'B4 pending'.
+
+        `quoted_message_id` is the WhatsApp message the owner swiped on, when they did.
 
         `account_id` is the WhatsApp account the owner wrote from; answers go back on it. Without
         it, an answer about a booking uses the booking's account, and anything else uses the
@@ -235,8 +334,14 @@ class PaymentFollowUpService:
         Returns True if text was a payment reply, False otherwise.
         """
         parsed = parse_payment_reply(text)
+        conv = None
         if not parsed:
-            return False
+            found, handled = await self._read_without_code(
+                organization_id, text, quoted_message_id, account_id)
+            if not found:
+                return handled
+            conv = found["conv"]
+            parsed = {"code": conv.get("paymentPromptCode"), "collected": found["collected"]}
 
         code = parsed["code"]
         collected = parsed["collected"]
@@ -250,25 +355,26 @@ class PaymentFollowUpService:
 
         # Historical duplicate codes, or a rare concurrent allocation, must not select an
         # arbitrary customer's invoice. Keep custom test/adapter finders compatible.
-        if self.find_by_code_fn is default_find_conversation_by_payment_code:
+        if conv is None and self.find_by_code_fn is default_find_conversation_by_payment_code:
             matches = await db.get_database().conversations.count_documents({
                 "organizationId": organization_id, "paymentPromptCode": code,
                 "paymentSettledAt": None, "isDeleted": {"$ne": True}})
             if matches > 1:
                 await self._notify_owner(account_id=account_id, organization_id=organization_id,
-                    text="No payment reminder sent: that code matches more than one booking. Please review the bookings manually.")
+                    text="No payment reminder sent: that matches more than one booking. Please review the bookings manually.")
                 return True
 
-        conv = await self.find_by_code_fn(
-            organization_id=organization_id,
-            code=code,
-        )
+        if conv is None:
+            conv = await self.find_by_code_fn(
+                organization_id=organization_id,
+                code=code,
+            )
 
         if not conv:
             await self._notify_owner(
                 account_id=account_id,
                 organization_id=organization_id,
-                text=f"I don't have an open payment question for code {code}.",
+                text="That payment question is already closed, so nothing was changed.",
             )
             return True
 

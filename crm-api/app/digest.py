@@ -24,6 +24,7 @@ from app.conversations_repository import (
     find_parked_conversations as default_find_parked_conversations,
 )
 from app.owner_notify import create_owner_notify_service
+from app.takeover import STAFF
 
 logger = logging.getLogger("crm-api.digest")
 
@@ -34,12 +35,38 @@ SECTION_LIMIT = 25
 ORGANIZATION_LIMIT = 200
 
 ALL_CLEAR_TEXT = "Nothing needs you. Pipeline is running itself. 🎉"
-APPROVAL_USAGE_HINT = "Reply e.g. A7 1 to send, A7 3 to skip."
-QUESTION_USAGE_HINT = "Reply with the code and 1, 2 or 3, as on its card."
+# What fits on a phone. The rest is a count, and the CRM has the full list.
+LINES_PER_SECTION = 5
+MAX_REASON_LENGTH = 80
+
+DRAFT_HINT = "Swipe to reply on the draft with *send* or *skip*."
+QUESTION_HINT = "Swipe to reply on their message with 1, 2 or 3, or type the name too, e.g. \"{name} 1\"."
 
 
 def _pluralize(count: int, singular: str) -> str:
     return f"{count} {singular}{'' if count == 1 else 's'}"
+
+
+def _age(hours: int) -> str:
+    if hours < 1:
+        return "just now"
+    return _pluralize(hours, "hour") if hours < 48 else _pluralize(hours // 24, "day")
+
+
+def _short(text: Any) -> str:
+    line = " ".join(str(text or "").split())
+    if len(line) <= MAX_REASON_LENGTH:
+        return line
+    return f"{line[:MAX_REASON_LENGTH].rsplit(' ', 1)[0]}…"
+
+
+def _section(title: str, lines: list[str], hint: str | None = None) -> str:
+    # A full page from the database may not be all of them, so no number is claimed for the rest.
+    hidden = len(lines) - LINES_PER_SECTION
+    more = [] if hidden <= 0 else [
+        "+ more in the CRM" if len(lines) >= SECTION_LIMIT else f"+ {hidden} more in the CRM"]
+    return "\n".join([f"*{title}*", *(f"• {line}" for line in lines[:LINES_PER_SECTION]), *more,
+                      *([hint] if hint else [])])
 
 
 def compose_digest_text(content: dict[str, Any]) -> str:
@@ -48,7 +75,7 @@ def compose_digest_text(content: dict[str, Any]) -> str:
     When all sections are empty, returns ALL_CLEAR_TEXT.
     """
     new_lead_count = int(content.get("newLeadCount", 0))
-    waiting = content.get("waiting", [])
+    waiting = sorted(content.get("waiting", []), key=lambda item: item.get("hoursOld", 0))
     parked = content.get("parked", [])
     going_cold = content.get("goingCold", [])
 
@@ -56,47 +83,37 @@ def compose_digest_text(content: dict[str, Any]) -> str:
         return ALL_CLEAR_TEXT
 
     sections: list[str] = [
-        f"Good morning — {_pluralize(new_lead_count, 'new lead')} in the last 24h."
+        f"Good morning! {_pluralize(new_lead_count, 'new lead')} in the last 24 hours."
     ]
 
-    # The same numbers mean different things on the two kinds of card: 3 skips a draft, but on a
-    # question about a chat it can close the lead.
+    # Different answers fit the two kinds: 3 can close a lead, so it is never offered for a draft.
     drafts = [item for item in waiting if not item.get("isQuestion")]
     questions = [item for item in waiting if item.get("isQuestion")]
 
-    for title, items, hint in (
-        ("*Waiting on you*", drafts, APPROVAL_USAGE_HINT),
-        ("*Where do these stand?*", questions, QUESTION_USAGE_HINT),
-    ):
-        if items:
-            sections.append("\n".join([
-                title,
-                *[
-                    f"• {item.get('code') or '—'} {item.get('leadDisplayName')} ({_pluralize(item.get('hoursOld', 0), 'hr')} old)"
-                    for item in items
-                ],
-                hint,
-            ]))
+    def names_and_ages(items: list[dict[str, Any]]) -> list[str]:
+        return [f"{item.get('leadDisplayName')}, {_age(item.get('hoursOld', 0))}" for item in items]
+
+    if drafts:
+        sections.append(_section("Replies waiting for your OK", names_and_ages(drafts), DRAFT_HINT))
+
+    if questions:
+        sections.append(_section(
+            "Are these chats still active?", names_and_ages(questions),
+            QUESTION_HINT.format(name=questions[0].get("leadDisplayName"))))
 
     if parked:
-        lines = [
-            "*Parked for you*",
-            *[
-                f"• {item.get('leadDisplayName')} — {item.get('reason')}"
-                for item in parked
-            ],
-        ]
-        sections.append("\n".join(lines))
+        sections.append(_section("With you, AI is off", [
+            # The usual reason is in the title already. Only an unusual one is worth reading.
+            str(item.get("leadDisplayName")) if item.get("reason") in (None, "", STAFF)
+            else f"{item.get('leadDisplayName')}: {_short(item.get('reason'))}"
+            for item in parked
+        ]))
 
     if going_cold:
-        lines = [
-            "*About to go cold*",
-            *[
-                f"• {item.get('leadDisplayName')} (nudge {item.get('nurtureStep')} sent, no reply)"
-                for item in going_cold
-            ],
-        ]
-        sections.append("\n".join(lines))
+        sections.append(_section("No answer to our follow-ups", [
+            f"{item.get('leadDisplayName')}, {_pluralize(item.get('nurtureStep', 0), 'follow-up')} sent"
+            for item in going_cold
+        ]))
 
     return "\n\n".join(sections)
 
@@ -176,18 +193,20 @@ class DigestService:
             display_name = (conv.get("displayName") if conv else None) or "Unknown lead"
 
             waiting.append({
-                "code": approval.get("code"),
                 "leadDisplayName": display_name,
                 "hoursOld": hours_old,
                 "isQuestion": not is_open_draft(approval),
             })
 
+        # One line per customer: somebody being asked about above is not listed again here.
+        asked_about = {approval.get("conversationId") for approval in approvals}
         parked = [
             {
                 "leadDisplayName": c.get("displayName") or "Unknown lead",
                 "reason": c.get("aiAutomationPausedReason") or "Paused.",
             }
             for c in parked_conversations
+            if c.get("_id") not in asked_about
         ]
 
         going_cold = [

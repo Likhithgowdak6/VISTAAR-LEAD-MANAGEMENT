@@ -10,6 +10,7 @@
     "automation_off",
     "awaiting_approval",
     "brain_disabled",
+    "catching_up",
     "classifier_unavailable",
     "confirmed_lead",
     "conversation_closing",

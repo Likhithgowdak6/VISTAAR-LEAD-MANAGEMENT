@@ -123,6 +123,8 @@ async def upsert_pending_approval(
                 "code": code,
                 "kind": kind,
                 "handoverVerdict": handover_verdict,
+                # A new card: swiping on the old message must not answer this one.
+                "cardMessageIds": [],
                 "updatedAt": now_dt,
             },
             "$setOnInsert": {
@@ -140,6 +142,17 @@ async def upsert_pending_approval(
         session=session,
     )
     return doc
+
+
+async def record_approval_card_message(
+    *, approval_id: Any, organization_id: Any, provider_message_id: str, db_override: Any = None,
+) -> None:
+    """Remembers which WhatsApp message carried the card, so a swipe-reply finds it."""
+    database = db_override if db_override is not None else db.get_database()
+    await database[AI_BRAIN_APPROVAL_COLLECTION].update_one(
+        {"_id": _to_oid(approval_id) or approval_id, "organizationId": _to_oid(organization_id) or organization_id},
+        {"$addToSet": {"cardMessageIds": provider_message_id}},
+    )
 
 
 async def find_pending_approval_for_conversation(

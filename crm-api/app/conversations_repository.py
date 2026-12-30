@@ -1685,6 +1685,7 @@ async def find_parked_conversations(
         "aiAutomationEnabled": False,
         "aiAutomationPausedReason": {"$ne": None},
         "phoneStartedAt": None,
+        "kind": {"$ne": "owner_assistant"},
     }
 
     if organization_id:
@@ -1710,6 +1711,7 @@ async def find_going_cold_conversations(
         **NOT_DELETED,
         "nurtureStep": {"$gte": min_nurture_step},
         "stage": {"$in": list(ACTIVE_PIPELINE_STAGES)},
+        "kind": {"$ne": "owner_assistant"},
     }
 
     if organization_id:
@@ -1733,6 +1735,7 @@ async def count_conversations_created_since(
     query: dict[str, Any] = {
         **NOT_DELETED,
         "createdAt": {"$gte": since},
+        "kind": {"$ne": "owner_assistant"},
     }
 
     if organization_id:

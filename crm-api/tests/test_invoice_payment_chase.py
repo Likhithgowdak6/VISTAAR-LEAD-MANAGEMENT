@@ -454,6 +454,62 @@ async def test_owner_collected_stops_chase_without_inventing_ledger_money(ctx):
     assert await ctx[0].payments.count_documents({}) == 0
     assert (await ctx[0].invoices.find_one({"_id":ctx[3]}))["paymentChase"]["state"] == "stopped"
 
+async def settled(ctx, text, quoted=None, **extra):
+    """(whether it was taken as a payment answer, whether the booking is settled, what the owner was told)."""
+    await ctx[0].conversations.update_one({"_id":ctx[2]},{"$set":{"paymentPromptMessageId":"PAY-1",**extra}})
+    service=PaymentFollowUpService(notify_fn=ctx[7],send_to_client_fn=AsyncMock(),create_activity_fn=AsyncMock(),
+        now_fn=lambda:ctx[5][0])
+    handled=await service.handle_owner_reply(ctx[1],text,quoted_message_id=quoted)
+    conv=await ctx[0].conversations.find_one({"_id":ctx[2]})
+    said=ctx[7].call_args.kwargs["text"] if ctx[7].call_args else ""
+    return handled, bool(conv.get("paymentSettledAt")), said
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text,quoted",[
+    ("received","PAY-1"),("Yes","PAY-1"),("Payment received!","PAY-1"),("Riya received",None),("riya paid",None),
+])
+async def test_owner_answers_received_without_a_code(ctx,text,quoted):
+    assert (await settled(ctx,text,quoted))[:2] == (True,True)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text,quoted",[
+    ("pending","PAY-1"),("no","PAY-1"),("not received","PAY-1"),("not yet received","PAY-1"),
+    ("hasn't paid","PAY-1"),("hasnt paid","PAY-1"),("Riya not received",None),("Riya pending",None),
+])
+async def test_owner_answers_not_received_without_a_code(ctx,text,quoted):
+    assert (await settled(ctx,text,quoted))[:2] == (True,False)
+    assert (await ctx[0].invoices.find_one({"_id":ctx[3]})).get("paymentChase")
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text",["half received","will be paid","ok thanks"])
+async def test_an_unclear_answer_about_money_is_asked_again(ctx,text):
+    handled,done,said=await settled(ctx,text,"PAY-1")
+    assert (handled,done) == (True,False)
+    assert said == "Riya: please reply with just *received* or *pending*."
+
+def test_a_name_ending_in_nt_is_not_read_as_not():
+    from app.payment_followup import parse_payment_answer
+    assert parse_payment_answer("Vincent received") == {"name":"Vincent","collected":True}
+
+@pytest.mark.asyncio
+async def test_a_bare_word_never_settles_a_booking(ctx):
+    handled,done,said=await settled(ctx,"received")
+    assert (handled,done) == (True,False)
+    assert "Which booking is this for?\n• Riya" in said
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text,quoted",[
+    ("received","ANOTHER"),("Asha paid",None),("I have paid",None),("parcel received",None),("yes",None),
+])
+async def test_ordinary_talk_is_not_a_payment_answer(ctx,text,quoted):
+    assert await settled(ctx,text,quoted) == (False,False,"")
+
+@pytest.mark.asyncio
+async def test_two_bookings_with_one_name_are_never_guessed_between(ctx):
+    await ctx[0].conversations.insert_one({**ctx[4],"_id":ObjectId(),"paymentPromptCode":"C5"})
+    handled,done,said=await settled(ctx,"Riya received")
+    assert (handled,done) == (True,False) and "Which booking" in said
+
 @pytest.mark.asyncio
 async def test_legacy_booking_without_invoice_keeps_one_reminder(ctx):
     await ctx[0].invoices.delete_one({"_id":ctx[3]})
