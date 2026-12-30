@@ -1,6 +1,7 @@
 import { logger } from '../../../config/logger.js';
 import { isTooLateToAnswer } from '../../../constants/late-reply.js';
 import { type ObjectIdLike } from '../../../types/common.js';
+import { OWNER_BUTTON_IDS } from '../../../constants/owner-buttons.js';
 import { handleOwnerApprovalReply as defaultHandleOwnerApprovalReply } from '../../ai-brain/owner-approval-card.service.js';
 import { createOwnerReminderCommandService } from '../../followups/owner-reminder-command.service.js';
 
@@ -9,6 +10,8 @@ export interface HandleOwnerSelfChatReplyParams {
   whatsappAccountId?: ObjectIdLike;
   text?: string;
   messageId?: string | null;
+  /** The button the owner tapped, if this is a tap. */
+  tappedButtonId?: string | null;
   /** The message the owner swiped on to write this, if any. */
   quotedMessageId?: string | null;
   /** When the owner wrote it, which can be hours before a reconnected number hands it over. */
@@ -36,7 +39,8 @@ const getReminderCommandService = () => {
 export const handleOwnerSelfChatReply = async ({
   organizationId,
   whatsappAccountId,
-  text,
+  text: writtenText,
+  tappedButtonId,
   messageId,
   quotedMessageId,
   sentAt,
@@ -46,6 +50,9 @@ export const handleOwnerSelfChatReply = async ({
     getReminderCommandService().handleOwnerReminderCommand(params),
 }: HandleOwnerSelfChatReplyParams = {}): Promise<void> => {
   try {
+    // Our own buttons only: their ids are the answers, and they show friendlier words.
+    const tapped = OWNER_BUTTON_IDS.has(tappedButtonId ?? '');
+    const text = tapped ? tappedButtonId! : writtenText;
     const arrivedLate = isTooLateToAnswer(sentAt, now());
 
     // Reminders are offered the message FIRST, behind a strict prefilter that cannot match an
@@ -73,6 +80,7 @@ export const handleOwnerSelfChatReply = async ({
       text,
       messageId,
       quotedMessageId,
+      ...(tapped ? { tapped } : {}),
       arrivedLate,
     });
   } catch (error: unknown) {

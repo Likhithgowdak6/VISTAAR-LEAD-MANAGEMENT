@@ -39,8 +39,9 @@ ALL_CLEAR_TEXT = "Nothing needs you. Pipeline is running itself. 🎉"
 LINES_PER_SECTION = 5
 MAX_REASON_LENGTH = 80
 
-DRAFT_HINT = "Swipe to reply on the draft with *send* or *skip*."
-QUESTION_HINT = "Swipe to reply on their message with 1, 2 or 3, or type the name too, e.g. \"{name} 1\"."
+# The messages themselves say how: buttons for most owners, a swipe for the others.
+DRAFT_HINT = "Answer on each draft message."
+QUESTION_HINT = "Answer on each customer's message."
 
 
 def _pluralize(count: int, singular: str) -> str:
@@ -99,7 +100,7 @@ def compose_digest_text(content: dict[str, Any]) -> str:
     if questions:
         sections.append(_section(
             "Are these chats still active?", names_and_ages(questions),
-            QUESTION_HINT.format(name=questions[0].get("leadDisplayName"))))
+            QUESTION_HINT))
 
     if parked:
         sections.append(_section("With you, AI is off", [

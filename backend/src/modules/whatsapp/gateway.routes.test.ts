@@ -46,6 +46,16 @@ describe('internal Baileys owner-notification gateway', () => {
     expect(response.body.data.providerMessageId).toBe('sent-by-baileys');
     expect(notifyOwner).toHaveBeenCalledWith(body);
   });
+  it.each([
+    ['passes the buttons on', [{ id: '1', text: 'Yes' }], true],
+    ['drops buttons WhatsApp would not show, but still delivers the text', [{ id: '1', text: 'x'.repeat(60) }], false],
+  ])('%s', async (_label, list, kept) => {
+    const buttons = { text: 'Still active?', buttons: list };
+    const response = await request(app()).post('/internal/v1/whatsapp/owner-notify')
+      .set('X-Service-Key', 'test-service-key').send({ ...body, buttons });
+    expect(response.status).toBe(200);
+    expect(notifyOwner).toHaveBeenCalledWith(kept ? { ...body, buttons } : body);
+  });
   it('does not accept an arbitrary recipient from the caller', async () => {
     const response = await request(app()).post('/internal/v1/whatsapp/owner-notify')
       .set('X-Service-Key', 'test-service-key').send({ ...body, to: 'foreign-number' });

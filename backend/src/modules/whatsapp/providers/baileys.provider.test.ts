@@ -31,6 +31,38 @@ import {
   shouldIgnoreBaileysInboundMessage,
 } from './baileys.provider.js';
 
+describe('a message with reply buttons', () => {
+  const buttons = [{ id: '1', text: 'Yes' }, { id: '2', text: 'No' }];
+
+  it('is built by the installed Baileys the way phones show it, and returns its own id', async () => {
+    const socket = { user: { id: '911111111111:2@s.whatsapp.net' }, sendMessage: vi.fn(), relayMessage: vi.fn() };
+    const result = await createBaileysProvider().sendTextMessage({ socket, to: '919999999999@s.whatsapp.net', text: 'Still active?', buttons });
+    const [jid, message, options] = socket.relayMessage.mock.calls[0]!;
+    const { proto } = (await import('@whiskeysockets/baileys')) as unknown as {
+      proto: { Message: { encode: (m: unknown) => { finish: () => Uint8Array }; decode: (b: Uint8Array) => never } };
+    };
+    // Through the real encoder and back: a field it does not know would be dropped without a word.
+    const received = proto.Message.decode(proto.Message.encode(message).finish()) as {
+      interactiveMessage: { body: { text: string }; nativeFlowMessage: { messageVersion: number; buttons: { name: string; buttonParamsJson: string }[] } };
+    };
+
+    expect(jid).toBe('919999999999@s.whatsapp.net');
+    expect(received.interactiveMessage.body.text).toBe('Still active?');
+    expect(received.interactiveMessage.nativeFlowMessage.messageVersion).toBe(1);
+    expect(received.interactiveMessage.nativeFlowMessage.buttons.map((b) => [b.name, JSON.parse(b.buttonParamsJson)])).toEqual([
+      ['quick_reply', { display_text: 'Yes', id: '1' }],
+      ['quick_reply', { display_text: 'No', id: '2' }],
+    ]);
+    expect(options.additionalNodes[0]).toMatchObject({
+      tag: 'biz',
+      content: [{ tag: 'interactive', attrs: { type: 'native_flow', v: '1' }, content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }] }],
+    });
+    expect(result.providerMessageId).toBe(options.messageId);
+    expect(options.messageId).toBeTruthy();
+    expect(socket.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
 describe('Baileys Web version', () => {
   const setup = (fetchLatestBaileysVersion: () => Promise<unknown>) => {
     const makeWASocket = vi.fn((_options: unknown) => ({ ev: { on: vi.fn() } }));
@@ -361,6 +393,18 @@ describe('messages WhatsApp wraps in another layer', () => {
     ['a quick reply', { interactiveResponseMessage: { body: { text: 'Make it 2 pm' } } }],
   ])('reads %s', (_name, message) => {
     expect(read(message)?.text).toBe('Make it 2 pm');
+  });
+
+  it.each([
+    ['a quick reply', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":"3"}' }, contextInfo: { stanzaId: 'CARD-1' } } }, '3'],
+    ['an older button', { buttonsResponseMessage: { selectedButtonId: 'send', contextInfo: { stanzaId: 'CARD-1' } } }, 'send'],
+    ['broken data', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{oops' }, contextInfo: { stanzaId: 'CARD-1' } } }, undefined],
+    ['an id that is not text', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":{"a":1}}' }, contextInfo: { stanzaId: 'CARD-1' } } }, undefined],
+  ])('knows which button was tapped on which message: %s', (_name, message, id) => {
+    const tapped = read(message);
+
+    expect(tapped?.tappedButtonId).toBe(id);
+    expect(tapped?.quotedProviderId).toBe('CARD-1');
   });
 
   it('keeps the file and the caption of a wrapped document', () => {

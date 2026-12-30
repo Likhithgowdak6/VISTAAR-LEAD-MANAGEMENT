@@ -94,8 +94,12 @@ class OwnerNotifyService:
         account_id: Any = None,
         organization_id: Any = None,
         text: str = "",
+        buttons: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Delivers text notification to owner JID.
+
+        `buttons` is the same question with tappable answers: {"text", "buttons": [{"id", "text"}]}.
+        The gateway sends it when the owner can tap, and `text` when they cannot.
 
         Pass the account of the conversation the message is about whenever there is one, so the
         owner hears from the same number. Without one, the organization's active account is used;
@@ -132,7 +136,7 @@ class OwnerNotifyService:
             mid = None
 
             try:
-                res = await (self._gateway_send(account_id=account_id, organization_id=organization_id, text=text)
+                res = await (self._gateway_send(account_id=account_id, organization_id=organization_id, text=text, buttons=buttons)
                              if self._send_fn is None else sender(account_id=account_id, to=owner_jid, text=text))
                 if isinstance(res, dict) and res.get("blocked"):
                     return res
@@ -172,7 +176,8 @@ class OwnerNotifyService:
         logger.debug("Simulated owner notification to %s: %s", owner_jid, text[:100])
         return {"providerMessageId": "owner_notify_simulated"}
 
-    async def _gateway_send(self, *, account_id: Any, organization_id: Any, text: str) -> dict[str, Any]:
+    async def _gateway_send(self, *, account_id: Any, organization_id: Any, text: str,
+                            buttons: dict[str, Any] | None = None) -> dict[str, Any]:
         key = settings.whatsapp_gateway_service_key or settings.ai_brain_service_key
         if not key or not organization_id or not account_id:
             raise RuntimeError("Owner notification gateway is not configured.")
@@ -180,7 +185,8 @@ class OwnerNotifyService:
             response = await client.post(
                 settings.whatsapp_gateway_url.rstrip("/") + "/internal/v1/whatsapp/owner-notify",
                 headers={"X-Service-Key": key},
-                json={"organizationId": str(organization_id), "accountId": str(account_id), "text": text})
+                json={"organizationId": str(organization_id), "accountId": str(account_id), "text": text,
+                      **({"buttons": buttons} if buttons else {})})
             response.raise_for_status()
             return response.json()["data"]
 

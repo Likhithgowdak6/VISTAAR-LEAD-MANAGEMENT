@@ -34,6 +34,7 @@ import { enqueueConversationChanged as defaultEnqueueConversationChanged } from 
 import {
   createOwnerNotifyService,
   type NotifyOwnerParams,
+  type OwnerButtons,
   type NotifyOwnerResult,
   type OwnerNotifyServiceHandle,
 } from '../whatsapp/automation/owner-notify.service.js';
@@ -90,6 +91,20 @@ export const buildApprovalCardText = ({
   draft: string;
 }): string =>
   `*${leadDisplayName}*: a reply is ready\n"${previewDraft(draft)}"\n\nSwipe to reply to this message with *send* or *skip*, or type what to change.`;
+
+export const buildApprovalCardButtons = ({
+  leadDisplayName,
+  draft,
+}: {
+  leadDisplayName: string;
+  draft: string;
+}): OwnerButtons => ({
+  text: `*${leadDisplayName}*: a reply is ready\n"${previewDraft(draft)}"\n\nTo change it, swipe to reply and type what you want.`,
+  buttons: [
+    { id: 'send', text: 'Send' },
+    { id: 'skip', text: 'Skip' },
+  ],
+});
 
 /**
  * The two lines of the AI's catch-up read that fit on a phone. The full summary lives in the
@@ -186,6 +201,39 @@ export const buildHandoverCardText = ({
   return [`*${leadDisplayName}*`, ...(block ? [block] : []), '', ...choices].join('\n');
 };
 
+/** The same card with its answers as buttons. WhatsApp cuts a longer body off, so the read is short. */
+export const buildHandoverCardButtons = ({
+  leadDisplayName,
+  verdict,
+  summary,
+}: {
+  leadDisplayName: string;
+  verdict: string;
+  summary?: HandoverCardSummary | null;
+}): OwnerButtons => {
+  const block = buildHandoverSummaryBlock(summary);
+  const label =
+    verdict === AI_BRAIN_OUTCOME_DECISIONS.WON
+      ? 'Won'
+      : verdict === AI_BRAIN_OUTCOME_DECISIONS.LOST
+        ? 'Lost'
+        : null;
+
+  return {
+    text: [
+      `*${leadDisplayName}*`,
+      ...(block ? [block] : []),
+      '',
+      label ? `This looks *${label}*. Is that right?` : 'Is this chat still active?',
+    ].join('\n'),
+    buttons: [
+      { id: '1', text: label ? `Yes, mark it ${label}` : "Yes, I'm handling it" },
+      { id: '2', text: 'Let the AI continue' },
+      { id: '3', text: label ? 'Leave it with me' : 'Finished, close it' },
+    ],
+  };
+};
+
 // --------------------------------------------------------------------------
 // (a) Sending a card.
 // --------------------------------------------------------------------------
@@ -236,6 +284,7 @@ export const sendApprovalCard = async ({
       accountId,
       organizationId,
       text: buildApprovalCardText({ leadDisplayName, draft }),
+      buttons: buildApprovalCardButtons({ leadDisplayName, draft }),
     });
     await rememberCardMessage(recordCardMessage, { approvalId, organizationId, sent });
   } catch (error: unknown) {
@@ -448,6 +497,7 @@ export const sendHandoverCard = async ({
       accountId,
       organizationId,
       text: buildHandoverCardText({ leadDisplayName, verdict, summary }),
+      buttons: buildHandoverCardButtons({ leadDisplayName, verdict, summary }),
     });
     await rememberCardMessage(recordCardMessage, { approvalId, organizationId, sent });
   } catch (error: unknown) {
@@ -475,6 +525,8 @@ export interface ApprovalReplySegment {
   remainder: string;
   /** Already known: the owner swiped on this card, or typed the customer's name. */
   approval?: PendingApprovalRecord;
+  /** They tapped a button on a card that is answered, or replaced by a newer draft. */
+  closed?: boolean;
   /** Which card is meant cannot be told, and guessing could message or close the wrong customer. */
   unclear?: boolean;
 }
@@ -582,7 +634,7 @@ const isPlainlyAboutADraft = (
   segments.some((segment) => {
     const { code, remainder } = segment;
 
-    if (segment.approval || segment.unclear) {
+    if (segment.approval || segment.unclear || segment.closed) {
       return true;
     }
 
@@ -904,6 +956,8 @@ export interface HandleOwnerApprovalReplyParams {
   messageId?: string | null;
   /** The message the owner swiped on to write this, if any. */
   quotedMessageId?: string | null;
+  /** They tapped a button, so this can only be about the card it was on. */
+  tapped?: boolean;
   /** Written too long ago to answer. A payment answer is still recorded: it is a fact, not a chat. */
   arrivedLate?: boolean;
   listPendingApprovals?: ListPendingApprovalsFn;
@@ -945,6 +999,7 @@ export const handleOwnerApprovalReply = async ({
   text,
   messageId,
   quotedMessageId = null,
+  tapped = false,
   arrivedLate = false,
   listPendingApprovals = defaultListPendingApprovals as ListPendingApprovalsFn,
   resolveApprovalForActor = defaultResolveApprovalForActor,
@@ -1030,12 +1085,17 @@ export const handleOwnerApprovalReply = async ({
 
       // They swiped on something that is closed, replaced by a newer draft, or not a card.
       if (
+        !tapped &&
         pendingApprovals.length > 0 &&
         (trimmed === '2' ||
           classifyApprovalReplyText(trimmed).verdict !== AI_BRAIN_APPROVAL_RESOLUTIONS.EDIT)
       ) {
         return [{ code: null, remainder: trimmed, unclear: true }];
       }
+    }
+
+    if (tapped) {
+      return [{ code: null, remainder: trimmed, closed: true }];
     }
 
     if (byCode.some(({ code }) => code !== null && pendingApprovals.some((a) => a.code === code))) {
@@ -1065,6 +1125,10 @@ export const handleOwnerApprovalReply = async ({
   const targetOf = (segment: ApprovalReplySegment): ResolveApprovalTargetResult => {
     if (segment.approval) {
       return { approval: segment.approval };
+    }
+
+    if (segment.closed) {
+      return { notFound: true };
     }
 
     return segment.unclear
@@ -1230,8 +1294,8 @@ export const handleOwnerApprovalReply = async ({
       await notifyOwner({
         accountId: whatsappAccountId,
         organizationId,
-        text: segment.code
-          ? 'That one is already closed, so nothing was changed.'
+        text: segment.code || segment.closed
+          ? 'That one is already answered, so nothing was changed.'
           : 'Nothing is waiting for your answer right now.',
       });
       continue;

@@ -15,6 +15,14 @@ const bodySchema = z.object({
   organizationId: z.string().regex(/^[a-f0-9]{24}$/i),
   accountId: z.string().regex(/^[a-f0-9]{24}$/i),
   text: z.string().min(1).max(12000),
+  buttons: z.object({
+    text: z.string().min(1).max(1024),
+    buttons: z.array(z.object({
+      id: z.string().min(1).max(64),
+      text: z.string().min(1).max(25),
+    }).strict()).min(1).max(3),
+    // Never worth losing the message over: without them the text version goes out.
+  }).strict().optional().catch(undefined),
 }).strict();
 
 const reminderPushSchema = z.object({

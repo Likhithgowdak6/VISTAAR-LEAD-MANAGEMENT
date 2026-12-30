@@ -369,3 +369,53 @@ describe('notifyOwner - WhatsApp locked', () => {
     expect(sessionManager.sendTextMessage).not.toHaveBeenCalled();
   });
 });
+
+describe('buttons', () => {
+  const buttons = { text: 'Still active?', buttons: [{ id: '1', text: 'Yes' }] };
+  const setup = ({ setting = 'all', own = '911111111111:4@s.whatsapp.net', owner = '919999999999' } = {}) => {
+    const sessionManager = {
+      getOwnJid: vi.fn().mockReturnValue(own),
+      sendTextMessage: vi.fn().mockResolvedValue({ providerMessageId: 'MSG-1' }),
+    };
+    const service = createOwnerNotifyService({
+      sessionManager: sessionManager as never,
+      echoGuardService: { remember: vi.fn(), isOwnMessage: vi.fn() } as never,
+      organizationSettingsService: { getOwnerNumber: vi.fn().mockResolvedValue(owner) } as never,
+      config: { WHATSAPP_OWNER_BUTTONS: setting } as never,
+    });
+    const send = () => service.notifyOwner({ accountId: 'acct-1', organizationId: 'org-1', text: 'Reply 1', buttons });
+    return { sessionManager, send };
+  };
+
+  it.each([['all'], ['org-0, org-1']])('are sent to an owner on another phone (setting: %s)', async (setting) => {
+    const { sessionManager, send } = setup({ setting });
+    await send();
+
+    expect(sessionManager.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(sessionManager.sendTextMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Still active?', buttons: buttons.buttons }),
+    );
+  });
+
+  it.each([
+    ['they are switched off', { setting: 'off' }],
+    ['they are on for another workspace only', { setting: 'org-2' }],
+    ['the owner is alerted on the same number', { own: '919999999999:4@s.whatsapp.net' }],
+    ['no owner number is set, so it is their own chat', { owner: '' }],
+  ])('become the text version when %s', async (_label, options) => {
+    const { sessionManager, send } = setup(options);
+    await send();
+
+    expect(sessionManager.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(sessionManager.sendTextMessage.mock.calls[0]![0]).toMatchObject({ text: 'Reply 1' });
+    expect(sessionManager.sendTextMessage.mock.calls[0]![0]).not.toHaveProperty('buttons');
+  });
+
+  it('become the text version when WhatsApp refuses them', async () => {
+    const { sessionManager, send } = setup();
+    sessionManager.sendTextMessage.mockRejectedValueOnce(new Error('no buttons'));
+
+    await expect(send()).resolves.toEqual({ providerMessageId: 'MSG-1' });
+    expect(sessionManager.sendTextMessage.mock.calls[1]![0]).toMatchObject({ text: 'Reply 1' });
+  });
+});

@@ -40,6 +40,8 @@ export interface NormalizedInboundMedia {
 /** Normalized inbound message handed to session ingestion callbacks. */
 export interface NormalizedInboundMessage {
   quotedProviderId?: string;
+  /** The id of the reply button they tapped, exactly as we sent it. */
+  tappedButtonId?: string;
   provider: WhatsAppProviderName;
   normalized: boolean;
   eventType: string;
@@ -122,7 +124,15 @@ export interface DestroySessionResult {
   destroyed: boolean;
 }
 
+/** A button under a message. Tapping it sends `text` back as a reply, carrying `id`. */
+export interface ReplyButton {
+  id: string;
+  text: string;
+}
+
 export interface SendTextMessageOptions {
+  /** At most three: WhatsApp folds the rest into a list. */
+  buttons?: ReplyButton[];
   sessionHandle?: WhatsAppSessionHandle | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- alternate socket injection for tests/POC
   socket?: any;

@@ -35,6 +35,7 @@ import { AI_BRAIN_APPROVAL_RESOLUTIONS } from '../../constants/ai-brain-statuses
 import { CONVERSATION_STAGES } from '../../constants/conversation-stages.js';
 import {
   applyHandoverDecision,
+  buildHandoverCardButtons,
   buildHandoverCardText,
   buildHandoverSummaryBlock,
   classifyApprovalReplyText,
@@ -49,6 +50,7 @@ import {
   sendHandoverCard,
   splitIntoCodeSegments,
 } from './owner-approval-card.service.js';
+import { OWNER_BUTTON_IDS } from '../../constants/owner-buttons.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -281,6 +283,15 @@ describe('sendApprovalCard', () => {
       text:
         '*Riya Sharma*: a reply is ready\n"Yes, we do house-warming shoots."\n\n' +
         'Swipe to reply to this message with *send* or *skip*, or type what to change.',
+      buttons: {
+        text:
+          '*Riya Sharma*: a reply is ready\n"Yes, we do house-warming shoots."\n\n' +
+          'To change it, swipe to reply and type what you want.',
+        buttons: [
+          { id: 'send', text: 'Send' },
+          { id: 'skip', text: 'Skip' },
+        ],
+      },
     });
     expect(recordCardMessage).toHaveBeenCalledWith({
       approvalId: 'appr-1',
@@ -457,7 +468,7 @@ describe('handleOwnerApprovalReply', () => {
       await h.run('A7 1');
 
       expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
-      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('already closed');
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('already answered');
     });
   });
 
@@ -718,7 +729,7 @@ describe('handleOwnerApprovalReply', () => {
     expect(h.notifyOwner).toHaveBeenCalledWith({
       accountId: whatsappAccountId,
       organizationId,
-      text: expect.stringContaining('already closed'),
+      text: expect.stringContaining('already answered'),
     });
   });
 
@@ -808,6 +819,29 @@ describe('handleOwnerApprovalReply', () => {
 // --------------------------------------------------------------------------
 // Handover cards (Phase 5): the card text, the 1/2/3 mapping, and what each answer applies.
 // --------------------------------------------------------------------------
+describe('buildHandoverCardButtons', () => {
+  it.each([
+    ['unclear', 'Is this chat still active?', "Yes, I'm handling it", 'Finished, close it'],
+    ['won', 'This looks *Won*. Is that right?', 'Yes, mark it Won', 'Leave it with me'],
+    ['lost', 'This looks *Lost*. Is that right?', 'Yes, mark it Lost', 'Leave it with me'],
+  ])('asks about a "%s" chat with nothing to type', (verdict, question, first, third) => {
+    const card = buildHandoverCardButtons({
+      leadDisplayName: 'Riya Sharma',
+      verdict,
+      summary: { headline: 'Wants the hall on 14 Feb.', suggestedNextStep: '' },
+    });
+
+    expect(card.text).toBe(`*Riya Sharma*\nWants the hall on 14 Feb.\n\n${question}`);
+    expect(card.buttons).toEqual([
+      { id: '1', text: first },
+      { id: '2', text: 'Let the AI continue' },
+      { id: '3', text: third },
+    ]);
+    // WhatsApp cuts longer labels off, and every id has to be one we read back.
+    expect(card.buttons.every(({ id, text }) => text.length <= 25 && OWNER_BUTTON_IDS.has(id))).toBe(true);
+  });
+});
+
 describe('buildHandoverCardText', () => {
   const summary = {
     headline: 'Riya wants candid wedding photography in Pune on 14 Feb.',
@@ -1081,8 +1115,9 @@ describe('handleOwnerApprovalReply - handover cards', () => {
       resumeEscalatedConversationWithInstruction,
       notifyOwner,
       ownerActor,
-      run: (text: string, quotedMessageId: string | null = null) =>
+      run: (text: string, quotedMessageId: string | null = null, tapped = false) =>
         handleOwnerApprovalReply({
+          tapped,
           organizationId,
           whatsappAccountId,
           text,
@@ -1220,6 +1255,31 @@ describe('handleOwnerApprovalReply - handover cards', () => {
         expect.objectContaining({ choice: 3, approval: expect.objectContaining({ _id: 'appr-2' }) }),
       );
       expect(h.notifyOwner.mock.calls[0]![0].text).toBe('Shiva Prakash: Finished and closed.');
+    });
+
+    it('takes a tapped button as the answer for the card it was on', async () => {
+      const h = createHarness(cards, 'Finished and closed.');
+      await h.run('3', 'CARD-2', true);
+
+      expect(h.applyHandoverDecision).toHaveBeenCalledTimes(1);
+      expect(h.applyHandoverDecision).toHaveBeenCalledWith(
+        expect.objectContaining({ choice: 3, approval: expect.objectContaining({ _id: 'appr-2' }) }),
+      );
+    });
+
+    it.each([
+      ['an answered card, with others open', cards, 'OLD-CARD'],
+      ['an answered card, with one other open', cards.slice(0, 1), 'OLD-CARD'],
+      ['an answered card, with nothing open', [], 'OLD-CARD'],
+      ['a tap that does not say which card', cards.slice(0, 1), null],
+    ])('changes nothing on %s', async (_label, open, quoted) => {
+      const h = createHarness(open);
+      await h.run('3', quoted, true);
+
+      expect(h.applyHandoverDecision).not.toHaveBeenCalled();
+      expect(h.handleOwnerQuestion).not.toHaveBeenCalled();
+      expect(h.notifyOwner).toHaveBeenCalledTimes(1);
+      expect(h.notifyOwner.mock.calls[0]![0].text).toContain('already answered');
     });
 
     it('does not take "skip" as "finished"', async () => {

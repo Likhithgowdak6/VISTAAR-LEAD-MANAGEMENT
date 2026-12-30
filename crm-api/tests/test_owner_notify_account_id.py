@@ -22,6 +22,7 @@ from app.payment_followup import (
     PaymentFollowUpService,
     build_payment_chase_message,
     build_payment_prompt,
+    build_payment_prompt_buttons,
 )
 
 NOW = datetime(2026, 3, 17, 9, tzinfo=timezone.utc)
@@ -34,7 +35,7 @@ class StrictNotify:
         self.calls = []
         self.result = result if result is not None else {"providerMessageId": "wamid.synthetic"}
 
-    async def __call__(self, *, account_id, organization_id=None, text=""):
+    async def __call__(self, *, account_id, organization_id=None, text="", buttons=None):
         self.calls.append({"account_id": account_id, "organization_id": organization_id, "text": text})
         return self.result
 
@@ -177,6 +178,9 @@ def test_payment_messages_are_not_written_for_photographers():
         assert "photo" not in text.lower() and "shoot" not in text.lower()
     assert chase.startswith("Hi Priya,") and "payment for your booking is still pending" in chase
     assert "with *received* or *pending*" in prompt
+    buttons = build_payment_prompt_buttons("Priya Nair", NOW)
+    assert buttons["text"].endswith("Has the payment come in?") and "wipe" not in buttons["text"]
+    assert buttons["buttons"] == [{"id": "received", "text": "Received"}, {"id": "pending", "text": "Not yet"}]
 
 
 # --- Booking countdown and the owner approval card -----------------------------------------------

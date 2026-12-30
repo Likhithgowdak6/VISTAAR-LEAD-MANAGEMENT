@@ -20,6 +20,7 @@ import { createBaileysProvider } from '../providers/baileys.provider.js';
 import {
   type NormalizedInboundMessage,
   type PairingCodeInfo,
+  type ReplyButton,
   type SendMediaMessageOptions,
   type WhatsAppProvider,
   type WhatsAppSessionHandle,
@@ -135,6 +136,7 @@ export interface SendTextMessageOptions {
   accountId?: ObjectIdLike;
   to?: string;
   text?: string;
+  buttons?: ReplyButton[];
 }
 
 export interface ApplyConnectionUpdateOptions {
@@ -505,7 +507,7 @@ export const createWhatsAppSessionManager = ({
   const listRuntimeStates = (): RuntimeSessionState[] =>
     [...sessions.values()].map((session) => serializeState(session));
 
-  const sendTextMessage = async ({ accountId, to, text }: SendTextMessageOptions = {}) => {
+  const sendTextMessage = async ({ accountId, to, text, buttons }: SendTextMessageOptions = {}) => {
     const key = keyOf(accountId);
     const session = key ? sessions.get(key) : undefined;
 
@@ -515,7 +517,12 @@ export const createWhatsAppSessionManager = ({
       });
     }
 
-    return provider.sendTextMessage({ sessionHandle: session.sessionHandle, to, text });
+    return provider.sendTextMessage({
+      sessionHandle: session.sessionHandle,
+      to,
+      text,
+      ...(buttons ? { buttons } : {}),
+    });
   };
 
   /**

@@ -18,16 +18,24 @@
  * over-automated outreach; throttling the owner's own alerts would only make them late.
  */
 import { env, type Env } from '../../../config/env.js';
+import { logger } from '../../../config/logger.js';
 import { getOrganizationSettingsService } from '../../organizations/organization-settings.service.js';
 import { workspaceFeatureEnabled } from '../../organizations/feature-access.service.js';
 import { type ObjectIdLike } from '../../../types/common.js';
 import { getSessionManager } from '../sessions/session-manager.instance.js';
+import { type ReplyButton } from '../providers/whatsapp-provider.interface.js';
 import { WhatsAppProviderError } from '../whatsapp.errors.js';
 import { createNumberAllowlist } from './allowlist.js';
 import {
   createEchoGuardService as defaultCreateEchoGuardService,
   type EchoGuardService,
 } from './echo-guard.service.js';
+
+/** The same question as `text`, asked with buttons. `text` stays the version that needs none. */
+export interface OwnerButtons {
+  text: string;
+  buttons: ReplyButton[];
+}
 
 export interface NotifyOwnerParams {
   accountId?: ObjectIdLike;
@@ -37,6 +45,7 @@ export interface NotifyOwnerParams {
    */
   organizationId?: ObjectIdLike;
   text?: string;
+  buttons?: OwnerButtons;
 }
 
 export interface NotifyOwnerResult {
@@ -63,6 +72,7 @@ export interface OwnerNotifySessionManager {
     accountId?: ObjectIdLike;
     to?: string;
     text?: string;
+    buttons?: ReplyButton[];
   }) => Promise<{ providerMessageId?: string | null } | null | undefined>;
 }
 
@@ -104,6 +114,14 @@ export const ownerJidFromConfig = (rawNumber: unknown): string | null => {
  * breaks that regress; every other file in the cycle carries the same annotation for the same
  * reason (search "self-referential" in this codebase's Phase 2 files).
  */
+const userOf = (jid: string | null | undefined): string => (jid ?? '').split('@')[0]!.split(':')[0]!;
+
+/** `all`, `off`, or the ids of the workspaces that get buttons. */
+const buttonsAllowed = (setting: string, organizationId: ObjectIdLike | undefined): boolean =>
+  setting === 'all' ||
+  (organizationId !== undefined &&
+    setting.split(',').some((id) => id.trim() === organizationId.toString()));
+
 export interface OwnerNotifyServiceHandle {
   notifyOwner: (params?: NotifyOwnerParams) => Promise<NotifyOwnerResult>;
 }
@@ -121,6 +139,7 @@ export const createOwnerNotifyService = ({
     accountId,
     organizationId,
     text,
+    buttons,
   }: NotifyOwnerParams = {}): Promise<NotifyOwnerResult> => {
     // WhatsApp locked: nothing goes out on the number, owner alerts included. Answered like the
     // test-mode block (handled, not an error), so callers do not retry it every tick. A failed
@@ -166,7 +185,30 @@ export const createOwnerNotifyService = ({
       return { providerMessageId: null, blocked: 'not_on_test_allowlist' };
     }
 
-    const result = await sessionManager.sendTextMessage({ accountId, to: destination, text });
+    const sendText = () => sessionManager.sendTextMessage({ accountId, to: destination, text });
+    // You cannot tap a button on a message you sent yourself, so an owner who is alerted in their
+    // own "message yourself" chat gets the text version.
+    const useButtons =
+      buttons !== undefined &&
+      ownerJid !== null &&
+      userOf(ownerJid) !== userOf(sessionManager.getOwnJid(accountId)) &&
+      buttonsAllowed(String(config?.WHATSAPP_OWNER_BUTTONS ?? 'all'), organizationId);
+    const result = useButtons
+      ? await sessionManager
+          .sendTextMessage({
+            accountId,
+            to: destination,
+            text: buttons.text,
+            buttons: buttons.buttons,
+          })
+          .catch((error: unknown) => {
+            logger.warn(
+              { name: (error as Error)?.name },
+              'Owner message with buttons could not be sent; sending the text version.',
+            );
+            return sendText();
+          })
+      : await sendText();
 
     // Remembered so the echo-guard doesn't mistake this send reflecting back (Baileys delivers
     // every message we send in a chat we're a participant of, including our own self-chat, as a

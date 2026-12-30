@@ -265,10 +265,9 @@ def test_compose_digest_text():
     assert text == (
         "Good morning! 3 new leads in the last 24 hours.\n\n"
         "*Replies waiting for your OK*\n• Alice, 2 hours\n"
-        "Swipe to reply on the draft with *send* or *skip*.\n\n"
+        "Answer on each draft message.\n\n"
         "*Are these chats still active?*\n• Shiva Prakash, 3 days\n"
-        "Swipe to reply on their message with 1, 2 or 3, or type the name too, "
-        'e.g. "Shiva Prakash 1".\n\n'
+        "Answer on each customer's message.\n\n"
         "*With you, AI is off*\n• Bob: Paused for manual follow up\n• Dev\n\n"
         "*No answer to our follow-ups*\n• Charlie, 3 follow-ups sent")
 

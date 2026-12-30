@@ -118,6 +118,13 @@ def build_payment_prompt(display_name: str, event_date: datetime | None) -> str:
     ])
 
 
+def build_payment_prompt_buttons(display_name: str, event_date: datetime | None) -> dict[str, Any]:
+    return {
+        "text": build_payment_prompt(display_name, event_date).rsplit("\n\n", 1)[0],
+        "buttons": [{"id": "received", "text": "Received"}, {"id": "pending", "text": "Not yet"}],
+    }
+
+
 def build_payment_chase_message(display_name: str) -> str:
     """Gentle reminder sent to client, once.
 
@@ -244,6 +251,7 @@ class PaymentFollowUpService:
                     account_id=booking.get("whatsappAccountId"),
                     organization_id=organization_id,
                     text=prompt_text,
+                    buttons=build_payment_prompt_buttons(booking.get("displayName") or "This booking", booking.get("eventDate")),
                 )
                 if isinstance(result, dict) and (result.get("skipped") or result.get("blocked")):
                     # Nothing reached the owner, so nobody can answer this code: free the booking

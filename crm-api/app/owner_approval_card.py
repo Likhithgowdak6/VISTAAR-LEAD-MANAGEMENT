@@ -86,6 +86,14 @@ def build_approval_card_text(*, lead_display_name: str, draft: str) -> str:
     )
 
 
+def build_approval_card_buttons(*, lead_display_name: str, draft: str) -> dict[str, Any]:
+    return {
+        "text": (f'*{lead_display_name}*: a reply is ready\n"{preview_draft(draft)}"\n\n'
+                 "To change it, swipe to reply and type what you want."),
+        "buttons": [{"id": "send", "text": "Send"}, {"id": "skip", "text": "Skip"}],
+    }
+
+
 def build_handover_summary_block(summary: Optional[dict[str, Any]] = None) -> str:
     if not summary:
         return ""
@@ -126,6 +134,26 @@ def build_handover_card_text(
         ]
     block = build_handover_summary_block(summary)
     return "\n".join([f"*{lead_display_name}*", *([block] if block else []), "", *choices])
+
+
+def build_handover_card_buttons(
+    *,
+    lead_display_name: str,
+    verdict: str,
+    summary: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """The same card with its answers as buttons. The ids are what the owner would have typed."""
+    label = {"won": "Won", "lost": "Lost"}.get(verdict)
+    block = build_handover_summary_block(summary)
+    question = f"This looks *{label}*. Is that right?" if label else "Is this chat still active?"
+    return {
+        "text": "\n".join([f"*{lead_display_name}*", *([block] if block else []), "", question]),
+        "buttons": [
+            {"id": "1", "text": f"Yes, mark it {label}" if label else "Yes, I'm handling it"},
+            {"id": "2", "text": "Let the AI continue"},
+            {"id": "3", "text": "Leave it with me" if label else "Finished, close it"},
+        ],
+    }
 
 
 def build_escalation_alert_text(*, lead_display_name: str, reason: str, last_lead_message: Optional[str] = None) -> str:
@@ -186,6 +214,7 @@ async def send_approval_card(
             account_id=account_id,
             organization_id=organization_id,
             text=build_approval_card_text(lead_display_name=lead_display_name, draft=draft),
+            buttons=build_approval_card_buttons(lead_display_name=lead_display_name, draft=draft),
         )
         await _remember_card_message(approval_id, organization_id, sent)
     except Exception as error:
@@ -270,6 +299,8 @@ async def send_handover_card(
                 verdict=verdict,
                 summary=summary,
             ),
+            buttons=build_handover_card_buttons(
+                lead_display_name=lead_display_name, verdict=verdict, summary=summary),
         )
         await _remember_card_message(approval_id, organization_id, sent)
     except Exception as error:

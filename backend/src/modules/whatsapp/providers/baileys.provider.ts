@@ -16,6 +16,7 @@ import {
   WHATSAPP_PROVIDER_NAMES,
   type CreateSessionOptions,
   type NormalizedInboundMessage,
+  type ReplyButton,
   type SendMediaMessageOptions,
   type SendTextMessageOptions,
   type WhatsAppSessionHandle,
@@ -59,10 +60,13 @@ export interface BaileysMessageContent {
   contactsArrayMessage?: { displayName?: string | null } | null;
   locationMessage?: { degreesLatitude?: number; degreesLongitude?: number } | null;
   /** The customer tapped a reply button, a list row or a quick reply. */
-  buttonsResponseMessage?: { selectedDisplayText?: string | null } | null;
+  buttonsResponseMessage?: { selectedDisplayText?: string | null; selectedButtonId?: string | null } | null;
   templateButtonReplyMessage?: { selectedDisplayText?: string | null } | null;
   listResponseMessage?: { title?: string | null } | null;
-  interactiveResponseMessage?: { body?: { text?: string | null } | null } | null;
+  interactiveResponseMessage?: {
+    body?: { text?: string | null } | null;
+    nativeFlowResponseMessage?: { paramsJson?: string | null } | null;
+  } | null;
   /** An edit, when WhatsApp sends it without the `editedMessage` layer. */
   protocolMessage?: { editedMessage?: BaileysMessageContent | null } | null;
   ephemeralMessage?: BaileysMessageLayer | null;
@@ -339,6 +343,23 @@ export const extractBaileysText = (message: BaileysInboundRawMessage = {}): stri
     content?.interactiveResponseMessage?.body?.text ||
     ''
   );
+};
+
+/** The id of the reply button they tapped, or null. The JSON comes from their phone: read warily. */
+export const extractTappedButtonId = (message: BaileysInboundRawMessage = {}): string | null => {
+  const { content } = openBaileysMessage(message);
+  let id: unknown = content?.buttonsResponseMessage?.selectedButtonId;
+  const params = content?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
+
+  if (!id && params) {
+    try {
+      id = (JSON.parse(params) as { id?: unknown } | null)?.id;
+    } catch {
+      return null;
+    }
+  }
+
+  return typeof id === 'string' && id ? id.slice(0, 256) : null;
 };
 
 /** Metadata about an inbound media message that is readable without downloading anything. */
@@ -680,6 +701,7 @@ export const normalizeBaileysInboundMessage = (
   trace.pass(PIPELINE_STAGE.PROVIDER_GATEWAY, () => ({ verdict: 'not a group, channel or broadcast' }));
 
   const text = extractBaileysText(message);
+  const tappedButtonId = extractTappedButtonId(message);
   const context = Object.values(openBaileysMessage(message).content ?? {})
     .map((part) => (part as { contextInfo?: { stanzaId?: unknown } } | null)?.contextInfo)
     .find((info) => typeof info?.stanzaId === 'string');
@@ -700,6 +722,7 @@ export const normalizeBaileysInboundMessage = (
     eventType: 'message.received',
     messageId: message.key?.id ?? null,
     ...(typeof context?.stanzaId === 'string' ? { quotedProviderId: context.stanzaId.slice(0, 256) } : {}),
+    ...(tappedButtonId ? { tappedButtonId } : {}),
     remoteJid,
     // Use participant only when it is a non-empty value; newer WhatsApp/LID direct
     // messages set `participant` to '' which must fall back to remoteJid (|| not ??).
@@ -723,6 +746,68 @@ export const normalizeBaileysInboundMessage = (
       textPreview: text.slice(0, 80),
     },
   };
+};
+
+/**
+ * A message with reply buttons. The installed Baileys (7.0.0-rc14) has no option for one, so it is
+ * built here the way 7.3 builds it. Phones hide the buttons unless the `biz` tag says exactly this,
+ * `v: '9'` included. See WhiskeySockets/Baileys#3199.
+ */
+const sendWithButtons = async ({
+  baileysPackage,
+  socket,
+  jid,
+  text,
+  buttons,
+}: {
+  baileysPackage: BaileysPackage;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same loose socket as the senders
+  socket: any;
+  jid: string;
+  text: string;
+  buttons: ReplyButton[];
+}): Promise<{ key?: { id?: string | null } }> => {
+  const generate = baileysPackage.generateWAMessageFromContent;
+
+  if (typeof generate !== 'function' || typeof socket.relayMessage !== 'function') {
+    throw new WhatsAppProviderNotReadyError('Baileys cannot send buttons.');
+  }
+
+  const message = generate(
+    jid,
+    {
+      interactiveMessage: {
+        body: { text },
+        nativeFlowMessage: {
+          buttons: buttons.map((button) => ({
+            name: 'quick_reply',
+            buttonParamsJson: JSON.stringify({ display_text: button.text, id: button.id }),
+          })),
+          messageVersion: 1,
+        },
+      },
+    },
+    { userJid: socket.user?.id },
+  );
+
+  await socket.relayMessage(jid, message.message, {
+    messageId: message.key.id,
+    additionalNodes: [
+      {
+        tag: 'biz',
+        attrs: {},
+        content: [
+          {
+            tag: 'interactive',
+            attrs: { type: 'native_flow', v: '1' },
+            content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }],
+          },
+        ],
+      },
+    ],
+  });
+
+  return message;
 };
 
 export interface DownloadBaileysMediaOptions {
@@ -1065,9 +1150,17 @@ export const createBaileysProvider = ({
       }
 
       const recipientJid = resolveDirectMessageJid(messageInput.to ?? messageInput.recipientJid);
-      const sendResult = await socket.sendMessage(recipientJid, {
-        text,
-      });
+      const sendResult = messageInput.buttons?.length
+        ? await sendWithButtons({
+            baileysPackage: await loadPackage(),
+            socket,
+            jid: recipientJid,
+            text,
+            buttons: messageInput.buttons,
+          })
+        : await socket.sendMessage(recipientJid, {
+            text,
+          });
 
       return {
         provider: WHATSAPP_PROVIDER_NAMES.BAILEYS,

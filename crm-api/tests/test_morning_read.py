@@ -97,6 +97,10 @@ async def test_the_owner_is_asked_about_a_chat_they_took_over_yesterday(morning)
         "*Riya Sharma*\nThey asked for a price.\n\n"
         "Is this chat still active? Swipe to reply to this message with:\n"
         "1 = Yes, I'm handling it\n2 = Let the AI continue\n3 = Finished, close it")
+    buttons = morning.cards.await_args.kwargs["buttons"]
+    assert buttons["text"] == "*Riya Sharma*\nThey asked for a price.\n\nIs this chat still active?"
+    assert [(b["id"], b["text"]) for b in buttons["buttons"]] == [
+        ("1", "Yes, I'm handling it"), ("2", "Let the AI continue"), ("3", "Finished, close it")]
     # Without this the owner's swipe could not be matched to the customer.
     [approval] = await morning.db.aibrainapprovals.find({}).to_list(length=5)
     assert approval["cardMessageIds"] == ["CARD-1"]
@@ -234,7 +238,7 @@ async def test_the_digest_does_not_explain_a_question_as_if_it_were_a_draft(morn
     content = await create_digest_service().build_content_for_organization(morning.org, NOW)
     text = compose_digest_text(content)
 
-    assert "*Are these chats still active?*" in text and "with 1, 2 or 3" in text
+    assert "*Are these chats still active?*" in text and "Answer on each customer's message." in text
     assert "*send*" not in text and "waiting for your OK" not in text
     assert "Mum" not in text
     # Asked about above, so not listed a second time as parked.

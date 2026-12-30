@@ -229,6 +229,9 @@ export const envSchema = z.object({
   // for the DB -> env -> self-chat resolution order.
   WHATSAPP_OWNER_NUMBER: z.string().default(''),
 
+  // Tappable answers on owner messages: `all`, `off`, or a CSV of organization ids.
+  WHATSAPP_OWNER_BUTTONS: z.string().trim().default('all'),
+
   // Human-like delay window applied before an AI-authored message is eligible to send.
   WHATSAPP_HUMAN_DELAY_MIN_MS: z.coerce.number().int().min(0).default(250),
 
