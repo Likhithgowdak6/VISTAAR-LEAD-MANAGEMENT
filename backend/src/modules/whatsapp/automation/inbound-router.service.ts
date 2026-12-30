@@ -417,6 +417,10 @@ export const createInboundMessageRouter = ({
             {
               senderPhoneJid: maskJid(inboundMessage.senderPhoneJid),
               senderJid: maskJid(inboundMessage.senderJid),
+              // Nothing they wrote: enough to tell a tapped button from typed words.
+              payloadKind: inboundMessage.payloadKind,
+              tapped: Boolean(inboundMessage.tappedButtonId),
+              quoted: Boolean(inboundMessage.quotedProviderId),
             },
             'Inbound message read as an OWNER decision, not a lead: the sender matches the configured owner number. It is deliberately not ingested and will not appear in the dashboard.',
           );

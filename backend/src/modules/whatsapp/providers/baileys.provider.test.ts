@@ -398,6 +398,7 @@ describe('messages WhatsApp wraps in another layer', () => {
   it.each([
     ['a quick reply', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":"3"}' }, contextInfo: { stanzaId: 'CARD-1' } } }, '3'],
     ['an older button', { buttonsResponseMessage: { selectedButtonId: 'send', contextInfo: { stanzaId: 'CARD-1' } } }, 'send'],
+    ['a template reply', { templateButtonReplyMessage: { selectedId: '2', selectedDisplayText: 'No', contextInfo: { stanzaId: 'CARD-1' } } }, '2'],
     ['broken data', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{oops' }, contextInfo: { stanzaId: 'CARD-1' } } }, undefined],
     ['an id that is not text', { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":{"a":1}}' }, contextInfo: { stanzaId: 'CARD-1' } } }, undefined],
   ])('knows which button was tapped on which message: %s', (_name, message, id) => {

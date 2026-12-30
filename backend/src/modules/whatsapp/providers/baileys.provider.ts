@@ -61,7 +61,7 @@ export interface BaileysMessageContent {
   locationMessage?: { degreesLatitude?: number; degreesLongitude?: number } | null;
   /** The customer tapped a reply button, a list row or a quick reply. */
   buttonsResponseMessage?: { selectedDisplayText?: string | null; selectedButtonId?: string | null } | null;
-  templateButtonReplyMessage?: { selectedDisplayText?: string | null } | null;
+  templateButtonReplyMessage?: { selectedDisplayText?: string | null; selectedId?: string | null } | null;
   listResponseMessage?: { title?: string | null } | null;
   interactiveResponseMessage?: {
     body?: { text?: string | null } | null;
@@ -348,7 +348,10 @@ export const extractBaileysText = (message: BaileysInboundRawMessage = {}): stri
 /** The id of the reply button they tapped, or null. The JSON comes from their phone: read warily. */
 export const extractTappedButtonId = (message: BaileysInboundRawMessage = {}): string | null => {
   const { content } = openBaileysMessage(message);
-  let id: unknown = content?.buttonsResponseMessage?.selectedButtonId;
+  // Some phones answer our buttons as a template reply, not as the native flow they were sent as.
+  let id: unknown =
+    content?.buttonsResponseMessage?.selectedButtonId ||
+    content?.templateButtonReplyMessage?.selectedId;
   const params = content?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
 
   if (!id && params) {
