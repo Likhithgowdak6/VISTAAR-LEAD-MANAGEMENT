@@ -27,7 +27,7 @@ class ConversationState(TypedDict, total=False):
     recent_transcript: list[dict[str, str]] | None
 
     # What the qualifier decided this turn.
-    decision: Literal["ask", "ready", "escalate"]
+    decision: Literal["ask", "ready", "escalate", "quiet"]
 
     # Message we intend to send the lead.
     draft: str

@@ -6,6 +6,7 @@ The conversation graph - ported from vistaar-agent's app/agent/graph.py.
       ▼
    qualify ──ask──────► send_question ──► END (wait for the lead's reply)
       │  │
+      │  ├─quiet─────► skipped ───────► END (nothing worth saying, nothing sent)
       │  └─escalate──► escalate ──────► END (a human takes over)
       ▼ ready
   draft_response
@@ -41,9 +42,12 @@ log = logging.getLogger(__name__)
 
 
 def _after_qualify(state: ConversationState) -> str:
-    return {"ask": "send_question", "ready": "draft_response", "escalate": "escalate"}.get(
-        state.get("decision", "ask"), "send_question"
-    )
+    return {"ask": "send_question", "ready": "draft_response", "escalate": "escalate",
+            "quiet": "skipped"}.get(state.get("decision", "ask"), "send_question")
+
+
+def _after_draft(state: ConversationState) -> str:
+    return "escalate" if state.get("decision") == "escalate" else "owner_approval"
 
 
 def _after_approval(state: ConversationState) -> str:
@@ -70,7 +74,7 @@ def build_graph():
     g.add_conditional_edges("qualify", _after_qualify)
     g.add_edge("send_question", END)
     g.add_edge("escalate", END)
-    g.add_edge("draft_response", "owner_approval")
+    g.add_conditional_edges("draft_response", _after_draft)
     g.add_conditional_edges("owner_approval", _after_approval)
     g.add_edge("revise_draft", "owner_approval")
     g.add_edge("dispatch_approved", END)

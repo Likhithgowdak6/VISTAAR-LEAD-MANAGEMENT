@@ -16,6 +16,7 @@ except a person can always drag it back.
 import json
 
 from app import prompts
+from app.internal_note import internal_note
 from app.llm import complete_json
 
 OUTCOME_SCHEMA = """{
@@ -61,6 +62,11 @@ def classify(
     result.setdefault("decision", "unclear")
     result.setdefault("message", "")
     result.setdefault("reasoning", "")
+
+    # Both of these send `message` as it stands. A note there means it had nothing to send.
+    if result["decision"] in ("answer", "reopen") and internal_note(result["message"]):
+        result["decision"] = "wait"
+        result["message"] = ""
 
     if result["decision"] == "wait" and days_silent >= MAX_PARKED_DAYS:
         result["decision"] = "unclear"

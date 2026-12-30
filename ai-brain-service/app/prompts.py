@@ -400,6 +400,13 @@ Decide exactly one:
                 a request for links or samples, or anything where guessing
                 would embarrass the business
 
+THE MESSAGE IS SENT EXACTLY AS YOU WRITE IT. It is never a place for a note
+about what you are doing or why - no "(no reply)", no "[automated message]".
+If their last message is plainly a machine's - an auto-reply, a menu, a
+broadcast - and there is nothing to answer, choose "ask" and write only
+NO_REPLY as the message: nothing is sent. Never do that to a person, however
+short or unclear they are.
+
 ALSO CLASSIFY WHAT THIS ENQUIRY IS, in `category`. Pick the single closest
 value from this list and nothing else:
 {category_options}

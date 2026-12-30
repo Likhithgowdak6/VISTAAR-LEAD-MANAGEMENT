@@ -22,6 +22,7 @@ import logging
 from langgraph.types import interrupt
 
 from app import prompts
+from app.internal_note import internal_note
 from app.llm import complete, complete_json
 from app.state import ConversationState
 
@@ -103,6 +104,9 @@ REPEATED_QUESTION_ESCALATION_REASON = (
     "Customer did not provide a usable answer after two attempts at the same qualification "
     "question."
 )
+
+# Internal only, like the reason above.
+UNUSABLE_REPLY_REASON = "I couldn't write a proper reply to this one. Can you take a look?"
 
 # Stripped before two questions are compared, so "Kaunsa occasion hai?", "kaunsa occasion hai?"
 # and "Kaunsa occasion hai ?" are one question. Nothing semantic: a genuinely reworded question
@@ -222,6 +226,15 @@ def qualify(state: ConversationState) -> dict:
         decision = "escalate"
         escalation_reason = "The AI could not generate a reply. Please review the conversation."
 
+    # The message goes out word for word, so a note about the reply must never be one. Choosing
+    # silence is respected, unless the owner has just told the AI to say something.
+    note = internal_note(result.get("message")) if decision == "ask" else None
+    if note == "quiet" and not state.get("owner_instruction"):
+        decision = "quiet"
+    elif note:
+        decision = "escalate"
+        escalation_reason = UNUSABLE_REPLY_REASON
+
     # Same-question backstop. See MAX_SAME_QUESTION_ATTEMPTS.
     #
     # "Did the lead answer?" is NOT a second classifier - it reuses the signal the qualifier
@@ -327,6 +340,9 @@ def draft_response(state: ConversationState) -> dict:
         user="Write the message now.",
         max_tokens=700,
     )
+    if internal_note(text):
+        # Nothing worth putting in front of the owner as a draft, let alone a customer.
+        return {"draft": "", "decision": "escalate", "escalation_reason": UNUSABLE_REPLY_REASON}
     return {"draft": text}
 
 
@@ -359,6 +375,8 @@ def revise_draft(state: ConversationState) -> dict:
         max_tokens=700,
         temperature=0.5,
     )
+    if internal_note(text):
+        text = state["draft"]
     return {"draft": text, "owner_verdict": None, "owner_instruction": ""}
 
 

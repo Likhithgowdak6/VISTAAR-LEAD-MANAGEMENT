@@ -213,6 +213,8 @@ def _result_to_response(conversation_id: str, result: dict, fallback_facts: dict
             escalation_reason=result["escalation_reason"],
             category=category,
         )
+    if result.get("decision") == "quiet":
+        return BrainResult(status="skipped", facts=result.get("facts", fallback_facts), category=category)
     return BrainResult(
         status="asked",
         message=result.get("draft", ""),

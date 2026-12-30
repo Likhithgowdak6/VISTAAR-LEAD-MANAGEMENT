@@ -12,6 +12,7 @@ never decides anything - it only writes the message.
 import json
 
 from app import prompts
+from app.internal_note import internal_note
 from app.llm import complete
 
 # What the model answers when there is nothing to chase. See FOLLOWUP_SYSTEM.
@@ -61,7 +62,7 @@ def draft_followup(
     )
     # Anywhere in it: a model that explains itself around the marker still means "nothing to send",
     # and the marker must never reach a customer.
-    return "" if NO_FOLLOW_UP in message else message
+    return "" if NO_FOLLOW_UP in message or internal_note(message) else message
 
 
 def draft_greeting(
@@ -86,12 +87,14 @@ def draft_greeting(
         today=today or _NO_DATE,
         transcript=_transcript_text(transcript, limit=10) or "(no earlier messages)",
     )
-    return complete(
+    message = complete(
         system=system,
         user=f"They just wrote: {text}\n\nWrite the reply now.",
         max_tokens=120,
         temperature=0.5,
     )
+    # Empty means "try again" to the caller, here and for a promise below.
+    return "" if internal_note(message) else message
 
 
 def draft_promise_followup(
@@ -128,9 +131,10 @@ def draft_promise_followup(
         facts=json.dumps(facts or {}, ensure_ascii=False),
         transcript=_transcript_text(transcript) or "(no messages yet)",
     )
-    return complete(
+    message = complete(
         system=system,
         user="Write the follow-up message now.",
         max_tokens=300,
         temperature=0.6,
     )
+    return "" if internal_note(message) else message
