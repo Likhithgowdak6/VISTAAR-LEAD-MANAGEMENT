@@ -390,7 +390,8 @@ class MetaActivationService:
             add("connection", True, "Facebook account connected.")
             add("page_access", True, f"Page access verified: {page.get('name') or page.get('id')}.")
         except Exception as exc:
-            msg = str(getattr(exc, "detail", str(exc)))
+            detail = getattr(exc, "detail", None)
+            msg = detail.get("message") if isinstance(detail, dict) else str(exc)
             add("connection", False, msg or "Facebook access failed.")
             add("page_access", False, "Not checked - the connection failed first.")
             add("form_access", False, "Not checked.")

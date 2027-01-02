@@ -124,6 +124,10 @@ beforeEach(() => {
   );
   endpoints.listLeadSources.mockResolvedValue({ data: [] });
   endpoints.listAccounts.mockResolvedValue({ data: ACCOUNTS });
+  // Returning to the window also refreshes who is signed in.
+  endpoints.getMe.mockResolvedValue(
+    AUTH_PAYLOAD({ role: 'admin', permissions: [PERMISSIONS.LEAD_SOURCES_MANAGE] }),
+  );
   endpoints.listStages.mockResolvedValue({ data: [] });
   endpoints.listTags.mockResolvedValue({ data: [] });
   endpoints.listUsers.mockResolvedValue({ data: [] });
@@ -608,5 +612,99 @@ describe('Lead source connection options', () => {
     await screen.findByRole('button', { name: 'Connect Facebook' });
 
     expect(screen.queryByLabelText('Google Sheet link')).not.toBeInTheDocument();
+  });
+});
+
+describe('Facebook sign-in that finishes in another window', () => {
+  const signedInAgain = { ...CONNECTION, accessTokenSetAt: '2026-10-01T09:00:00.000Z' };
+
+  it('moves on by itself when the person comes back', async () => {
+    endpoints.getMetaConnection.mockResolvedValue({ data: { connection: null, configured: true } });
+    renderAuthed(<LeadSourcesPage />);
+    const dialog = await openWizard();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Connect Facebook' }));
+    await screen.findByText(/Finish signing in on Facebook/);
+
+    endpoints.getMetaConnection.mockResolvedValue({
+      data: { connection: CONNECTION, configured: true },
+    });
+    fireEvent.focus(window);
+
+    expect(await screen.findByRole('button', { name: /Trikal Cafe/ })).toBeInTheDocument();
+    expect(screen.queryByText('Opening Facebook…')).not.toBeInTheDocument();
+  });
+
+  it('does not mistake the connection that was already there for a finished reconnect', async () => {
+    renderAuthed(<LeadSourcesPage />);
+    await openWizard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reconnect Facebook' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reconnect' }));
+    await screen.findByText(/Finish signing in on Facebook/);
+
+    const before = endpoints.getMetaConnection.mock.calls.length;
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(endpoints.getMetaConnection.mock.calls.length).toBeGreaterThan(before),
+    );
+    expect(screen.getByText(/Finish signing in on Facebook/)).toBeInTheDocument();
+
+    endpoints.getMetaConnection.mockResolvedValue({
+      data: { connection: signedInAgain, configured: true },
+    });
+    fireEvent.focus(window);
+    expect(await screen.findByRole('button', { name: /Trikal Cafe/ })).toBeInTheDocument();
+  });
+
+  it('gives the button back when the sign-in was abandoned', async () => {
+    endpoints.getMetaConnection.mockResolvedValue({ data: { connection: null, configured: true } });
+    renderAuthed(<LeadSourcesPage />);
+    const dialog = await openWizard();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Connect Facebook' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+
+    expect(within(dialog).getByRole('button', { name: 'Connect Facebook' })).toBeEnabled();
+  });
+});
+
+describe('Connecting more than one page', () => {
+  it('goes back to the pages after one is live, keeping the settings but not the old name', async () => {
+    endpoints.createMetaOauthLeadSource.mockResolvedValue({
+      data: { leadSource: CREATED_SOURCE, webhookSubscribed: true, webhookError: null },
+    });
+    renderAuthed(<LeadSourcesPage />);
+    fireEvent.click(await advanceToReview());
+    await screen.findByText('Wedding enquiry is live.');
+
+    endpoints.listConnectedMetaForms.mockResolvedValue({
+      data: [{ id: '5001', name: 'Cafe booking', status: 'ACTIVE' }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect another page' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Trikal Cafe/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Cafe booking/ }));
+    await screen.findByLabelText('Event Dates/Month ?');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByLabelText('Lead source name')).toHaveValue('Cafe booking');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Activate' }));
+
+    await waitFor(() => expect(endpoints.createMetaOauthLeadSource).toHaveBeenCalledTimes(2));
+    expect(endpoints.createMetaOauthLeadSource.mock.calls[1][0]).toMatchObject({
+      pageId: '888',
+      formId: '5001',
+      name: 'Cafe booking',
+    });
+  });
+
+  it('marks what is already connected, and does not offer the same form twice', async () => {
+    endpoints.listLeadSources.mockResolvedValue({ data: [CREATED_SOURCE] });
+    renderAuthed(<LeadSourcesPage />);
+    await openWizard();
+
+    const page = await screen.findByRole('button', { name: /Wedding Genie.*Connected/ });
+    expect(screen.getByRole('button', { name: /Trikal Cafe/ })).not.toHaveTextContent('Connected');
+    fireEvent.click(page);
+
+    expect(await screen.findByRole('button', { name: /Wedding enquiry.*Connected/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Old enquiry/ })).toBeEnabled();
   });
 });

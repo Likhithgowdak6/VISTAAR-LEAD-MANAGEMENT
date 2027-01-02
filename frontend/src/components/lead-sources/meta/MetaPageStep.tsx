@@ -3,23 +3,37 @@ import {
   choiceRowIdleClass,
   choiceRowSelectedClass,
   SkeletonRows,
+  TOUCH,
 } from '../../../crm/lead-sources/ui';
 import { cx } from '../../../crm/ui/cx';
 import { Icon } from '../../../crm/ui/icons';
-import { Avatar, Button, EmptyState, ErrorState } from '../../../crm/ui/primitives';
+import { Avatar, Button, EmptyState, ErrorState, Pill } from '../../../crm/ui/primitives';
 import { type MetaConnectedPage } from './meta-wizard-types';
 
 type Props = {
   loading: boolean;
   pages: readonly MetaConnectedPage[];
   selectedPageId: string | null;
+  /** Pages that already have a form connected. Still selectable: a page can have several. */
+  connectedPageIds: readonly (string | null)[];
   error: string | null;
   onSelect: (page: MetaConnectedPage) => void;
   onRetry: () => void;
+  /** Back to the Facebook sign-in, which is where pages are granted. */
+  onAddPages: () => void;
 };
 
-/** Step 2. Which page's leads should reach the CRM. Exactly one. */
-const MetaPageStep = ({ loading, pages, selectedPageId, error, onSelect, onRetry }: Props) => {
+/** Step 2. Which page's leads should reach the CRM. One at a time; the last step offers another. */
+const MetaPageStep = ({
+  loading,
+  pages,
+  selectedPageId,
+  connectedPageIds,
+  error,
+  onSelect,
+  onRetry,
+  onAddPages,
+}: Props) => {
   if (loading) {
     return <SkeletonRows label="Loading your Facebook pages…" avatar />;
   }
@@ -51,11 +65,12 @@ const MetaPageStep = ({ loading, pages, selectedPageId, error, onSelect, onRetry
       <div>
         <h3 className="text-body font-semibold text-fg">Choose a page</h3>
         <p className="tnum mt-0.5 text-dense text-fg-muted">
-          {pages.length} page{pages.length === 1 ? '' : 's'} on this account.
+          {pages.length} page{pages.length === 1 ? '' : 's'} on this account. Start with one; you
+          can connect the next page right after.
         </p>
       </div>
 
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {pages.map((page) => {
           const selected = page.id === selectedPageId;
 
@@ -74,6 +89,11 @@ const MetaPageStep = ({ loading, pages, selectedPageId, error, onSelect, onRetry
                   </span>
                   <span className="block font-code text-caption text-fg-subtle">{page.id}</span>
                 </span>
+                {connectedPageIds.includes(page.id) ? (
+                  <Pill tone="positive" icon="check">
+                    Connected
+                  </Pill>
+                ) : null}
                 {selected ? (
                   <Icon name="checkCircle" size={16} className="shrink-0 text-brand" />
                 ) : (
@@ -84,6 +104,15 @@ const MetaPageStep = ({ loading, pages, selectedPageId, error, onSelect, onRetry
           );
         })}
       </ul>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 basis-56 text-dense text-fg-muted">
+          Page missing? Reconnect Facebook and tick every page you want to use.
+        </p>
+        <Button onClick={onAddPages} className={TOUCH}>
+          Reconnect Facebook
+        </Button>
+      </div>
     </div>
   );
 };

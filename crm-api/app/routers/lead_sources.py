@@ -17,6 +17,7 @@ and fail with a validation error.
 from __future__ import annotations
 
 import logging
+import traceback
 from typing import Any, Literal
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -47,6 +48,7 @@ from app.lead_sources_common import (
     TestMetaConnectionBody,
     UpdateLeadSourceBody,
     decrypt_meta_access_token,
+    sanitize_lead_source_error_text,
     serialize_meta_connection,
 )
 from app.lead_sources_repository import (
@@ -94,6 +96,10 @@ def map_lead_source_error(error: Exception) -> HTTPException:
     verbatim as a 502 Bad Gateway.
     """
     if isinstance(error, HTTPException):
+        # The activation service raises a bare {code, message}. Without the envelope the error
+        # handler would show the owner the dict itself as text.
+        if isinstance(error.detail, dict) and "error" not in error.detail and "message" in error.detail:
+            return HTTPException(status_code=error.status_code, detail={"error": dict(error.detail)})
         return error
 
     if isinstance(error, LeadSourceError):
@@ -116,6 +122,14 @@ def map_lead_source_error(error: Exception) -> HTTPException:
             detail={"error": {"code": err_msg, "message": client_message}},
         )
 
+    # Turning this into an HTTPException hides it from the app-wide handler that logs crashes, so it
+    # is logged here. Frames and a redacted message only: these calls carry Facebook tokens.
+    logger.error(
+        "Lead source request failed: %s: %s\n%s",
+        type(error).__name__,
+        sanitize_lead_source_error_text(error),
+        "".join(traceback.format_tb(error.__traceback__)),
+    )
     return HTTPException(
         status_code=500,
         detail={"error": {"code": "INTERNAL_SERVER_ERROR", "message": "Internal server error."}},
@@ -250,15 +264,7 @@ async def test_meta_connection_route(
 ) -> dict[str, Any]:
     """Tests a pasted Page access token without persisting it."""
     try:
-        result = await test_meta_connection_for_actor(access_token=body.accessToken)
-        return {
-            "data": {
-                "valid": result.valid,
-                "pageId": result.page_id,
-                "pageName": result.page_name,
-                "scopes": list(result.scopes),
-            }
-        }
+        return {"data": await test_meta_connection_for_actor(access_token=body.accessToken)}
     except Exception as error:
         raise map_lead_source_error(error)
 
@@ -274,11 +280,7 @@ async def list_meta_forms_route(
             access_token=body.accessToken,
             page_id=body.pageId,
         )
-        data = [
-            {"id": f.id, "name": f.name, "status": f.status, "leadsCount": f.leads_count}
-            for f in forms
-        ]
-        return {"data": data, "meta": {"count": len(data)}}
+        return {"data": forms, "meta": {"count": len(forms)}}
     except Exception as error:
         raise map_lead_source_error(error)
 
@@ -382,12 +384,7 @@ async def list_connected_meta_forms_route(
             access_token=page.access_token,
             timeout_ms=timeout_ms,
         )
-        return {
-            "data": [
-                {"id": f.id, "name": f.name, "status": f.status, "leadsCount": f.leads_count}
-                for f in forms
-            ]
-        }
+        return {"data": forms}
     except Exception as error:
         raise map_lead_source_error(error)
 
@@ -426,11 +423,9 @@ async def list_connected_meta_form_fields_route(
         for q in questions:
             suggested = key_for_label(q.label) or key_for_label(q.key) or None
             data.append({
-                "id": q.id,
                 "key": q.key,
                 "label": q.label,
                 "type": q.type,
-                "options": list(q.options),
                 "suggestedFactKey": suggested,
             })
         return {"data": data}
@@ -480,13 +475,7 @@ async def create_meta_oauth_lead_source_route(
             default_assignee_id=body.defaultAssigneeId,
             subscribe_webhook=True,
         )
-        return {
-            "data": {
-                "leadSource": result.lead_source,
-                "webhookSubscribed": result.webhook_subscribed,
-                "webhookError": result.webhook_error,
-            }
-        }
+        return {"data": result}
     except Exception as error:
         raise map_lead_source_error(error)
 
@@ -519,13 +508,7 @@ async def retry_meta_webhook_subscription_route(
             organization_id=auth.organization["_id"],
             lead_source=lead_source,
         )
-        return {
-            "data": {
-                "subscribed": result.subscribed,
-                "error": result.error,
-                "leadSource": result.lead_source,
-            }
-        }
+        return {"data": result}
     except Exception as error:
         raise map_lead_source_error(error)
 
@@ -544,20 +527,7 @@ async def run_meta_diagnostics_route(
             page_id=page_id,
             form_id=form_id,
         )
-        return {
-            "data": {
-                "ok": result.ok,
-                "checks": [
-                    {
-                        "name": c.name,
-                        "status": c.status,
-                        "message": c.message,
-                        "remediation": c.remediation,
-                    }
-                    for c in result.checks
-                ],
-            }
-        }
+        return {"data": result}
     except Exception as error:
         raise map_lead_source_error(error)
 

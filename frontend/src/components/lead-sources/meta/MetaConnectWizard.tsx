@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   createMetaOauthLeadSource,
@@ -46,6 +46,8 @@ import { Button, IconButton } from '../../../crm/ui/primitives';
 
 type Props = {
   accounts: readonly WhatsAppAccount[];
+  /** Forms already connected, so a second page is never mistaken for one still to do. */
+  connected?: readonly { pageId: string | null; formId: string | null }[];
   /** The outcome of the redirect we have just come back from, when there was one. */
   returned: MetaConnectReturn | null;
   /**
@@ -97,8 +99,16 @@ const DEFAULT_SETTINGS: MetaWizardSettings = {
  * The manual Page-access-token form next door is untouched and still works; this is a second way
  * in, not a replacement.
  */
+/** How often the waiting screen asks whether the Facebook sign-in has finished. */
+const SIGN_IN_POLL_MS = 3000;
+
+/** Changes with every completed sign-in, including a reconnect of the same account. */
+const signInStamp = (connection: MetaConnection | null): string | null =>
+  connection?.status === 'active' ? connection.accessTokenSetAt : null;
+
 const MetaConnectWizard = ({
   accounts,
+  connected = [],
   returned,
   startAtConnect = false,
   onClose,
@@ -116,6 +126,9 @@ const MetaConnectWizard = ({
   const [loadingConnection, setLoadingConnection] = useState(true);
   const [startingOauth, setStartingOauth] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  // What the connection looked like when Facebook was opened, to tell a finished sign-in from the
+  // connection that was already there.
+  const stampBeforeSignIn = useRef<string | null>(null);
 
   const [pages, setPages] = useState<MetaConnectedPage[]>([]);
   const [loadingPages, setLoadingPages] = useState(false);
@@ -193,6 +206,54 @@ const MetaConnectWizard = ({
     };
   }, [authedRequest, loadPages, startAtConnect]);
 
+  // Facebook does not always come back to THIS screen. An app saved to the phone's home screen
+  // opens it in a browser on top, the sign-in finishes there, and this one would wait forever. So
+  // while waiting, ask the server, and ask at once when the person returns here.
+  useEffect(() => {
+    if (!startingOauth) {
+      return undefined;
+    }
+
+    let active = true;
+
+    const check = () => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+
+      authedRequest((token) => getMetaConnection({ token }))
+        .then((payload) => {
+          const latest = payload.data?.connection ?? null;
+          const stamp = signInStamp(latest);
+
+          if (!active || !stamp || stamp === stampBeforeSignIn.current) {
+            return;
+          }
+
+          active = false;
+          setConnection(latest);
+          setStartingOauth(false);
+          setStep('page');
+          void loadPages();
+        })
+        // A missed check is not a failed sign-in; the next one asks again.
+        .catch(() => {});
+    };
+
+    const timer = window.setInterval(check, SIGN_IN_POLL_MS);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [authedRequest, loadPages, startingOauth]);
+
   // The settings step needs these and they never change mid-wizard, so they are fetched once
   // rather than on every visit to step five.
   useEffect(() => {
@@ -221,6 +282,7 @@ const MetaConnectWizard = ({
       return;
     }
 
+    stampBeforeSignIn.current = signInStamp(connection);
     setStartingOauth(true);
     setConnectError(null);
 
@@ -271,6 +333,21 @@ const MetaConnectWizard = ({
     },
     [authedRequest],
   );
+
+  /** Back to the page list for the next one, keeping the answers that will be the same again. */
+  const handleConnectAnother = () => {
+    setResult(null);
+    setActivationError(null);
+    setPage(null);
+    setForm(null);
+    setForms([]);
+    setFields([]);
+    setChoices({});
+    // The name came from the last form. Everything else on that screen is worth keeping.
+    setSettings((current) => ({ ...current, name: '' }));
+    setStep('page');
+    void loadPages();
+  };
 
   const handleSelectPage = (nextPage: MetaConnectedPage) => {
     // Everything downstream belonged to the old page. Keeping a form or a mapping across a page
@@ -508,7 +585,7 @@ const MetaConnectWizard = ({
             <IconButton icon="x" label="Close" size="sm" onClick={onClose} className="max-sm:h-10 max-sm:w-10" />
           </div>
 
-          <ol className="mt-4 flex items-center gap-1.5" aria-label="Steps">
+          <ol className="mt-4 flex items-center gap-1.5 max-sm:gap-1" aria-label="Steps">
             {STEPS.map((entry, index) => {
               const done = index < currentIndex;
               const active = index === currentIndex;
@@ -516,7 +593,13 @@ const MetaConnectWizard = ({
               return (
                 <li
                   key={entry.key}
-                  className={cx('flex min-w-0 items-center gap-1.5', index < STEPS.length - 1 && 'flex-1')}
+                  // `shrink-0` with a growing basis, not `min-w-0 flex-1`: equal shares are
+                  // narrower than the current step's label on a phone, which then ran over the
+                  // next number.
+                  className={cx(
+                    'relative flex shrink-0 items-center gap-1.5 max-sm:gap-1',
+                    index < STEPS.length - 1 && 'grow',
+                  )}
                 >
                   <span
                     aria-current={active ? 'step' : undefined}
@@ -568,6 +651,7 @@ const MetaConnectWizard = ({
               error={connectError}
               onConnect={handleConnect}
               onDisconnect={handleDisconnect}
+              onStopWaiting={() => setStartingOauth(false)}
             />
           ) : null}
 
@@ -576,9 +660,11 @@ const MetaConnectWizard = ({
               loading={loadingPages}
               pages={pages}
               selectedPageId={page?.id ?? null}
+              connectedPageIds={connected.map((source) => source.pageId)}
               error={pagesError}
               onSelect={handleSelectPage}
               onRetry={() => void loadPages()}
+              onAddPages={() => setStep('connect')}
             />
           ) : null}
 
@@ -588,6 +674,9 @@ const MetaConnectWizard = ({
               pageName={page?.name ?? page?.id ?? 'this page'}
               forms={forms}
               selectedFormId={form?.id ?? null}
+              connectedFormIds={connected
+                .filter((source) => source.pageId === page?.id)
+                .map((source) => source.formId)}
               error={formsError}
               onSelect={handleSelectForm}
               onRetry={() => page && void loadForms(page.id)}
@@ -635,6 +724,7 @@ const MetaConnectWizard = ({
               error={activationError}
               retrying={retrying}
               onRetrySubscription={handleRetrySubscription}
+              onConnectAnother={handleConnectAnother}
             />
           ) : null}
         </div>

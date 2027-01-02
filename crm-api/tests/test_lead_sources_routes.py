@@ -19,6 +19,7 @@ from app.lead_sources_common import (
     MetaOauthError,
 )
 from app.main import app
+from app.meta_graph_client import MetaFormQuestion, MetaPageWithToken
 from app.permissions import LEAD_SOURCES_MANAGE
 from app.routers import lead_sources as lead_sources_router
 
@@ -191,21 +192,14 @@ def test_create_meta_lead_source_success(client):
 def test_test_meta_connection_route(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockConnTest:
-        valid = True
-        page_id = "12345"
-        page_name = "Studio Vistaar"
-        scopes = ("pages_manage_ads", "leads_retrieval")
-
     with patch("app.routers.lead_sources.test_meta_connection_for_actor", new_callable=AsyncMock) as mock_test:
-        mock_test.return_value = MockConnTest()
+        mock_test.return_value = {"id": "12345", "name": "Studio Vistaar"}
         res = client.post(
             "/api/v1/lead-sources/meta/test-connection",
             json={"accessToken": "EAAX" + ("1" * 30)},
         )
         assert res.status_code == 200
-        assert res.json()["data"]["valid"] is True
-        assert res.json()["data"]["pageName"] == "Studio Vistaar"
+        assert res.json()["data"] == {"id": "12345", "name": "Studio Vistaar"}
 
 
 def test_test_meta_connection_graph_error_mapped(client):
@@ -224,14 +218,8 @@ def test_test_meta_connection_graph_error_mapped(client):
 def test_list_meta_forms_route(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockForm:
-        id = "form123"
-        name = "Wedding Enquiry"
-        status = "ACTIVE"
-        leads_count = 42
-
     with patch("app.routers.lead_sources.list_meta_forms_for_actor", new_callable=AsyncMock) as mock_forms:
-        mock_forms.return_value = [MockForm()]
+        mock_forms.return_value = [{"id": "form123", "name": "Wedding Enquiry", "status": "ACTIVE"}]
         res = client.post(
             "/api/v1/lead-sources/meta/forms",
             json={"accessToken": "EAAX" + ("1" * 30), "pageId": "123456"},
@@ -313,33 +301,14 @@ def test_list_connected_meta_pages(client):
 def test_list_connected_meta_forms_and_questions(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockPage:
-        id = "page1"
-        name = "Studio Page"
-        picture_url = None
-        access_token = "token123"
-
-    class MockForm:
-        id = "form1"
-        name = "Lead Form"
-        status = "ACTIVE"
-        leads_count = 10
-
-    class MockQuestion:
-        id = "q1"
-        key = "full_name"
-        label = "Full Name"
-        type = "CUSTOM"
-        options = []
-
     with patch("app.routers.lead_sources.require_user_access_token", new_callable=AsyncMock) as mock_tok, \
          patch("app.routers.lead_sources.list_meta_pages_with_tokens", new_callable=AsyncMock) as mock_pages, \
          patch("app.routers.lead_sources.list_meta_lead_forms", new_callable=AsyncMock) as mock_forms, \
          patch("app.routers.lead_sources.fetch_meta_form_questions", new_callable=AsyncMock) as mock_q:
         mock_tok.return_value = "token"
-        mock_pages.return_value = [MockPage()]
-        mock_forms.return_value = [MockForm()]
-        mock_q.return_value = [MockQuestion()]
+        mock_pages.return_value = [MetaPageWithToken("page1", "Studio Page", "token123", None)]
+        mock_forms.return_value = [{"id": "form1", "name": "Lead Form", "status": "ACTIVE"}]
+        mock_q.return_value = [MetaFormQuestion(key="full_name", label="Full Name", type="CUSTOM")]
 
         # Test inaccessible page returns 403
         bad_page_res = client.get("/api/v1/lead-sources/meta/pages/other_page/forms")
@@ -368,14 +337,15 @@ def test_list_meta_field_keys(client):
 def test_create_meta_oauth_lead_source(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockActivationResult:
-        lead_source = {"id": SOURCE_ID, "name": "OAuth Source"}
-        webhook_subscribed = True
-        webhook_error = None
+    result = {
+        "leadSource": {"id": SOURCE_ID, "name": "OAuth Source"},
+        "webhookSubscribed": True,
+        "webhookError": None,
+    }
 
     with patch("app.routers.lead_sources.create_meta_activation_service") as mock_srv_fac:
         mock_srv = MagicMock()
-        mock_srv.activate_meta_lead_source = AsyncMock(return_value=MockActivationResult())
+        mock_srv.activate_meta_lead_source = AsyncMock(return_value=result)
         mock_srv_fac.return_value = mock_srv
 
         payload = {
@@ -394,45 +364,33 @@ def test_create_meta_oauth_lead_source(client):
 def test_retry_meta_webhook_subscription(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockRetryResult:
-        subscribed = True
-        error = None
-        lead_source = {"id": SOURCE_ID}
+    result = {"leadSource": {"id": SOURCE_ID}, "webhookSubscribed": True, "webhookError": None}
 
     with patch("app.routers.lead_sources.find_lead_source_by_id", new_callable=AsyncMock) as mock_find, \
          patch("app.routers.lead_sources.create_meta_activation_service") as mock_srv_fac:
         mock_find.return_value = {"_id": ObjectId(SOURCE_ID)}
         mock_srv = MagicMock()
-        mock_srv.retry_webhook_subscription = AsyncMock(return_value=MockRetryResult())
+        mock_srv.retry_webhook_subscription = AsyncMock(return_value=result)
         mock_srv_fac.return_value = mock_srv
 
         res = client.post(f"/api/v1/lead-sources/meta/sources/{SOURCE_ID}/subscribe")
         assert res.status_code == 200
-        assert res.json()["data"]["subscribed"] is True
+        assert res.json()["data"] == result
 
 
 def test_run_meta_diagnostics(client):
     app.dependency_overrides[lead_sources_router._require_manage] = lambda: _auth([LEAD_SOURCES_MANAGE])
 
-    class MockCheck:
-        name = "Permissions"
-        status = "ok"
-        message = "All granted"
-        remediation = None
-
-    class MockDiag:
-        ok = True
-        checks = [MockCheck()]
+    result = {"ok": True, "checks": [{"key": "connection", "ok": True, "detail": "Connected."}]}
 
     with patch("app.routers.lead_sources.create_meta_activation_service") as mock_srv_fac:
         mock_srv = MagicMock()
-        mock_srv.diagnose_meta_lead_source = AsyncMock(return_value=MockDiag())
+        mock_srv.diagnose_meta_lead_source = AsyncMock(return_value=result)
         mock_srv_fac.return_value = mock_srv
 
         res = client.get("/api/v1/lead-sources/meta/diagnostics?pageId=123456")
         assert res.status_code == 200
-        assert res.json()["data"]["ok"] is True
-        assert len(res.json()["data"]["checks"]) == 1
+        assert res.json()["data"] == result
 
 
 def test_update_lead_source_validations_and_success(client):

@@ -39,6 +39,7 @@ from app.meta_lead_mapper import (
     known_form_id,
     map_meta_graph_lead as default_map_meta_graph_lead,
 )
+from app.meta_webhook_service import field_key_overrides_for
 
 logger = logging.getLogger(__name__)
 
@@ -259,9 +260,11 @@ class MetaLeadImportService:
                 truncated = True
                 break
 
+            # By name: fetch_meta_form_leads takes the token first, and passed by position the two
+            # were swapped, so no poll could ever read a lead.
             page_result = await self._fetch_leads(
-                form["id"],
-                access_token,
+                form_id=form["id"],
+                access_token=access_token,
                 since=since,
                 max_leads=self.max_leads_per_tick - len(graph_leads),
                 max_pages=self.max_pages_per_tick,
@@ -292,6 +295,9 @@ class MetaLeadImportService:
                 column_mapping=lead_source.get("columnMapping"),
                 form_name=form.get("name") if form_id == polled_id else None,
                 form_id=form_id,
+                # The owner's own mapping, as the webhook applies it: a lead must read the same
+                # whichever way it arrives.
+                field_key_overrides=field_key_overrides_for(lead_source),
             )
             # Enforce floor unless backfill was asked for
             if wants_past or not ml.submitted_at:

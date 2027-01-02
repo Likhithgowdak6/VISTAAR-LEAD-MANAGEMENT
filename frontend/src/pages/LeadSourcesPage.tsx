@@ -91,7 +91,7 @@ const LeadSourcesPage = () => {
               <div className="min-w-0 flex-1 basis-56">
                 <h2 className="text-dense font-semibold text-fg">Connect Facebook leads</h2>
                 <p className="mt-0.5 text-meta text-fg-muted">
-                  Sign in with Facebook and pick your lead form. Nothing to copy or paste.
+                  Sign in with Facebook and pick your lead form. You can connect more than one page.
                 </p>
               </div>
               <Button variant="primary" onClick={openWizard} className={cx('max-sm:w-full', TOUCH)}>
@@ -141,6 +141,10 @@ const LeadSourcesPage = () => {
       {wizardOpen ? (
         <MetaConnectWizard
           accounts={accounts}
+          connected={leadSources.map(({ meta }) => ({
+            pageId: meta?.pageId ?? null,
+            formId: meta?.formId ?? null,
+          }))}
           returned={metaReturn}
           startAtConnect={wizardAtConnect}
           onClose={() => setWizardOpen(false)}

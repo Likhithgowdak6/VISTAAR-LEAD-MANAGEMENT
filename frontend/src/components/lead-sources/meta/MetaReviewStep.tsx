@@ -33,6 +33,7 @@ type Props = {
   error: string | null;
   retrying: boolean;
   onRetrySubscription: () => void;
+  onConnectAnother: () => void;
 };
 
 /**
@@ -57,6 +58,7 @@ const MetaReviewStep = ({
   error,
   retrying,
   onRetrySubscription,
+  onConnectAnother,
 }: Props) => {
   const accountName = accounts.find((account) => account.id === settings.whatsappAccountId)?.name;
   const stageLabel =
@@ -131,6 +133,15 @@ const MetaReviewStep = ({
           <SummaryRow label="Form">{leadSource.meta.formName ?? leadSource.meta.formId ?? '—'}</SummaryRow>
           <SummaryRow label="Instant delivery">{webhookSubscribed ? 'On' : 'Off'}</SummaryRow>
         </SummaryList>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-4">
+          <p className="min-w-0 flex-1 basis-56 text-dense text-fg-muted">
+            Have another Facebook page or form? Connect it now. Your settings are kept.
+          </p>
+          <Button icon="plus" onClick={onConnectAnother} disabled={retrying} className={TOUCH}>
+            Connect another page
+          </Button>
+        </div>
 
         {error ? (
           <Notice role="alert" tone="negative">

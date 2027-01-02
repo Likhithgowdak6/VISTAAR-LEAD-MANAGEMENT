@@ -14,6 +14,8 @@ type Props = {
   pageName: string;
   forms: readonly MetaLeadFormSummary[];
   selectedFormId: string | null;
+  /** Forms on this page that already have a lead source. Each form can be connected once. */
+  connectedFormIds: readonly (string | null)[];
   error: string | null;
   onSelect: (form: MetaLeadFormSummary) => void;
   onRetry: () => void;
@@ -25,6 +27,7 @@ const MetaFormStep = ({
   pageName,
   forms,
   selectedFormId,
+  connectedFormIds,
   error,
   onSelect,
   onRetry,
@@ -63,9 +66,10 @@ const MetaFormStep = ({
         </p>
       </div>
 
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {forms.map((form) => {
           const selected = form.id === selectedFormId;
+          const connected = connectedFormIds.includes(form.id);
           const archived = Boolean(form.status) && form.status !== 'ACTIVE';
 
           return (
@@ -74,7 +78,12 @@ const MetaFormStep = ({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(form)}
-                className={cx(choiceRowClass, selected ? choiceRowSelectedClass : choiceRowIdleClass)}
+                disabled={connected}
+                className={cx(
+                  choiceRowClass,
+                  selected ? choiceRowSelectedClass : choiceRowIdleClass,
+                  connected && 'cursor-not-allowed opacity-70',
+                )}
               >
                 <Icon name="form" size={16} className="shrink-0 text-fg-subtle" />
                 <span className="min-w-0 flex-1">
@@ -86,6 +95,11 @@ const MetaFormStep = ({
                 {/* An archived form collects nothing new. Selectable anyway — it is a legitimate
                     choice when backfilling old leads — but never silently. */}
                 {archived ? <Pill icon="archive">{form.status?.toLowerCase()}</Pill> : null}
+                {connected ? (
+                  <Pill tone="positive" icon="check">
+                    Connected
+                  </Pill>
+                ) : null}
                 {selected ? (
                   <Icon name="checkCircle" size={16} className="shrink-0 text-brand" />
                 ) : (

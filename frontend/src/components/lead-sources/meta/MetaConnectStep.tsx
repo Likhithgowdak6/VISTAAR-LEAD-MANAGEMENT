@@ -15,6 +15,8 @@ type Props = {
   error: string | null;
   onConnect: () => void;
   onDisconnect: () => void;
+  /** Gives the button back when the sign-in was closed without finishing. */
+  onStopWaiting: () => void;
 };
 
 /**
@@ -34,6 +36,7 @@ const MetaConnectStep = ({
   error,
   onConnect,
   onDisconnect,
+  onStopWaiting,
 }: Props) => {
   if (loading) {
     return <LoadingLine label="Checking your Facebook connection…" className="py-6" />;
@@ -44,7 +47,7 @@ const MetaConnectStep = ({
 
   return (
     <div className="space-y-4">
-      {returned && returned.outcome !== 'connected' ? (
+      {returned && returned.outcome !== 'connected' && !starting ? (
         <Notice role="alert" tone={returned.outcome === 'cancelled' ? 'neutral' : 'negative'}>
           {returned.message ??
             (returned.outcome === 'cancelled'
@@ -142,6 +145,18 @@ const MetaConnectStep = ({
           </Button>
         </div>
       )}
+
+      {starting ? (
+        <Notice tone="neutral">
+          <p>
+            Finish signing in on Facebook. If it opened in another window, come back here
+            afterwards and this screen moves on by itself.
+          </p>
+          <Button onClick={onStopWaiting} className={cx('mt-2', TOUCH)}>
+            Try again
+          </Button>
+        </Notice>
+      ) : null}
 
       {error ? (
         <p role="alert" className="flex items-center gap-1 text-meta text-negative">

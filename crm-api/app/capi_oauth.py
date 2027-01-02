@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
-import logging
 import re
 import secrets
 from datetime import timedelta
@@ -15,7 +14,7 @@ import httpx
 from bson import ObjectId
 from pymongo import ReturnDocument
 
-from app import db
+from app import db, log_redaction
 from app.capi_credentials import build_connection, normalize_access_token, normalize_dataset_id
 from app.capi_service import save_connection
 from app.config import settings
@@ -36,16 +35,7 @@ class MetaAuthorizationError(Exception):
     """A message safe to show without provider response data."""
 
 
-class _RedactExchangeURL(logging.Filter):
-    def filter(self, record: logging.LogRecord) -> bool:
-        # The documented code exchange puts the app secret in the HTTPS query. Suppress
-        # HTTPX's generic request line for that path, including when debug logging is enabled.
-        message = record.getMessage()
-        return "/oauth/access_token?" not in message and CALLBACK_PATH + '?' not in message
-
-
-logging.getLogger("httpx").addFilter(_RedactExchangeURL())
-logging.getLogger("uvicorn.access").addFilter(_RedactExchangeURL())
+log_redaction.install()
 
 
 def configured() -> bool:

@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any, NamedTuple
 import httpx
 
+from app import log_redaction
 from app.lead_sources_common import (
     META_GRAPH_API_VERSION,
     META_GRAPH_BASE_URL,
@@ -17,6 +18,9 @@ from app.lead_sources_common import (
     META_LEADGEN_FIELD,
     MetaGraphError,
 )
+
+# Every call below carries a token in its URL.
+log_redaction.install()
 
 DEFAULT_TIMEOUT_MS = 15_000
 DEFAULT_MAX_PAGES = 10
