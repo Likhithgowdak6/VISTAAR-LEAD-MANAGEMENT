@@ -460,3 +460,66 @@ def test_summary_button_generates_and_saves_during_staff_takeover(client, monkey
         {"role": "us", "text": "Which model?"},
     ]
     assert database.conversations.update_one.await_args.args[1]["$set"]["aiSummaryMessageCount"] == 3
+
+
+def test_message_list_says_what_kind_each_message_is(client):
+    """A photo without its type was drawn as an empty bubble in the inbox."""
+    app.dependency_overrides[conv_router._require_read] = lambda: _auth([CONVERSATIONS_READ_ALL])
+    now = datetime.now(timezone.utc)
+    conv = {"_id": ObjectId(CONV_ID), "organizationId": ObjectId(ORG_ID)}
+    media = {"mimeType": "image/jpeg", "fileName": None, "sizeBytes": 714_000, "storageStatus": "not_applicable"}
+    messages = [
+        {"_id": ObjectId(), "conversationId": ObjectId(CONV_ID), "direction": "in", "type": "image",
+         "body": None, "media": media, "status": "received", "sentAt": now, "createdAt": now},
+        {"_id": ObjectId(), "conversationId": ObjectId(CONV_ID), "direction": "in",
+         "body": "Hello", "status": "received", "sentAt": now, "createdAt": now},
+    ]
+
+    with patch("app.routers.conversations.load_visible_conversation_for_actor", AsyncMock(return_value=conv)), \
+         patch("app.routers.conversations._channel_guard", AsyncMock()), \
+         patch("app.routers.conversations.find_messages_by_conversation_cursor", AsyncMock(return_value=messages)):
+        res = client.get(f"/api/v1/conversations/{CONV_ID}/messages")
+
+    assert res.status_code == 200
+    photo, text = res.json()["data"]
+    assert photo["type"] == "image"
+    assert photo["media"] == media
+    assert text["type"] == "text"
+
+
+def test_staff_file_is_stored_where_delivery_looks_for_it(client):
+    app.dependency_overrides[conv_router._require_send] = lambda: _auth([MESSAGES_SEND])
+    conv = {
+        "_id": ObjectId(CONV_ID),
+        "organizationId": ObjectId(ORG_ID),
+        "whatsappAccountId": ObjectId(ACCOUNT_ID),
+    }
+    key = f"{ORG_ID}/{CONV_ID}/photo.jpg"
+
+    with patch("app.routers.conversations.load_visible_conversation_for_actor", AsyncMock(return_value=conv)), \
+         patch("app.routers.conversations.media_object_key_belongs_to", return_value=True), \
+         patch("app.db.get_database") as db_mock:
+        col_mock = AsyncMock()
+        col_mock.find_one = AsyncMock(return_value=None)
+        col_mock.insert_one = AsyncMock(return_value=AsyncMock(inserted_id=ObjectId()))
+        db_mock.return_value.__getitem__.return_value = col_mock
+        res = client.post(
+            f"/api/v1/conversations/{CONV_ID}/messages",
+            json={
+                "idempotencyKey": "photo-idem-key-1234",
+                "media": {"type": "image", "objectKey": key, "mimeType": "image/jpeg",
+                          "fileName": "photo.jpg", "sizeBytes": 1234},
+            },
+        )
+
+    assert res.status_code == 202
+    saved = next(c.args[0] for c in col_mock.insert_one.await_args_list if "idempotencyKey" in c.args[0])
+    assert saved["type"] == "image"
+    assert saved["mediaObjectKey"] == key
+    assert saved["media"] == {
+        "mimeType": "image/jpeg",
+        "fileName": "photo.jpg",
+        "sizeBytes": 1234,
+        "storageStatus": "stored",
+        "isVoiceNote": False,
+    }

@@ -108,6 +108,13 @@ const MessageBubble = ({ message, onToggleStar, starred = false, starBusy = fals
             label, instead of the blank bubble this used to render. */}
         {body !== '' ? <p className="whitespace-pre-wrap break-words leading-[1.5]">{body}</p> : null}
 
+        {/* Automated business messages, reactions and the like arrive with nothing we can read. */}
+        {!hasMedia && body.trim() === '' ? (
+          <p className="text-meta italic opacity-80">
+            This message can’t be shown here. Open WhatsApp on your phone to see it.
+          </p>
+        ) : null}
+
         <div className={cx('mt-0.5 flex items-center justify-end gap-1.5 text-caption tnum', isPerson ? 'text-fg-on-solid/75' : 'text-fg-subtle')}>
           {/* First in the row and quiet until hovered: a reading aid, not a call to action. The
               accessible name says which way the press goes, because the glyph alone does not. */}

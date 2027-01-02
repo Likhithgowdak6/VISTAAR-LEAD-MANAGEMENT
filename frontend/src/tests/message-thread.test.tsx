@@ -114,4 +114,19 @@ describe('MessageThread — media placeholders', () => {
     expect(screen.getByText('Hi, do you shoot house-warmings?')).toBeInTheDocument();
     expect(screen.queryByTestId('media-placeholder')).not.toBeInTheDocument();
   });
+
+  it('explains a message it cannot show instead of drawing an empty bubble', () => {
+    renderThread([message({ id: 'm6', type: 'text', body: '' })]);
+
+    expect(screen.getByText(/can’t be shown here/)).toBeInTheDocument();
+  });
+
+  it('does not add that explanation to a photo or to ordinary text', () => {
+    renderThread([
+      message({ id: 'm7', type: 'image' }),
+      message({ id: 'm8', type: 'text', body: 'Hello' }),
+    ]);
+
+    expect(screen.queryByText(/can’t be shown here/)).not.toBeInTheDocument();
+  });
 });

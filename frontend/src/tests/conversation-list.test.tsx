@@ -132,6 +132,19 @@ describe('inbox and thread', () => {
     expect(screen.queryByText('Low intent')).not.toBeInTheDocument();
   });
 
+  it('tells a message it cannot show apart from a chat with no messages', async () => {
+    endpoints.listConversations.mockResolvedValue({
+      data: [
+        { ...conversations[0], lastMessagePreview: '' },
+        { ...conversations[1], lastMessagePreview: null, lastMessageAt: null },
+      ],
+    });
+    await renderInbox();
+
+    expect(await screen.findByText('Message can’t be shown here')).toBeInTheDocument();
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
+  });
+
   it('never renders a phone field from conversation data', async () => {
     const { container } = render(<App />);
     await screen.findAllByText('Riya Sharma');

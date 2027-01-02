@@ -138,6 +138,56 @@ describe('AiKnowledgePage', () => {
     );
   });
 
+  it('saves a long playbook exactly as written, without offering to shorten it', async () => {
+    asAdmin();
+    endpoints.createAiKnowledge.mockResolvedValue({ data: { id: 'k5' } });
+    renderAuthed(<AiKnowledgePage />);
+    const playbook = `# AGENT INSTRUCTIONS\n${'Be polite. '.repeat(700)}`.trim();
+
+    const dialog = await openDialog();
+    fireEvent.change(within(dialog).getByLabelText('Your instruction'), {
+      target: { value: playbook },
+    });
+
+    expect(within(dialog).getByRole('button', { name: 'Optimize the prompt' })).toBeDisabled();
+    expect(within(dialog).getByText(/saved exactly as written/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Use my words' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(endpoints.createAiKnowledge).toHaveBeenCalledWith(
+        expect.objectContaining({ content: playbook }),
+      ),
+    );
+    expect(endpoints.createAiKnowledge.mock.calls[0][0].label.length).toBeLessThanOrEqual(120);
+  });
+
+  it('says how long the text is when it is over the limit, and does not send it', async () => {
+    asAdmin();
+    renderAuthed(<AiKnowledgePage />);
+
+    const dialog = await openDialog();
+    fireEvent.change(within(dialog).getByLabelText('Your instruction'), {
+      target: { value: 'x'.repeat(20_001) },
+    });
+
+    expect(within(dialog).getByText(/^Too long: /)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Use my words' })).toBeDisabled();
+  });
+
+  it('folds a long entry so it does not bury the rest of the page', async () => {
+    asAdmin();
+    endpoints.listAiKnowledge.mockResolvedValue({
+      data: [{ ...KNOWLEDGE[0], content: 'Be polite. '.repeat(100) }, KNOWLEDGE[1]],
+    });
+    renderAuthed(<AiKnowledgePage />);
+
+    const showAll = await screen.findByRole('button', { name: 'Show all' });
+    expect(showAll).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(showAll);
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('keeps the note editable when the optimize call fails', async () => {
     asAdmin();
     endpoints.optimizeAiKnowledge.mockRejectedValue(new Error('AI brain is off'));

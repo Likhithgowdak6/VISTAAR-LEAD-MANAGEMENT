@@ -5,7 +5,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { cx } from '../../crm/ui/cx';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Field, Input, Pill, Select, Textarea } from '../../crm/ui/primitives';
-import { AI_KNOWLEDGE_CATEGORIES, AI_KNOWLEDGE_CATEGORY_HINTS } from '../../lib/ai-knowledge';
+import {
+  AI_KNOWLEDGE_CATEGORIES,
+  AI_KNOWLEDGE_CATEGORY_HINTS,
+  KNOWLEDGE_CONTENT_MAX,
+  knowledgeLengthHint,
+} from '../../lib/ai-knowledge';
 import { type AiKnowledgeCategory } from '../../types';
 import { type AiKnowledge, type AuthValue, errorMessage } from '../types';
 
@@ -27,6 +32,12 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
   const [label, setLabel] = useState(knowledge.label);
   const [content, setContent] = useState(knowledge.content);
   const [category, setCategory] = useState<AiKnowledgeCategory>(knowledge.category);
+
+  const contentTooLong = content.trim().length > KNOWLEDGE_CONTENT_MAX;
+
+  /** A pasted playbook would otherwise push every other entry off the page. */
+  const isLong = knowledge.content.length > 600;
+  const [expanded, setExpanded] = useState(false);
 
   const startEditing = () => {
     // Re-seed from the entry each time, so cancelling and reopening does not resurrect a
@@ -79,7 +90,7 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || label.trim() === '' || content.trim() === '') {
+    if (busy || label.trim() === '' || content.trim() === '' || contentTooLong) {
       return;
     }
 
@@ -113,17 +124,22 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
             <Input
               id={`knowledge-label-${knowledge.id}`}
               required
+              maxLength={120}
               value={label}
               onChange={(event) => setLabel(event.target.value)}
               className="max-sm:h-10"
             />
           </Field>
 
-          <Field label="Fact" htmlFor={`knowledge-content-${knowledge.id}`}>
+          <Field
+            label="Fact"
+            htmlFor={`knowledge-content-${knowledge.id}`}
+            hint={knowledgeLengthHint(content)}
+          >
             <Textarea
               id={`knowledge-content-${knowledge.id}`}
               required
-              rows={3}
+              rows={isLong ? 12 : 3}
               value={content}
               onChange={(event) => setContent(event.target.value)}
               className="resize-y"
@@ -169,7 +185,7 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
               type="submit"
               variant="primary"
               loading={busy}
-              disabled={busy || label.trim() === '' || content.trim() === ''}
+              disabled={busy || label.trim() === '' || content.trim() === '' || contentTooLong}
               className="max-sm:h-10"
             >
               {busy ? 'Saving…' : 'Save'}
@@ -206,9 +222,25 @@ const KnowledgeRow = ({ knowledge, canManage, onChanged }: Props) => {
             </Pill>
           ) : null}
         </div>
-        <p className="mt-1 whitespace-pre-wrap break-words text-dense leading-relaxed text-fg-muted">
+        <p
+          className={cx(
+            'mt-1 whitespace-pre-wrap break-words text-dense leading-relaxed text-fg-muted',
+            isLong && !expanded && 'line-clamp-6',
+          )}
+        >
           {knowledge.content}
         </p>
+        {isLong ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className="-ml-2 mt-1 max-sm:h-10"
+          >
+            {expanded ? 'Show less' : 'Show all'}
+          </Button>
+        ) : null}
         {error ? (
           <p className="mt-1 flex items-center gap-1 text-meta text-negative">
             <Icon name="alertCircle" size={13} />

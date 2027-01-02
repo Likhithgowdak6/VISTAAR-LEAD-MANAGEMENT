@@ -378,6 +378,8 @@ async def get_messages(
             "authoredBy": m.get("authoredBy"),
             "lastDeliveryError": m.get("lastDeliveryError") if m.get("lastDeliveryError") in SAFE_CODES else None,
             "status": m.get("status"),
+            # Without it the app takes every photo for a text message and draws an empty bubble.
+            "type": m.get("type") or "text",
             "body": m.get("body"),
             "media": m.get("media"),
             "sentAt": serialize_date(m.get("sentAt")),
@@ -1087,7 +1089,15 @@ async def post_message(
         "authoredBy": "human",
         "status": "queued",
         "body": cloud_template["preview"] if cloud_template else body.body,
-        "media": body.media,
+        # Delivery finds the file by the top-level key; inside `media` alone it was never sent.
+        "mediaObjectKey": body.media.get("objectKey") if body.media else None,
+        "media": {
+            "mimeType": body.media.get("mimeType"),
+            "fileName": body.media.get("fileName"),
+            "sizeBytes": body.media.get("sizeBytes"),
+            "storageStatus": "stored",
+            "isVoiceNote": body.media.get("isVoiceNote") is True,
+        } if body.media else None,
         "idempotencyKey": body.idempotencyKey,
         "sentAt": now_dt,
         "createdAt": now_dt,

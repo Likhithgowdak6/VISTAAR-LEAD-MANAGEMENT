@@ -4,7 +4,13 @@ import { createAiKnowledge, optimizeAiKnowledge } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Icon } from '../../crm/ui/icons';
 import { Button, Dialog, Field, Input, Pill, Select, Textarea } from '../../crm/ui/primitives';
-import { AI_KNOWLEDGE_CATEGORIES, AI_KNOWLEDGE_CATEGORY_HINTS } from '../../lib/ai-knowledge';
+import {
+  AI_KNOWLEDGE_CATEGORIES,
+  AI_KNOWLEDGE_CATEGORY_HINTS,
+  KNOWLEDGE_CONTENT_MAX,
+  KNOWLEDGE_OPTIMIZE_MAX,
+  knowledgeLengthHint,
+} from '../../lib/ai-knowledge';
 import { type AiKnowledgeCategory } from '../../types';
 import { type AuthValue, errorMessage } from '../types';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
@@ -77,8 +83,12 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const noteTooLong = note.trim().length > KNOWLEDGE_CONTENT_MAX;
+  const canOptimize = note.trim() !== '' && note.trim().length <= KNOWLEDGE_OPTIMIZE_MAX;
+  const contentTooLong = content.trim().length > KNOWLEDGE_CONTENT_MAX;
+
   const handleOptimize = async () => {
-    if (busy || note.trim() === '') {
+    if (busy || !canOptimize) {
       return;
     }
 
@@ -134,7 +144,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || label.trim() === '' || content.trim() === '') {
+    if (busy || label.trim() === '' || content.trim() === '' || contentTooLong) {
       return;
     }
 
@@ -183,7 +193,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
             <Button
               variant="secondary"
               onClick={handleSaveRaw}
-              disabled={busy !== null || note.trim() === ''}
+              disabled={busy !== null || note.trim() === '' || noteTooLong}
               className="max-sm:h-10"
             >
               Use my words
@@ -194,7 +204,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
               icon="sparkles"
               loading={busy === 'optimize'}
               onClick={handleOptimize}
-              disabled={busy !== null || note.trim() === ''}
+              disabled={busy !== null || !canOptimize}
               className="max-sm:h-10"
             >
               {busy === 'optimize' ? 'Optimizing…' : 'Optimize the prompt'}
@@ -219,7 +229,7 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
               form={reviewFormId}
               variant="primary"
               loading={busy === 'save'}
-              disabled={busy !== null || label.trim() === '' || content.trim() === ''}
+              disabled={busy !== null || label.trim() === '' || content.trim() === '' || contentTooLong}
               className="max-sm:h-10"
             >
               {busy === 'save' ? 'Saving…' : 'Save'}
@@ -230,7 +240,15 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
     >
       {phase === 'writing' ? (
         <div className="grid gap-3">
-          <Field label="Your instruction" htmlFor="knowledge-note">
+          <Field
+            label="Your instruction"
+            htmlFor="knowledge-note"
+            hint={
+              note.trim().length > KNOWLEDGE_OPTIMIZE_MAX && !noteTooLong
+                ? `${knowledgeLengthHint(note)}. Long instructions are saved exactly as written: press “Use my words”.`
+                : knowledgeLengthHint(note)
+            }
+          >
             <Textarea
               id="knowledge-note"
               ref={noteRef}
@@ -270,13 +288,18 @@ const KnowledgeDialog = ({ onClose, onSaved }: Props) => {
             <Input
               id="knowledge-review-label"
               required
+              maxLength={120}
               value={label}
               onChange={(event) => setLabel(event.target.value)}
               className="max-sm:h-10"
             />
           </Field>
 
-          <Field label="Fact or instruction" htmlFor="knowledge-review-content">
+          <Field
+            label="Fact or instruction"
+            htmlFor="knowledge-review-content"
+            hint={knowledgeLengthHint(content)}
+          >
             <Textarea
               id="knowledge-review-content"
               required

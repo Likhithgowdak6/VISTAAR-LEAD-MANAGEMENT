@@ -501,7 +501,8 @@ const ConversationList = ({ selectedId, onSelect, initialFilters, channel, onCha
                     </span>
                     <span className="mt-0.5 flex items-center gap-2">
                       <span className={cx('min-w-0 flex-1 truncate text-meta', unread ? 'text-fg' : 'text-fg-muted')}>
-                        {conversation.lastMessagePreview ?? 'No messages yet'}
+                        {conversation.lastMessagePreview?.trim() ||
+                          (conversation.lastMessageAt ? 'Message can’t be shown here' : 'No messages yet')}
                       </span>
                       <UnreadBadge count={conversation.unreadCount ?? 0} />
                     </span>

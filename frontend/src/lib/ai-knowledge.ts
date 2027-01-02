@@ -30,3 +30,22 @@ export const AI_KNOWLEDGE_CATEGORY_HINTS: Record<AiKnowledgeCategory, string> = 
   faq: 'A question leads keep asking, and its answer.',
   other: 'Anything that does not fit above.',
 };
+
+/** The server refuses anything longer. `KNOWLEDGE_CONTENT_MAX` in crm-api must match. */
+export const KNOWLEDGE_CONTENT_MAX = 20_000;
+
+/** The AI rewrite answers in a sentence or two, so it is only offered for a short note. */
+export const KNOWLEDGE_OPTIMIZE_MAX = 2_000;
+
+/** What to say under the box: nothing until the text is long enough for the limit to matter. */
+export const knowledgeLengthHint = (text: string): string | undefined => {
+  const length = text.trim().length;
+
+  if (length > KNOWLEDGE_CONTENT_MAX) {
+    return `Too long: ${length.toLocaleString()} of ${KNOWLEDGE_CONTENT_MAX.toLocaleString()} characters. Shorten it, or save it as two entries.`;
+  }
+
+  return length > KNOWLEDGE_OPTIMIZE_MAX
+    ? `${length.toLocaleString()} of ${KNOWLEDGE_CONTENT_MAX.toLocaleString()} characters`
+    : undefined;
+};

@@ -69,15 +69,20 @@ AiKnowledgeCategory = Literal[
 AiKnowledgeStatus = Literal["active", "archived"]
 
 
+# Long enough for a whole playbook pasted as one entry. Capped because every active entry is read
+# again before every single reply. `KNOWLEDGE_CONTENT_MAX` in the dashboard must match.
+KNOWLEDGE_CONTENT_MAX = 20_000
+
+
 class CreateKnowledgeBody(BaseModel):
     label: str = Field(..., min_length=1, max_length=120)
-    content: str = Field(..., min_length=1, max_length=2000)
+    content: str = Field(..., min_length=1, max_length=KNOWLEDGE_CONTENT_MAX)
     category: AiKnowledgeCategory | None = None
 
 
 class UpdateKnowledgeBody(BaseModel):
     label: str | None = Field(None, min_length=1, max_length=120)
-    content: str | None = Field(None, min_length=1, max_length=2000)
+    content: str | None = Field(None, min_length=1, max_length=KNOWLEDGE_CONTENT_MAX)
     category: AiKnowledgeCategory | None = None
 
     @model_validator(mode="after")
@@ -88,6 +93,7 @@ class UpdateKnowledgeBody(BaseModel):
 
 
 class OptimizeKnowledgeBody(BaseModel):
+    # Stays short: the rewrite answers in one or two sentences, which would gut a long document.
     rawText: str = Field(..., min_length=1, max_length=2000)
 
 

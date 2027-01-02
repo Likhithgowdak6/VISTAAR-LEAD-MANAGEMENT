@@ -274,3 +274,23 @@ async def test_archive_knowledge_repository_updates_status():
         set_dict = args[1]["$set"] if len(args) > 1 else kwargs["update"]["$set"]
         assert set_dict["status"] == "archived"
 
+
+
+def test_a_whole_playbook_can_be_saved_as_one_entry(client):
+    app.dependency_overrides[ai_k_router._require_manage] = lambda: _auth([AI_KNOWLEDGE_MANAGE])
+    url = "/api/v1/ai/knowledge"
+
+    with patch("app.routers.ai_knowledge.create_knowledge_for_actor", new_callable=AsyncMock) as create:
+        create.return_value = {"id": KNOWLEDGE_ID}
+        ok = client.post(url, json={"label": "Playbook", "content": "x" * 20_000, "category": "rules"})
+        too_long = client.post(url, json={"label": "Playbook", "content": "x" * 20_001, "category": "rules"})
+
+    assert ok.status_code == 201
+    assert too_long.status_code == 400
+    assert create.await_count == 1
+
+    with patch("app.routers.ai_knowledge.update_knowledge_for_actor", new_callable=AsyncMock) as update:
+        update.return_value = {"id": KNOWLEDGE_ID}
+        edited = client.patch(f"{url}/{KNOWLEDGE_ID}", json={"content": "x" * 20_000})
+
+    assert edited.status_code == 200
